@@ -1083,6 +1083,82 @@ async def create_lc(body: LcIn, _: dict = Depends(get_current_user)):
     return doc
 
 
+# ---------- ERP AI Agents (Oracle Fusion + LLM) ----------
+ORACLE_BASE = os.environ.get("ORACLE_FUSION_BASE_URL", "").rstrip("/")
+ORACLE_USER = os.environ.get("ORACLE_FUSION_USERNAME", "")
+ORACLE_PASS = os.environ.get("ORACLE_FUSION_PASSWORD", "")
+EMERGENT_KEY = os.environ.get("EMERGENT_LLM_KEY", "")
+
+AGENT_MAP = {
+    "invoice-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/invoices", "name": "Invoice Creation"},
+    "supplier-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/suppliers", "name": "Supplier Creation"},
+    "invoice-ageing": {"method": "GET", "path": "/fscmRestApi/resources/11.13.18.05/invoices", "name": "Invoice Ageing"},
+    "supplier-ageing": {"method": "GET", "path": "/fscmRestApi/resources/11.13.18.05/suppliers", "name": "Supplier Ageing"},
+    "journal-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/journals", "name": "Journal Creation"},
+    "receipt-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/receivablesStandardReceipts", "name": "Receipt Creation"},
+    "customer-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/customers", "name": "Customer Creation"},
+    "get-hr": {"method": "GET", "path": "/hcmRestApi/resources/11.13.18.05/workers", "name": "Get HR Data"},
+    "create-hr": {"method": "POST", "path": "/hcmRestApi/resources/11.13.18.05/workers", "name": "Create HR"},
+}
+
+class ErpAgentIn(BaseModel):
+    prompt: str
+    resource: Optional[str] = None  # for HR sub-resource: workers|jobs|recruitingJobApplications
+
+async def llm_parse(agent_key: str, prompt: str) -> dict:
+    if not EMERGENT_KEY:
+        return {"error": "LLM key not configured"}
+    try:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        agent_name = AGENT_MAP[agent_key]["name"]
+        sys_msg = (
+            f"You are an Oracle Fusion Cloud ERP adapter for the '{agent_name}' agent. "
+            "Parse the user's natural-language request into a SINGLE JSON object that matches "
+            "Oracle Fusion REST API payload schema. Respond with ONLY valid JSON, no prose, no code fences."
+        )
+        chat = LlmChat(api_key=EMERGENT_KEY, session_id=f"erp-{agent_key}-{new_id()}", system_message=sys_msg).with_model("anthropic", "claude-sonnet-4-5-20250929")
+        reply = await chat.send_message(UserMessage(text=prompt))
+        import json as _json, re as _re
+        m = _re.search(r"\{.*\}", reply, _re.S)
+        return _json.loads(m.group(0)) if m else {"raw": reply}
+    except Exception as e:
+        return {"error": f"LLM parse failed: {e}"}
+
+@api.post("/erp-agents/{agent_key}/run")
+async def run_agent(agent_key: str, body: ErpAgentIn, _: dict = Depends(get_current_user)):
+    if agent_key not in AGENT_MAP:
+        raise HTTPException(404, f"Unknown agent: {agent_key}")
+    if not ORACLE_BASE or not ORACLE_USER:
+        return {"status": "unconfigured", "message": "Oracle Fusion credentials not configured in backend/.env"}
+    cfg = AGENT_MAP[agent_key]
+    parsed = await llm_parse(agent_key, body.prompt)
+    if "error" in parsed:
+        return {"status": "llm_error", "message": parsed["error"], "parsed": parsed}
+    url = f"{ORACLE_BASE}{cfg['path']}"
+    auth = (ORACLE_USER, ORACLE_PASS)
+    headers = {"Content-Type": "application/vnd.oracle.adf.resourceitem+json", "Accept": "application/json"}
+    try:
+        async with httpx.AsyncClient(timeout=30, verify=False) as cx:
+            if cfg["method"] == "GET":
+                r = await cx.get(url, auth=auth, params={"limit": 25, **({"q": parsed.get("q", "")} if parsed.get("q") else {})})
+            else:
+                r = await cx.post(url, auth=auth, headers=headers, json=parsed)
+        body_text = r.text[:4000]
+        try:
+            data = r.json()
+        except Exception:
+            data = {"raw": body_text}
+        await db.erp_agent_runs.insert_one({
+            "id": new_id(), "agent": agent_key, "prompt": body.prompt, "parsed": parsed,
+            "status_code": r.status_code, "response_preview": body_text[:1000],
+            "created_at": iso(now_utc()),
+        })
+        return {"status": "ok" if r.status_code < 400 else "oracle_error",
+                "http_status": r.status_code, "parsed_payload": parsed, "oracle_response": data}
+    except Exception as e:
+        return {"status": "network_error", "message": str(e), "parsed_payload": parsed}
+
+
 # ---------- Startup ----------
 @app.on_event("startup")
 async def startup():

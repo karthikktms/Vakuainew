@@ -1,0 +1,67 @@
+# Product Requirements — Finvault Treasury OS
+
+## Original Problem Statement
+> Build an app for corporate customers which manages fixed deposits, loans and their related transactions like principal amount transactions, interest, accruals and currency exchanges and the revaluation of mark-to-market. Also need option for maintaining bank accounts and importing bank statements and performing reconciliation with system transactions.
+
+## Architecture
+- **Backend**: FastAPI (single `server.py`) + Motor (MongoDB async) + PyJWT + bcrypt + Pydantic v2
+- **Frontend**: React 19 + React Router v7 + Tailwind + Recharts + Phosphor Icons + Shadcn primitives (for future use)
+- **Auth**: JWT (custom email/password), token in httpOnly cookie AND localStorage (Bearer header)
+- **Design**: Swiss / High-Contrast monochrome with Klein Blue (#0020C2) actions and Signal Red (#DC2626) for negatives. Cabinet Grotesk + Satoshi + JetBrains Mono.
+
+## User Personas
+- **Treasury Manager (admin)** — books FDs/loans, posts accruals, runs MTM, reconciles bank statements.
+- **Operations Analyst** — uploads statements, accepts/rejects auto-match suggestions.
+- **CFO / Reviewer** — reads dashboard KPIs, audit ledger.
+
+## Implemented (as of Feb 2026)
+### Backend modules
+- Auth: register, login, logout, /me (JWT, cookie + Bearer)
+- Currencies (8 seeded) + CRUD
+- FX Rates: list, add manual, **stub** `POST /api/fx-rates/sync-bloomberg` (returns "unconfigured" until enterprise key/SDK provided)
+- Bank Accounts: CRUD with computed current balance
+- Fixed Deposits: CRUD + auto principal_disbursement transaction + `/accrue` posts delta accrual
+- Loans (borrowed/lent): CRUD + auto principal transaction + accrual
+- FX Deals: book deal, auto-post fx_deal transaction
+- MTM Revaluation: aggregates exposure per currency, revalues to base, posts mtm_revaluation transactions, stores history
+- Transactions (ledger): list with filters
+- Bank Statement Import: CSV upload (auto-parses date/desc/ref/amount or debit+credit). **Stub** Lean Tech sync (returns "unconfigured")
+- Reconciliation: auto-suggest by amount+date(±5d), match, unmatch
+- Dashboard: KPIs + cash by currency + recent txns
+
+### Frontend pages
+- /login, /register
+- /dashboard (4 KPIs, cash chart, accrual trend, recent txns)
+- /fixed-deposits (table + slide-over form + per-row Accrue/Delete)
+- /loans (table + slide-over form)
+- /transactions (full ledger + type filter + CSV export)
+- /fx (FX rates + add rate + book FX deal + MTM revaluation card with PnL)
+- /bank-accounts (cards with live balance + create modal)
+- /reconciliation (side-by-side workbench: bank lines + ledger txns + auto-match suggestions panel)
+
+## Seed Data
+- Admin: `admin@treasury.com / admin123`
+- 8 currencies (USD, EUR, GBP, AED, INR, JPY, CHF, SGD)
+- 16 sample FX rate pairs
+
+## Integrations (Stubbed pending enterprise keys)
+- **Bloomberg FX feed** — env vars: `FX_API_KEY`, `FX_API_PROVIDER`. Endpoint returns clear "unconfigured" message until set.
+- **Lean Tech bank statement API** — env vars: `LEAN_APP_TOKEN`, `LEAN_CUSTOMER_ID`. CSV upload works as the immediate fallback.
+
+## Backlog
+### P1
+- Real Bloomberg / FX API call once enterprise credentials are provided
+- Real Lean Tech OAuth + transactions API call once `LEAN_APP_TOKEN` is provided
+- Maturity / coupon scheduling (auto-post at maturity)
+- Loan repayment screen (partial repayments)
+
+### P2
+- Multi-user roles (maker / checker)
+- Export to PDF / Excel
+- Custom FX revaluation schedules (daily / month-end)
+- Webhook on reconciliation thresholds
+- Email alerts via Resend
+
+## Test Coverage
+- `pytest` suite at `/app/backend/tests/test_treasury.py` — 15/16 endpoint groups (1 false-negative for case-normalised emails).
+- Frontend smoke: login + 7 nav links validated by testing agent.

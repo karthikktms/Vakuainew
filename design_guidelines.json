@@ -1,0 +1,117 @@
+{
+  "theme": "LIGHT",
+  "archetype": "4 (Swiss & High-Contrast)",
+  "rationale": "Enterprise treasury SaaS application requires extreme clarity, auditability, and data density. Archetype 4 prioritizes monochrome structures where color is used functionally (e.g., negative PnL in Signal Red, primary actions in Klein Blue).",
+  "typography": {
+    "font_family": {
+      "headings": "Cabinet Grotesk, sans-serif",
+      "body": "Satoshi, sans-serif",
+      "mono": "JetBrains Mono, monospace"
+    },
+    "hierarchy": {
+      "h1": "text-4xl sm:text-5xl tracking-tighter font-black text-gray-900",
+      "h2": "text-2xl sm:text-3xl tracking-tight font-bold text-gray-900",
+      "h3": "text-xl sm:text-2xl tracking-tight font-bold text-gray-900",
+      "h4": "text-lg sm:text-xl font-semibold text-gray-800",
+      "body": "text-sm sm:text-base font-medium leading-relaxed text-gray-700",
+      "small_labels": "text-xs tracking-[0.2em] uppercase font-bold text-gray-500",
+      "data_values": "text-base font-mono font-medium tracking-tight text-gray-900"
+    },
+    "guidelines": "Use JetBrains Mono for all financial figures, transaction IDs, and FX rates to ensure tabular alignment. Emphasize wide contrast in weights (Black vs Medium)."
+  },
+  "colors": {
+    "background": {
+      "default": "#FFFFFF",
+      "subtle": "#F9FAFB",
+      "muted": "#F3F4F6"
+    },
+    "text": {
+      "primary": "#111827",
+      "secondary": "#4B5563",
+      "muted": "#9CA3AF"
+    },
+    "border": {
+      "default": "#E5E7EB",
+      "strong": "#D1D5DB"
+    },
+    "brand": {
+      "primary": "#0020C2",
+      "primary_hover": "#001AA3"
+    },
+    "functional": {
+      "positive": "#111827",
+      "negative": "#DC2626",
+      "warning": "#EAB308",
+      "info": "#0020C2"
+    },
+    "guidelines": "95% of the UI MUST be monochrome (whites, greys, blacks). Color exists strictly to guide action or indicate negative financial variance. Do not use generic green for positive balances; use stark black. Use Signal Red (#DC2626) exclusively for negative numbers, alerts, or destructive actions."
+  },
+  "layout_and_spacing": {
+    "grid_system": "MODE B: THE 'CONTROL ROOM' GRID",
+    "base_grid": "grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4 md:gap-6",
+    "spacing_scale": "Dense and compact. Use p-4 to p-6 for widgets, p-8 to p-12 for page sections.",
+    "alignment": "Left-align dense content and financial tables. Right-align numerical values in tables.",
+    "container_padding": "Containers with borders must have internal padding (p-4 or p-6) to prevent text collision."
+  },
+  "surfaces_and_micro_themes": {
+    "dashboard_cards": {
+      "style": "Flat solid background (#FFFFFF), 1px sharp subtle border (border-gray-200), NO shadow.",
+      "hover_state": "Slight lift (-translate-y-0.5), subtle shadow (shadow-sm), border darkens to border-gray-300."
+    },
+    "data_tables": {
+      "style": "Grid Borders ('Technical' Look). Expose the skeleton. border-collapse, subtle borders on right and bottom of cells.",
+      "header": "Sticky header with solid background (#F9FAFB) and bottom border (#D1D5DB)."
+    },
+    "navigation_header": {
+      "style": "Solid background (#FFFFFF) with a hard 1px bottom border (#E5E7EB)."
+    }
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-[#0020C2] text-white font-medium px-4 py-2 hover:bg-[#001AA3] transition-colors rounded-none",
+      "secondary": "bg-transparent border border-gray-300 text-gray-900 font-medium px-4 py-2 hover:bg-gray-50 transition-colors rounded-none"
+    },
+    "inputs": {
+      "style": "Flat, rectangular, 1px border. No border-radius (rounded-none). Focus state: ring-2 ring-[#0020C2] ring-offset-1."
+    },
+    "charts": {
+      "library": "Recharts via Shadcn",
+      "style": "Monochrome lines or bars with Signal Red for negative values. Sharp tooltips with no border-radius."
+    },
+    "tabs": {
+      "style": "Underline style or solid block style. override Shadcn default h-9 with h-auto."
+    }
+  },
+  "motion": {
+    "hover": "transition: all 0.15s ease-in-out",
+    "focus": "Always clear focus rings on interactive elements. focus:outline-none focus:ring-2 focus:ring-[#0020C2]",
+    "reduced_motion": "Respect prefers-reduced-motion media query."
+  },
+  "icons_and_assets": {
+    "library": "@phosphor-icons/react",
+    "weight": "regular or bold for active states",
+    "usage": "Use strictly for utility (e.g., sort arrows, download icons, bank building icons). Do not use for decoration."
+  },
+  "accessibility": {
+    "contrast": "Ensure all text meets at least 4.5:1 contrast ratio. Primary brand color #0020C2 against white is ~7.4:1 (Pass).",
+    "testing": "All interactive and key informational elements MUST include a data-testid attribute (kebab-case, role-based)."
+  },
+  "page_specific_instructions": {
+    "Dashboard": "Lead with one 'health' view. Top row: 4 KPI widgets (Total FDs, Total Loans, Net Cash Balance, MTM PnL). Middle row: Cash balances by currency (Bar Chart) & Accrual Trend (Line Chart). Bottom row: Recent Transactions Data Table.",
+    "Fixed_Deposits": "Dense data table. Columns: ID, Principal, Currency, Interest Rate, Tenure, Maturity Date, Accrued Interest, Status. Provide 'Create FD' button opening a slide-over or modal.",
+    "Loans": "Similar to FDs. Columns: ID, Principal, Currency, Interest Rate, Schedule, Outstanding Balance.",
+    "Ledger_Transactions": "Heavy table view. Support horizontal scroll. Use JetBrains Mono for amounts. Right align amount columns. Sortable headers.",
+    "FX_and_Revaluation": "Split view: Left side current FX Rates, Right side Mark-to-Market revaluation executor (select date, execute).",
+    "Reconciliation": "Side-by-side workbench. Left: Bank Statement lines. Right: System Transactions. Middle: Match action. Highlight auto-match suggestions with subtle gray background."
+  },
+  "instructions_to_main_agent": [
+    "Install dependencies: @phosphor-icons/react, recharts.",
+    "Ensure fonts 'Cabinet Grotesk', 'Satoshi', and 'JetBrains Mono' are imported via Google Fonts or Fontshare in index.html/CSS.",
+    "Strictly adhere to the 'Color is Function Only' rule. Keep the UI stark, professional, and monochrome, using blue for primary actions and red for negative figures/actions.",
+    "Do NOT use border-radius for main components. The UI should have sharp edges (rounded-none).",
+    "For the dashboard grid, ensure items stretch to match heights. Do not leave jagged bottoms.",
+    "Use standard Shadcn components but override their Tailwind classes to match this Brutalist/Swiss style (e.g., remove borders radius).",
+    "Every clickable or significant read-only element must have a data-testid (e.g., data-testid='kpi-total-fd-amount').",
+    "Do NOT use placeholder images. If you need a bank logo, use a Phosphor Bank icon instead."
+  ]
+}

@@ -21,6 +21,7 @@ import os
 import io
 import csv
 import uuid
+import asyncio
 import hashlib
 import base64
 import logging
@@ -1351,48 +1352,72 @@ async def run_agent(agent_key: str, body: ErpAgentIn, user: dict = Depends(get_c
 # ---------- Startup ----------
 @app.on_event("startup")
 async def startup():
-    await db.users.create_index("email", unique=True)
-    await db.currencies.create_index("code", unique=True)
-    await db.fx_rates.create_index([("base", 1), ("quote", 1), ("as_of", -1)])
-    await db.transactions.create_index("value_date")
-    await db.transactions.create_index("instrument_id")
-    await db.bank_lines.create_index("bank_account_id")
+    # Run DB initialization in the background so the server becomes ready
+    # immediately. This prevents slow/failed Atlas operations from blocking
+    # the readiness probe and causing a deploy crash-loop.
+    asyncio.create_task(_init_db())
+
+
+async def _init_db():
+    # Indexes — each guarded so an Atlas conflict/duplicate-key never crashes boot.
+    index_specs = [
+        (db.users, "email", {"unique": True}),
+        (db.currencies, "code", {"unique": True}),
+        (db.fx_rates, [("base", 1), ("quote", 1), ("as_of", -1)], {}),
+        (db.transactions, "value_date", {}),
+        (db.transactions, "instrument_id", {}),
+        (db.bank_lines, "bank_account_id", {}),
+    ]
+    for coll, keys, opts in index_specs:
+        try:
+            await coll.create_index(keys, **opts)
+        except Exception as e:
+            log.warning("Index creation skipped for %s: %s", keys, e)
 
     # Seed admin
-    admin = await db.users.find_one({"email": ADMIN_EMAIL})
-    if not admin:
-        await db.users.insert_one({
-            "id": new_id(),
-            "email": ADMIN_EMAIL,
-            "name": "Treasury Admin",
-            "company": "Treasury Corp",
-            "role": "admin",
-            "password_hash": hash_password(ADMIN_PASSWORD),
-            "created_at": iso(now_utc()),
-        })
-        log.info("Seeded admin: %s", ADMIN_EMAIL)
+    try:
+        admin = await db.users.find_one({"email": ADMIN_EMAIL})
+        if not admin:
+            await db.users.insert_one({
+                "id": new_id(),
+                "email": ADMIN_EMAIL,
+                "name": "Treasury Admin",
+                "company": "Treasury Corp",
+                "role": "admin",
+                "password_hash": hash_password(ADMIN_PASSWORD),
+                "created_at": iso(now_utc()),
+            })
+            log.info("Seeded admin: %s", ADMIN_EMAIL)
+    except Exception as e:
+        log.warning("Admin seed skipped: %s", e)
 
     # Seed currencies
-    for c in DEFAULT_CURRENCIES:
-        await db.currencies.update_one({"code": c["code"]}, {"$setOnInsert": c}, upsert=True)
+    try:
+        for c in DEFAULT_CURRENCIES:
+            await db.currencies.update_one({"code": c["code"]}, {"$setOnInsert": c}, upsert=True)
+    except Exception as e:
+        log.warning("Currency seed skipped: %s", e)
 
     # Seed a few FX rates if none
-    if await db.fx_rates.count_documents({}) == 0:
-        seeds = [
-            ("EUR", "USD", 1.08), ("USD", "EUR", 0.926),
-            ("GBP", "USD", 1.27), ("USD", "GBP", 0.787),
-            ("USD", "INR", 83.2), ("INR", "USD", 0.012),
-            ("USD", "AED", 3.67), ("AED", "USD", 0.272),
-            ("USD", "JPY", 149.5), ("JPY", "USD", 0.0067),
-            ("EUR", "GBP", 0.851), ("GBP", "EUR", 1.175),
-            ("USD", "CHF", 0.88), ("CHF", "USD", 1.136),
-            ("USD", "SGD", 1.34), ("SGD", "USD", 0.746),
-        ]
-        for base, quote, rate in seeds:
-            await db.fx_rates.insert_one({
-                "id": new_id(), "base": base, "quote": quote, "rate": rate,
-                "source": "manual", "as_of": iso(now_utc()),
-            })
+    try:
+        if await db.fx_rates.count_documents({}) == 0:
+            seeds = [
+                ("EUR", "USD", 1.08), ("USD", "EUR", 0.926),
+                ("GBP", "USD", 1.27), ("USD", "GBP", 0.787),
+                ("USD", "INR", 83.2), ("INR", "USD", 0.012),
+                ("USD", "AED", 3.67), ("AED", "USD", 0.272),
+                ("USD", "JPY", 149.5), ("JPY", "USD", 0.0067),
+                ("EUR", "GBP", 0.851), ("GBP", "EUR", 1.175),
+                ("USD", "CHF", 0.88), ("CHF", "USD", 1.136),
+                ("USD", "SGD", 1.34), ("SGD", "USD", 0.746),
+            ]
+            for base, quote, rate in seeds:
+                await db.fx_rates.insert_one({
+                    "id": new_id(), "base": base, "quote": quote, "rate": rate,
+                    "source": "manual", "as_of": iso(now_utc()),
+                })
+    except Exception as e:
+        log.warning("FX seed skipped: %s", e)
 
 @app.on_event("shutdown")
 async def shutdown():
@@ -1410,6 +1435,16 @@ app.add_middleware(
 @api.get("/")
 async def root():
     return {"service": "Corporate Treasury API", "status": "ok"}
+
+
+@api.get("/health")
+async def health():
+    return {"status": "ok"}
+
+
+@app.get("/health")
+async def health_root():
+    return {"status": "ok"}
 
 
 app.include_router(api)

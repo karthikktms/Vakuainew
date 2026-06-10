@@ -332,15 +332,21 @@ async def collect_active_collateral():
 async def list_bank_accounts(_: dict = Depends(get_current_user)):
     rows = await db.bank_accounts.find({}, {"_id": 0}).to_list(500)
     collateral = await collect_active_collateral()
-    # compute current balance from opening + txns
+    # Batch-fetch all transactions for all accounts in one query, then group.
+    account_ids = [r["id"] for r in rows]
+    all_txns = await db.transactions.find(
+        {"bank_account_id": {"$in": account_ids}}, {"_id": 0}
+    ).to_list(100000)
+    txns_by_account = {}
+    for t in all_txns:
+        txns_by_account.setdefault(t["bank_account_id"], []).append(t)
+
     for r in rows:
-        txns = await db.transactions.find({"bank_account_id": r["id"]}, {"_id": 0}).to_list(10000)
         bal = r.get("opening_balance", 0.0)
-        for t in txns:
+        for t in txns_by_account.get(r["id"], []):
             if t["txn_type"] in ("bank_credit", "principal_repayment", "interest_payment"):
                 bal += t["amount"] if t.get("direction", "in") == "in" else 0
-            sign = t.get("direction_sign", 0)
-            bal += sign
+            bal += t.get("direction_sign", 0)
         r["current_balance"] = round(bal, 2)
         # locked collateral on this account (converted to the account currency)
         locked = 0.0
@@ -510,12 +516,18 @@ async def delete_fd(fid: str, _: dict = Depends(get_current_user)):
 @api.get("/loans")
 async def list_loans(_: dict = Depends(get_current_user)):
     rows = await db.loans.find({}, {"_id": 0}).to_list(1000)
+    # Batch-fetch all principal repayments for all loans in one query.
+    loan_ids = [r["id"] for r in rows]
+    all_repays = await db.transactions.find(
+        {"instrument_id": {"$in": loan_ids}, "txn_type": "principal_repayment"}, {"_id": 0}
+    ).to_list(50000)
+    repaid_by_loan = {}
+    for t in all_repays:
+        repaid_by_loan[t["instrument_id"]] = repaid_by_loan.get(t["instrument_id"], 0.0) + t["amount"]
+
     for r in rows:
         r["accrued_interest"] = await compute_accrued_interest(r["start_date"], r["principal"], r["interest_rate"])
-        repayments = await db.transactions.find({
-            "instrument_id": r["id"], "txn_type": "principal_repayment"
-        }).to_list(1000)
-        r["outstanding"] = round(r["principal"] - sum(t["amount"] for t in repayments), 2)
+        r["outstanding"] = round(r["principal"] - repaid_by_loan.get(r["id"], 0.0), 2)
         r["status"] = "closed" if r["outstanding"] <= 0 else (
             "matured" if datetime.fromisoformat(r["maturity_date"]).date() <= now_utc().date() else "active"
         )
@@ -839,11 +851,15 @@ async def dashboard(base_currency: str = "USD", _: dict = Depends(get_current_us
 
     total_loan = 0.0
     total_loan_known = True
+    loan_ids = [ln["id"] for ln in loans]
+    all_loan_repays = await db.transactions.find(
+        {"instrument_id": {"$in": loan_ids}, "txn_type": "principal_repayment"}, {"_id": 0}
+    ).to_list(50000)
+    repaid_by_loan = {}
+    for t in all_loan_repays:
+        repaid_by_loan[t["instrument_id"]] = repaid_by_loan.get(t["instrument_id"], 0.0) + t["amount"]
     for ln in loans:
-        repays = await db.transactions.find({
-            "instrument_id": ln["id"], "txn_type": "principal_repayment"
-        }).to_list(1000)
-        outstanding = ln["principal"] - sum(t["amount"] for t in repays)
+        outstanding = ln["principal"] - repaid_by_loan.get(ln["id"], 0.0)
         v = await to_base(outstanding, ln["currency"])
         if v is None:
             total_loan_known = False
@@ -853,9 +869,15 @@ async def dashboard(base_currency: str = "USD", _: dict = Depends(get_current_us
     cash_by_ccy: dict[str, float] = {}
     total_cash = 0.0
     total_cash_known = True
+    acct_ids = [a["id"] for a in accts]
+    all_acct_txns = await db.transactions.find(
+        {"bank_account_id": {"$in": acct_ids}}, {"_id": 0}
+    ).to_list(100000)
+    sign_by_account = {}
+    for t in all_acct_txns:
+        sign_by_account[t["bank_account_id"]] = sign_by_account.get(t["bank_account_id"], 0.0) + t.get("direction_sign", 0)
     for a in accts:
-        txns = await db.transactions.find({"bank_account_id": a["id"]}).to_list(10000)
-        bal = a.get("opening_balance", 0.0) + sum(t.get("direction_sign", 0) for t in txns)
+        bal = a.get("opening_balance", 0.0) + sign_by_account.get(a["id"], 0.0)
         cash_by_ccy[a["currency"]] = cash_by_ccy.get(a["currency"], 0) + bal
         v = await to_base(bal, a["currency"])
         if v is None:

@@ -1035,6 +1035,54 @@ async def update_role(body: RoleUpdateIn, user: dict = Depends(get_current_user)
     return {"ok": True}
 
 
+# ---------- Bank Guarantees ----------
+class BankGuaranteeIn(BaseModel):
+    reference: str
+    beneficiary: str
+    amount: float
+    currency: str
+    issue_date: str
+    expiry_date: str
+    purpose: Optional[str] = ""
+
+@api.get("/bank-guarantees")
+async def list_bgs(_: dict = Depends(get_current_user)):
+    return await db.bank_guarantees.find({}, {"_id": 0}).sort("issue_date", -1).to_list(2000)
+
+@api.post("/bank-guarantees")
+async def create_bg(body: BankGuaranteeIn, _: dict = Depends(get_current_user)):
+    doc = {"id": new_id(), "created_at": iso(now_utc()), **body.model_dump()}
+    doc["currency"] = doc["currency"].upper()
+    await db.bank_guarantees.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
+# ---------- Letters of Credit ----------
+class LcIn(BaseModel):
+    reference: str
+    applicant: str
+    beneficiary: str
+    amount: float
+    currency: str
+    lc_type: Literal["sight", "usance", "standby", "revolving"] = "sight"
+    issue_date: str
+    expiry_date: str
+    goods_description: Optional[str] = ""
+
+@api.get("/letters-of-credit")
+async def list_lcs(_: dict = Depends(get_current_user)):
+    return await db.letters_of_credit.find({}, {"_id": 0}).sort("issue_date", -1).to_list(2000)
+
+@api.post("/letters-of-credit")
+async def create_lc(body: LcIn, _: dict = Depends(get_current_user)):
+    doc = {"id": new_id(), "created_at": iso(now_utc()), **body.model_dump()}
+    doc["currency"] = doc["currency"].upper()
+    await db.letters_of_credit.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+
 # ---------- Startup ----------
 @app.on_event("startup")
 async def startup():

@@ -4,12 +4,16 @@ import { useAuth } from "@/context/AuthContext";
 import {
   ChartLine, Vault, HandCoins, ListBullets, CurrencyCircleDollar,
   Bank, ArrowsClockwise, SignOut, Buildings, ShieldCheck,
+  Certificate, Scroll,
 } from "@phosphor-icons/react";
+import ErpAgentsBar from "@/components/layout/ErpAgentsBar";
 
 const NAV = [
   { to: "/dashboard", label: "Dashboard", icon: ChartLine, testid: "nav-dashboard" },
   { to: "/fixed-deposits", label: "Fixed Deposits", icon: Vault, testid: "nav-fds" },
   { to: "/loans", label: "Loans", icon: HandCoins, testid: "nav-loans" },
+  { to: "/bank-guarantees", label: "Bank Guarantees", icon: Certificate, testid: "nav-bg" },
+  { to: "/letters-of-credit", label: "Letters of Credit", icon: Scroll, testid: "nav-lc" },
   { to: "/transactions", label: "Transactions", icon: ListBullets, testid: "nav-txns" },
   { to: "/fx", label: "FX & MTM", icon: CurrencyCircleDollar, testid: "nav-fx" },
   { to: "/bank-accounts", label: "Bank Accounts", icon: Bank, testid: "nav-banks" },
@@ -29,8 +33,8 @@ export default function AppLayout({ children }) {
           <Link to="/dashboard" className="flex items-center gap-2" data-testid="brand-link">
             <Buildings size={22} weight="bold" className="text-[#0020C2]" />
             <div>
-              <div className="font-black text-base tracking-tight">FINVAULT</div>
-              <div className="text-[10px] tracking-[0.2em] uppercase text-gray-500">Treasury OS</div>
+              <div className="font-black text-base tracking-tight">DHANADA</div>
+              <div className="text-[10px] tracking-[0.2em] uppercase text-gray-500">the Only App</div>
             </div>
           </Link>
         </div>
@@ -69,6 +73,7 @@ export default function AppLayout({ children }) {
 
       {/* Content */}
       <main className="flex-1 overflow-auto">
+        <ErpAgentsBar />
         {children}
       </main>
     </div>

@@ -28,8 +28,8 @@ export default function LoginPage() {
       <div className="lg:col-span-3 hidden lg:flex flex-col justify-between p-12 bg-gray-900 text-white">
         <div className="flex items-center gap-2">
           <Buildings size={24} weight="bold" />
-          <span className="font-black tracking-tight">FINVAULT</span>
-          <span className="text-[10px] tracking-[0.2em] uppercase text-gray-400 ml-2">Treasury OS</span>
+          <span className="font-black tracking-tight">DHANADA</span>
+          <span className="text-[10px] tracking-[0.2em] uppercase text-gray-400 ml-2">the Only App</span>
         </div>
         <div>
           <h1 className="text-5xl xl:text-6xl font-black tracking-tighter leading-[0.95]">
@@ -54,7 +54,7 @@ export default function LoginPage() {
             ))}
           </div>
         </div>
-        <div className="text-xs text-gray-500">© Finvault Treasury OS</div>
+        <div className="text-xs text-gray-500">© Dhanada — the Only App</div>
       </div>
 
       <div className="lg:col-span-2 flex items-center justify-center p-8 lg:p-12">
@@ -97,7 +97,7 @@ export default function LoginPage() {
             {loading ? "Signing in…" : "Sign in"}
           </button>
           <div className="text-xs text-gray-500">
-            New to Finvault?{" "}
+            New to Dhanada?{" "}
             <Link to="/register" className="text-[#0020C2] font-semibold underline" data-testid="register-link">
               Create an account
             </Link>

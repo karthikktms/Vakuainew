@@ -638,18 +638,28 @@ async def run_revaluation(payload: dict, _: dict = Depends(get_current_user)):
         exposures[fd["currency"]] = exposures.get(fd["currency"], 0) + fd["principal"]
 
     loans = await db.loans.find({}, {"_id": 0}).to_list(2000)
+    loan_ids = [ln["id"] for ln in loans]
+    all_loan_repays = await db.transactions.find(
+        {"instrument_id": {"$in": loan_ids}, "txn_type": "principal_repayment"}, {"_id": 0}
+    ).to_list(50000)
+    repaid_by_loan = {}
+    for t in all_loan_repays:
+        repaid_by_loan[t["instrument_id"]] = repaid_by_loan.get(t["instrument_id"], 0.0) + t["amount"]
     for ln in loans:
         sign = 1 if ln.get("direction") == "lent" else -1
-        repays = await db.transactions.find({
-            "instrument_id": ln["id"], "txn_type": "principal_repayment"
-        }).to_list(1000)
-        outstanding = ln["principal"] - sum(t["amount"] for t in repays)
+        outstanding = ln["principal"] - repaid_by_loan.get(ln["id"], 0.0)
         exposures[ln["currency"]] = exposures.get(ln["currency"], 0) + sign * outstanding
 
     accts = await db.bank_accounts.find({}, {"_id": 0}).to_list(500)
+    acct_ids = [a["id"] for a in accts]
+    all_acct_txns = await db.transactions.find(
+        {"bank_account_id": {"$in": acct_ids}}, {"_id": 0}
+    ).to_list(100000)
+    sign_by_account = {}
+    for t in all_acct_txns:
+        sign_by_account[t["bank_account_id"]] = sign_by_account.get(t["bank_account_id"], 0.0) + t.get("direction_sign", 0)
     for a in accts:
-        txns = await db.transactions.find({"bank_account_id": a["id"]}).to_list(10000)
-        bal = a.get("opening_balance", 0.0) + sum(t.get("direction_sign", 0) for t in txns)
+        bal = a.get("opening_balance", 0.0) + sign_by_account.get(a["id"], 0.0)
         exposures[a["currency"]] = exposures.get(a["currency"], 0) + bal
 
     rows = []

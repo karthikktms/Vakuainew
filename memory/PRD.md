@@ -21,6 +21,13 @@
 - **Bug fixed**: `llm_parse` referenced an undefined `d_text` var (tenant defaults never reached the LLM); now builds defaults text from merged user/tenant profile.
 - **Cash-collateral linking (Jun 2026)** — BGs & LCs can be linked to a cash-collateral bank account with a collateral amount (`collateral_account_id`, `collateral_amount`). Active (non-expired) instruments lock cash. Bank Accounts page shows per-account Locked/Available; new dashboard KPI **Collateral Locked** (FX-converted to base). Endpoints affected: `POST /api/bank-guarantees`, `POST /api/letters-of-credit`, `GET /api/bank-accounts` (adds `locked_collateral`, `available_balance`), `GET /api/dashboard` (adds `kpis.collateral_locked`).
 
+## Deployment hardening (Jun 2026)
+- **Crash-loop fix**: `startup()` now schedules DB init via `asyncio.create_task(_init_db())` so the server reports ready immediately (passes K8s readiness probe). All `create_index` + seeding (admin/currencies/fx) wrapped in try/except so an Atlas index conflict or duplicate-key never crashes the boot.
+- Added health endpoints: `GET /api/health` and `GET /health` → `{"status":"ok"}`.
+- **N+1 query elimination**: `list_bank_accounts`, `list_loans`, `dashboard`, and `revaluation/run` now batch-fetch transactions/repayments via a single `$in` query and group in memory (was per-item queries in loops). Deployment check: PASS / no blockers.
+- New branding live on preview: split-screen login (left image bento: AI ERP / transactions / GCC skyline, right login form), vāku logo on login + sidebar + favicon, "Made with Emergent" badge removed, title "Vaku". 8 new ERP agents added (Purchase Requisition, Purchase Order, RFP, Bank Transfers, Bank Balance, Asset Addition/Transfer/Reconciliation).
+
+
 
 ## Implemented (as of Feb 2026)
 ### Iteration 2 (latest)

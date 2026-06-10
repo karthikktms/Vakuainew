@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import api, { fmt } from "@/lib/api";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { Plus, Bank, Trash, X } from "@phosphor-icons/react";
+import { Plus, Bank, Trash, X, Lock } from "@phosphor-icons/react";
 
 const CCYS = ["USD", "EUR", "GBP", "AED", "INR", "JPY", "CHF", "SGD"];
 
@@ -55,6 +55,14 @@ export default function BankAccountsPage() {
               <div className={`text-2xl font-black font-mono mt-1 ${a.current_balance < 0 ? "text-[#DC2626]" : ""}`}>
                 {fmt(a.current_balance)} <span className="text-xs text-gray-500 font-medium">{a.currency}</span>
               </div>
+              {a.locked_collateral > 0 && (
+                <div className="mt-3 flex items-center justify-between text-xs" data-testid={`bank-locked-${a.id}`}>
+                  <span className="inline-flex items-center gap-1 text-[#EAB308] font-semibold">
+                    <Lock size={12} weight="bold" /> Locked: {fmt(a.locked_collateral)} {a.currency}
+                  </span>
+                  <span className="text-gray-500">Available: <span className="font-mono font-semibold text-gray-800">{fmt(a.available_balance)}</span></span>
+                </div>
+              )}
             </div>
           </div>
         ))}

@@ -308,9 +308,29 @@ async def sync_bloomberg(_: dict = Depends(get_current_user)):
     return {"synced": 0, "status": "stub", "message": "Bloomberg integration scaffolded; awaiting enterprise SDK setup."}
 
 # ---------- Bank Accounts ----------
+async def collect_active_collateral():
+    """Return active (non-expired) cash-collateral entries from BGs and LCs.
+    Each entry: {instrument, reference, account_id, currency, amount}."""
+    today = now_utc().date().isoformat()
+    out = []
+    for coll, label in ((db.bank_guarantees, "BG"), (db.letters_of_credit, "LC")):
+        docs = await coll.find({"collateral_account_id": {"$nin": [None, ""]}}, {"_id": 0}).to_list(5000)
+        for d in docs:
+            amt = d.get("collateral_amount") or 0
+            if amt <= 0:
+                continue
+            if d.get("expiry_date") and d["expiry_date"] < today:
+                continue  # expired — collateral released
+            out.append({
+                "instrument": label, "reference": d.get("reference", ""),
+                "account_id": d["collateral_account_id"], "currency": d["currency"], "amount": amt,
+            })
+    return out
+
 @api.get("/bank-accounts")
 async def list_bank_accounts(_: dict = Depends(get_current_user)):
     rows = await db.bank_accounts.find({}, {"_id": 0}).to_list(500)
+    collateral = await collect_active_collateral()
     # compute current balance from opening + txns
     for r in rows:
         txns = await db.transactions.find({"bank_account_id": r["id"]}, {"_id": 0}).to_list(10000)
@@ -321,6 +341,19 @@ async def list_bank_accounts(_: dict = Depends(get_current_user)):
             sign = t.get("direction_sign", 0)
             bal += sign
         r["current_balance"] = round(bal, 2)
+        # locked collateral on this account (converted to the account currency)
+        locked = 0.0
+        for c in collateral:
+            if c["account_id"] != r["id"]:
+                continue
+            if c["currency"] == r["currency"]:
+                locked += c["amount"]
+            else:
+                rate = await get_latest_rate(c["currency"], r["currency"])
+                if rate is not None:
+                    locked += c["amount"] * rate
+        r["locked_collateral"] = round(locked, 2)
+        r["available_balance"] = round(r["current_balance"] - locked, 2)
     return rows
 
 @api.post("/bank-accounts")
@@ -832,6 +865,17 @@ async def dashboard(base_currency: str = "USD", _: dict = Depends(get_current_us
     last_revals = await db.revaluations.find({"base_currency": base}, {"_id": 0}).sort("as_of", -1).limit(50).to_list(50)
     mtm_pnl = sum(r["pnl"] for r in last_revals[:20]) if last_revals else 0.0
 
+    # Collateral locked across active BGs/LCs (converted to base)
+    collateral = await collect_active_collateral()
+    collateral_locked = 0.0
+    collateral_locked_known = True
+    for c in collateral:
+        v = await to_base(c["amount"], c["currency"])
+        if v is None:
+            collateral_locked_known = False
+        else:
+            collateral_locked += v
+
     recent_txns = await db.transactions.find({}, {"_id": 0}).sort("created_at", -1).limit(10).to_list(10)
 
     return {
@@ -842,6 +886,7 @@ async def dashboard(base_currency: str = "USD", _: dict = Depends(get_current_us
             "total_cash": round(total_cash, 2) if total_cash_known else None,
             "accrued_interest": round(total_accrued, 2),
             "mtm_pnl": round(mtm_pnl, 2),
+            "collateral_locked": round(collateral_locked, 2) if collateral_locked_known else None,
         },
         "cash_by_currency": [{"currency": k, "amount": round(v, 2)} for k, v in cash_by_ccy.items()],
         "recent_transactions": recent_txns,
@@ -1046,6 +1091,8 @@ class BankGuaranteeIn(BaseModel):
     issue_date: str
     expiry_date: str
     purpose: Optional[str] = ""
+    collateral_account_id: Optional[str] = None
+    collateral_amount: Optional[float] = 0.0
 
 @api.get("/bank-guarantees")
 async def list_bgs(_: dict = Depends(get_current_user)):
@@ -1071,6 +1118,8 @@ class LcIn(BaseModel):
     issue_date: str
     expiry_date: str
     goods_description: Optional[str] = ""
+    collateral_account_id: Optional[str] = None
+    collateral_amount: Optional[float] = 0.0
 
 @api.get("/letters-of-credit")
 async def list_lcs(_: dict = Depends(get_current_user)):

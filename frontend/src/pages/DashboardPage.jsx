@@ -76,10 +76,11 @@ export default function DashboardPage() {
 
       <div className="p-8 space-y-6">
         <OracleProfileBanner />
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
           <KPI testid="kpi-total-fd" label="Total Fixed Deposits" value={fmt(kpis.total_fd, base)} sub="Principal across active FDs" />
           <KPI testid="kpi-total-loan" label="Total Loans" value={fmt(kpis.total_loan, base)} sub="Outstanding principal" />
           <KPI testid="kpi-total-cash" label="Net Cash Balance" value={fmt(kpis.total_cash, base)} sub="Across all bank accounts" />
+          <KPI testid="kpi-collateral-locked" label="Collateral Locked" value={fmt(kpis.collateral_locked, base)} sub="Cash backing BGs & LCs" />
           <KPI testid="kpi-mtm-pnl" label="MTM PnL (recent)" value={fmt(kpis.mtm_pnl, base)} sub="Last revaluation cycle" negative={(kpis.mtm_pnl ?? 0) < 0} />
         </div>
 

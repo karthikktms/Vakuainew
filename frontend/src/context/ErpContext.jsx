@@ -12,6 +12,14 @@ export const AGENTS = [
   { key: "customer-create", label: "Customer Creation", hint: 'e.g. "Create customer Globex Corp, billing USD, NET30"' },
   { key: "get-hr", label: "Get (Employees / Jobs / Apps)", hint: 'e.g. "List active employees in Finance department"' },
   { key: "create-hr", label: "Create (Employees / Jobs / Apps)", hint: 'e.g. "Create employee John Doe, Accountant, joining 2026-07-01"' },
+  { key: "purchase-req-create", label: "Purchase Requisition", hint: 'e.g. "Raise a requisition for 10 laptops, $1200 each, deliver to HQ by next month"' },
+  { key: "purchase-order-create", label: "Purchase Order", hint: 'e.g. "Create a PO to supplier Acme for 100 units of item A at $25, ship to Dubai warehouse"' },
+  { key: "rfp-create", label: "RFP Creation & Publish", hint: 'e.g. "Create an RFP for office furniture, invite suppliers Acme and Globex, close in 14 days"' },
+  { key: "bank-transfer", label: "Bank Transfers", hint: 'e.g. "Transfer $50,000 from Corporate USD account to Operations USD account today"' },
+  { key: "bank-balance", label: "Bank Balance (Real-time)", hint: 'e.g. "Show the latest balance of the Corporate USD bank account"' },
+  { key: "asset-addition", label: "Fixed Asset Addition", hint: 'e.g. "Add a new laptop asset, cost $1500, in service today, category Computer-PC, location San Jose"' },
+  { key: "asset-transfer", label: "Asset Location Transfer", hint: 'e.g. "Transfer asset FA-1001 from San Jose to Dubai office"' },
+  { key: "asset-reconcile", label: "Asset Reconciliation (Count)", hint: 'e.g. "Reconcile asset FA-1001 after physical count: 2 units found at Dubai office"' },
 ];
 
 const ErpContext = createContext(null);

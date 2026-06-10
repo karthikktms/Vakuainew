@@ -8,6 +8,8 @@ import {
   Certificate, Scroll, Sparkle, CaretDown,
   FileText, UserPlus, Clock, Users, BookOpen, Receipt,
   UserCircle, MagnifyingGlass, PlusCircle,
+  ClipboardText, ShoppingCart, Megaphone, ArrowsLeftRight,
+  Wallet, Package, MapPin, ListChecks,
 } from "@phosphor-icons/react";
 import ProfileSetupModal from "@/components/erp/ProfileSetupModal";
 import AgentRunModal from "@/components/erp/AgentRunModal";
@@ -35,6 +37,14 @@ const AGENT_ICONS = {
   "customer-create": UserCircle,
   "get-hr": MagnifyingGlass,
   "create-hr": PlusCircle,
+  "purchase-req-create": ClipboardText,
+  "purchase-order-create": ShoppingCart,
+  "rfp-create": Megaphone,
+  "bank-transfer": ArrowsLeftRight,
+  "bank-balance": Wallet,
+  "asset-addition": Package,
+  "asset-transfer": MapPin,
+  "asset-reconcile": ListChecks,
 };
 
 export default function AppLayout({ children }) {

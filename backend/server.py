@@ -1090,15 +1090,24 @@ ORACLE_PASS = os.environ.get("ORACLE_FUSION_PASSWORD", "")
 EMERGENT_KEY = os.environ.get("EMERGENT_LLM_KEY", "")
 
 AGENT_MAP = {
-    "invoice-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/invoices", "name": "Invoice Creation"},
-    "supplier-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/suppliers", "name": "Supplier Creation"},
-    "invoice-ageing": {"method": "GET", "path": "/fscmRestApi/resources/11.13.18.05/invoices", "name": "Invoice Ageing"},
-    "supplier-ageing": {"method": "GET", "path": "/fscmRestApi/resources/11.13.18.05/suppliers", "name": "Supplier Ageing"},
-    "journal-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/journals", "name": "Journal Creation"},
-    "receipt-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/receivablesStandardReceipts", "name": "Receipt Creation"},
-    "customer-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/customers", "name": "Customer Creation"},
-    "get-hr": {"method": "GET", "path": "/hcmRestApi/resources/11.13.18.05/workers", "name": "Get HR Data"},
-    "create-hr": {"method": "POST", "path": "/hcmRestApi/resources/11.13.18.05/workers", "name": "Create HR"},
+    "invoice-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/invoices", "name": "Invoice Creation",
+        "required": "InvoiceNumber, InvoiceCurrency (e.g. USD), InvoiceAmount, InvoiceDate (YYYY-MM-DD), Supplier, SupplierSite, BusinessUnit (e.g. 'Vision Operations'), InvoiceType ('Standard'). Include invoiceLines array each with LineNumber, LineAmount, LineType ('Item' or 'Miscellaneous'), DistributionCombination."},
+    "supplier-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/suppliers", "name": "Supplier Creation",
+        "required": "Supplier (name), SupplierType ('Supplier'), TaxOrganizationType ('Corporation'), BusinessRelationship ('SPEND_AUTHORIZED'), TaxpayerCountry. Include addresses array with Country, AddressLine1, City, State, PostalCode, AddressPurpose ('PURCHASING' or 'ORDERING'). Include sites array with SiteName, ProcurementBU (e.g. 'Vision Operations'), Procurement 'Y', Pay 'Y'."},
+    "invoice-ageing": {"method": "GET", "path": "/fscmRestApi/resources/11.13.18.05/invoices", "name": "Invoice Ageing",
+        "required": "Build an Oracle 'q' (query) param. Example output: {\"q\": \"PaidStatus='N' AND InvoiceDate < '2025-01-01'\", \"fields\": \"InvoiceNumber,Supplier,InvoiceAmount,InvoiceDate,DueDate,UnpaidAmount\", \"limit\": 50}."},
+    "supplier-ageing": {"method": "GET", "path": "/fscmRestApi/resources/11.13.18.05/suppliers", "name": "Supplier Ageing",
+        "required": "Build query for suppliers. Example: {\"q\": \"Supplier LIKE '%'\", \"fields\": \"Supplier,SupplierNumber,InactiveDate\", \"limit\": 25}."},
+    "journal-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/journals", "name": "Journal Creation",
+        "required": "JournalSourceName ('Manual'), JournalCategoryName ('Adjustment'), LedgerName (e.g. 'Vision Operations (USA)'), AccountingDate, JournalBatch (name), Description. Include journalLines array — each line MUST have AccountedCRX/DRX, EnteredCRX/DRX, Currency (e.g. USD), AccountCombination (e.g. '01-000-1110-0000-000'). Lines must balance (sum of debits = sum of credits)."},
+    "receipt-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/receivablesStandardReceipts", "name": "Receipt Creation",
+        "required": "ReceiptNumber, ReceiptDate (YYYY-MM-DD), ReceiptAmount, Currency (e.g. USD), CustomerName or CustomerAccountNumber, BusinessUnit (e.g. 'Vision Operations'), ReceiptMethod (e.g. 'Manual'), PaymentMethod ('CASH'). Optionally applications array to apply to specific invoices."},
+    "customer-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/customers", "name": "Customer Creation",
+        "required": "OrganizationName, OrganizationDFF empty, sites array with party site info (Country, AddressLine1, City, State, PostalCode), accounts array with AccountNumber (or auto), AccountTypeCode ('EXTERNAL'), AccountUsageCode ('BILL_TO_CUSTOMER'). Include profile activity classification."},
+    "get-hr": {"method": "GET", "path": "/hcmRestApi/resources/11.13.18.05/workers", "name": "Get HR Data",
+        "required": "Build query. Example: {\"q\": \"AssignmentStatusType=ACTIVE\", \"fields\": \"PersonNumber,DisplayName,BusinessUnit,Department,JobName\", \"limit\": 25}. For jobs use resource 'jobs'; for applications use 'recruitingJobApplications'."},
+    "create-hr": {"method": "POST", "path": "/hcmRestApi/resources/11.13.18.05/workers", "name": "Create HR",
+        "required": "PersonNumber (or null for auto), names array with LegalName 'Y', LastName, FirstName, LegalNameLanguage 'US'. Include addresses, workRelationships array with LegalEmployerName, WorkerType 'E', StartDate; assignments array with BusinessUnitName, DepartmentName, JobName, LocationName, AssignmentStatusType 'ACTIVE_PROCESS'."},
 }
 
 class ErpAgentIn(BaseModel):
@@ -1111,10 +1120,21 @@ async def llm_parse(agent_key: str, prompt: str) -> dict:
     try:
         from emergentintegrations.llm.chat import LlmChat, UserMessage
         agent_name = AGENT_MAP[agent_key]["name"]
+        required = AGENT_MAP[agent_key].get("required", "")
         sys_msg = (
             f"You are an Oracle Fusion Cloud ERP adapter for the '{agent_name}' agent. "
-            "Parse the user's natural-language request into a SINGLE JSON object that matches "
-            "Oracle Fusion REST API payload schema. Respond with ONLY valid JSON, no prose, no code fences."
+            "Parse the user's natural-language request into a SINGLE JSON object that exactly matches "
+            "the Oracle Fusion REST API payload schema for this resource. Respond with ONLY valid JSON, "
+            "no prose, no code fences, no comments.\n\n"
+            f"MANDATORY FIELDS / HINTS for this agent:\n{required}\n\n"
+            "Rules:\n"
+            "1. ALWAYS include every mandatory field listed above. If the user did not specify a value, "
+            "use a sensible default (e.g. BusinessUnit='Vision Operations', Currency='USD', today's date, "
+            "Country='US'). NEVER leave a mandatory field null unless explicitly told to.\n"
+            "2. Use exact Oracle Fusion field names with correct casing (PascalCase like InvoiceNumber, "
+            "camelCase for child arrays like invoiceLines).\n"
+            "3. For GET endpoints, output the query params object (q, fields, limit) only — not a record.\n"
+            "4. Dates MUST be ISO YYYY-MM-DD. Amounts MUST be numbers, not strings."
         )
         chat = LlmChat(api_key=EMERGENT_KEY, session_id=f"erp-{agent_key}-{new_id()}", system_message=sys_msg).with_model("anthropic", "claude-sonnet-4-5-20250929")
         reply = await chat.send_message(UserMessage(text=prompt))
@@ -1140,7 +1160,10 @@ async def run_agent(agent_key: str, body: ErpAgentIn, _: dict = Depends(get_curr
     try:
         async with httpx.AsyncClient(timeout=30, verify=False) as cx:
             if cfg["method"] == "GET":
-                r = await cx.get(url, auth=auth, params={"limit": 25, **({"q": parsed.get("q", "")} if parsed.get("q") else {})})
+                params = {k: v for k, v in parsed.items() if k in ("q", "fields", "limit", "offset", "orderBy") and v}
+                if "limit" not in params:
+                    params["limit"] = 25
+                r = await cx.get(url, auth=auth, params=params)
             else:
                 r = await cx.post(url, auth=auth, headers=headers, json=parsed)
         body_text = r.text[:4000]

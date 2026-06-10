@@ -23,7 +23,7 @@ export default function RegisterPage() {
     <div className="min-h-screen flex items-center justify-center bg-white p-6">
       <form onSubmit={submit} className="w-full max-w-md space-y-5 border border-gray-200 p-8" data-testid="register-form">
         <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">Create account</div>
-        <h2 className="text-3xl font-black tracking-tight">Join Dhanada</h2>
+        <h2 className="text-3xl font-black tracking-tight">Join Vaku</h2>
         {[
           ["Name", "name", "text"],
           ["Email", "email", "email"],

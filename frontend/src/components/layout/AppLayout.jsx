@@ -56,8 +56,8 @@ export default function AppLayout({ children }) {
           <Link to="/dashboard" className="flex items-center gap-2" data-testid="brand-link">
             <Buildings size={22} weight="bold" className="text-[#0020C2]" />
             <div>
-              <div className="font-black text-base tracking-tight">DHANADA</div>
-              <div className="text-[10px] tracking-[0.2em] uppercase text-gray-500">the Only App</div>
+              <div className="font-black text-base tracking-tight">VAKU</div>
+              <div className="text-[10px] tracking-[0.2em] uppercase text-gray-500">the Only AI</div>
             </div>
           </Link>
         </div>

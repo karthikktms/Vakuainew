@@ -29,7 +29,7 @@ export default function LoginPage() {
         <div className="text-center">
           <div className="flex items-center justify-center gap-2">
             <Buildings size={26} weight="bold" className="text-[#0020C2]" />
-            <span className="font-black text-2xl tracking-tight">Dhanada</span>
+            <span className="font-black text-2xl tracking-tight">Vaku</span>
           </div>
           <div className="mt-2 text-xs tracking-[0.15em] uppercase text-gray-500">powered by DigiTrans</div>
           <div className="mt-4 text-sm font-semibold text-gray-700">the Only AI for your organization</div>

@@ -14,6 +14,12 @@
 - **Operations Analyst** — uploads statements, accepts/rejects auto-match suggestions.
 - **CFO / Reviewer** — reads dashboard KPIs, audit ledger.
 
+
+## Implemented (Jun 2026 — fork)
+- **ERP AI Agents relocated to left sidebar** — removed the top dark `ErpAgentsBar`; 9 agents now a collapsible "ERP AI Agents" group in the sidebar (`AppLayout.jsx` + `ErpContext`).
+- **Per-User Oracle Fusion Profile** — Fernet-encrypted `user_oracle_profile` collection (key derived from JWT_SECRET). New `GET/POST /api/erp-agents/my-profile`. Run-agent now merges per-user defaults over tenant defaults and uses per-user Oracle credentials (falls back to .env). `ProfileSetupModal` + `AgentRunModal` (`/components/erp/`), `AuthContext`-driven auto-fetch via `ErpContext`, soft yellow dashboard banner, and auto-open-setup-then-resume on first agent click when profile empty.
+- **Bug fixed**: `llm_parse` referenced an undefined `d_text` var (tenant defaults never reached the LLM); now builds defaults text from merged user/tenant profile.
+
 ## Implemented (as of Feb 2026)
 ### Iteration 2 (latest)
 - **Maturity auto-postings** — `POST /api/maturity/run` settles all FDs/loans whose maturity_date ≤ today (idempotent). Posts principal_repayment + interest_payment. UI buttons on FD and Loans pages.

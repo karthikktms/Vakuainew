@@ -2,7 +2,29 @@ import React, { useEffect, useState } from "react";
 import api, { fmt, fmtDate } from "@/lib/api";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, LineChart, Line } from "recharts";
-import { ArrowUpRight, ArrowDownRight } from "@phosphor-icons/react";
+import { ArrowUpRight, ArrowDownRight, Sparkle } from "@phosphor-icons/react";
+import { useErp } from "@/context/ErpContext";
+
+const OracleProfileBanner = () => {
+  const { profile, setSetupOpen } = useErp();
+  if (!profile || profile.configured) return null;
+  return (
+    <div data-testid="oracle-profile-banner"
+      className="flex items-start justify-between gap-4 border border-[#EAB308] bg-yellow-50 px-4 py-3">
+      <div className="flex items-start gap-2.5">
+        <Sparkle size={18} weight="fill" className="text-[#EAB308] mt-0.5 shrink-0" />
+        <div>
+          <div className="text-sm font-bold text-gray-900">Connect your Oracle Fusion profile</div>
+          <div className="text-xs text-gray-600 mt-0.5">Set up your Oracle credentials and defaults (BU, Ledger, Legal Employer) to run ERP AI Agents under your own identity.</div>
+        </div>
+      </div>
+      <button onClick={() => setSetupOpen(true)} data-testid="oracle-profile-banner-cta"
+        className="shrink-0 bg-[#0020C2] text-white px-3 py-2 text-[11px] font-bold uppercase tracking-wider hover:bg-[#001AA3]">
+        Set up now
+      </button>
+    </div>
+  );
+};
 
 const KPI = ({ label, value, sub, testid, negative }) => (
   <div className="border border-gray-200 p-6 bg-white hover:-translate-y-0.5 hover:shadow-sm transition-all">
@@ -53,6 +75,7 @@ export default function DashboardPage() {
       />
 
       <div className="p-8 space-y-6">
+        <OracleProfileBanner />
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <KPI testid="kpi-total-fd" label="Total Fixed Deposits" value={fmt(kpis.total_fd, base)} sub="Principal across active FDs" />
           <KPI testid="kpi-total-loan" label="Total Loans" value={fmt(kpis.total_loan, base)} sub="Outstanding principal" />

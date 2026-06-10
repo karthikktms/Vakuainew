@@ -21,6 +21,8 @@ import os
 import io
 import csv
 import uuid
+import hashlib
+import base64
 import logging
 from datetime import datetime, timezone, timedelta
 from typing import List, Optional, Literal
@@ -1089,6 +1091,23 @@ ORACLE_USER = os.environ.get("ORACLE_FUSION_USERNAME", "")
 ORACLE_PASS = os.environ.get("ORACLE_FUSION_PASSWORD", "")
 EMERGENT_KEY = os.environ.get("EMERGENT_LLM_KEY", "")
 
+# ---- Fernet encryption for per-user Oracle credentials (key derived from JWT_SECRET) ----
+from cryptography.fernet import Fernet
+_FERNET = Fernet(base64.urlsafe_b64encode(hashlib.sha256(JWT_SECRET.encode()).digest()))
+
+def enc_secret(plain: str) -> str:
+    if not plain:
+        return ""
+    return _FERNET.encrypt(plain.encode()).decode()
+
+def dec_secret(token: str) -> str:
+    if not token:
+        return ""
+    try:
+        return _FERNET.decrypt(token.encode()).decode()
+    except Exception:
+        return ""
+
 AGENT_MAP = {
     "invoice-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/invoices", "name": "Invoice Creation",
         "required": "InvoiceNumber, InvoiceCurrency (e.g. USD), InvoiceAmount, InvoiceDate (YYYY-MM-DD), Supplier, SupplierSite, BusinessUnit (e.g. 'Vision Operations'), InvoiceType ('Standard'). Include invoiceLines array each with LineNumber, LineAmount, LineType ('Item' or 'Miscellaneous'), DistributionCombination."},
@@ -1122,6 +1141,16 @@ class OracleDefaultsIn(BaseModel):
     default_country: Optional[str] = "US"
     business_unit: Optional[str] = ""
 
+class UserOracleProfileIn(BaseModel):
+    oracle_username: Optional[str] = ""
+    oracle_password: Optional[str] = ""  # blank means "keep existing"
+    procurement_bu: Optional[str] = ""
+    business_unit: Optional[str] = ""
+    legal_employer: Optional[str] = ""
+    ledger_name: Optional[str] = ""
+    default_currency: Optional[str] = "USD"
+    default_country: Optional[str] = "US"
+
 @api.get("/erp-agents/defaults")
 async def get_defaults(_: dict = Depends(get_current_user)):
     d = await db.oracle_settings.find_one({"_id": "default"}) or {}
@@ -1134,20 +1163,60 @@ async def save_defaults(body: OracleDefaultsIn, _: dict = Depends(get_current_us
     await db.oracle_settings.update_one({"_id": "default"}, {"$set": doc}, upsert=True)
     return {"ok": True, "defaults": doc}
 
-async def llm_parse(agent_key: str, prompt: str) -> dict:
+DEFAULT_KEYS = ["procurement_bu", "business_unit", "legal_employer", "ledger_name", "default_currency", "default_country"]
+
+@api.get("/erp-agents/my-profile")
+async def get_my_profile(user: dict = Depends(get_current_user)):
+    p = await db.user_oracle_profile.find_one({"user_id": user["id"]}, {"_id": 0}) or {}
+    has_password = bool(p.get("oracle_password"))
+    out = {k: p.get(k, "") for k in DEFAULT_KEYS}
+    out["oracle_username"] = p.get("oracle_username", "")
+    out["has_password"] = has_password
+    # configured = at least username + one defaults field set
+    out["configured"] = bool(p.get("oracle_username") and (p.get("procurement_bu") or p.get("ledger_name") or p.get("business_unit")))
+    return out
+
+@api.post("/erp-agents/my-profile")
+async def save_my_profile(body: UserOracleProfileIn, user: dict = Depends(get_current_user)):
+    existing = await db.user_oracle_profile.find_one({"user_id": user["id"]}) or {}
+    doc = {k: getattr(body, k) or "" for k in DEFAULT_KEYS}
+    doc["oracle_username"] = body.oracle_username or ""
+    # only overwrite password when a new one is provided
+    if body.oracle_password:
+        doc["oracle_password"] = enc_secret(body.oracle_password)
+    elif existing.get("oracle_password"):
+        doc["oracle_password"] = existing["oracle_password"]
+    else:
+        doc["oracle_password"] = ""
+    doc["user_id"] = user["id"]
+    doc["updated_at"] = iso(now_utc())
+    await db.user_oracle_profile.update_one({"user_id": user["id"]}, {"$set": doc}, upsert=True)
+    return {"ok": True, "configured": bool(doc["oracle_username"] and (doc["procurement_bu"] or doc["ledger_name"] or doc["business_unit"]))}
+
+def _defaults_text(defaults: dict) -> str:
+    labels = {
+        "procurement_bu": "ProcurementBU", "business_unit": "BusinessUnit",
+        "legal_employer": "LegalEmployerName", "ledger_name": "LedgerName",
+        "default_currency": "Currency", "default_country": "Country",
+    }
+    lines = [f"- {labels[k]}: {defaults[k]}" for k in labels if defaults.get(k)]
+    return "\n".join(lines) if lines else "(none provided — infer sensible Oracle Fusion defaults)"
+
+async def llm_parse(agent_key: str, prompt: str, defaults: dict) -> dict:
     if not EMERGENT_KEY:
         return {"error": "LLM key not configured"}
     try:
         from emergentintegrations.llm.chat import LlmChat, UserMessage
         agent_name = AGENT_MAP[agent_key]["name"]
         required = AGENT_MAP[agent_key].get("required", "")
+        d_text = _defaults_text(defaults)
         sys_msg = (
             f"You are an Oracle Fusion Cloud ERP adapter for the '{agent_name}' agent. "
             "Parse the user's natural-language request into a SINGLE JSON object that exactly matches "
             "the Oracle Fusion REST API payload schema for this resource. Respond with ONLY valid JSON, "
             "no prose, no code fences, no comments.\n\n"
             f"MANDATORY FIELDS / HINTS for this agent:\n{required}\n\n"
-            f"TENANT DEFAULTS (use these exact values whenever a mandatory field is not specified by the user):\n{d_text}\n\n"
+            f"TENANT / USER DEFAULTS (use these exact values whenever a mandatory field is not specified by the user):\n{d_text}\n\n"
             "Rules:\n"
             "1. ALWAYS include every mandatory field listed above. If the user did not specify a value, "
             "use a sensible default (e.g. BusinessUnit='Vision Operations', Currency='USD', today's date, "
@@ -1166,17 +1235,27 @@ async def llm_parse(agent_key: str, prompt: str) -> dict:
         return {"error": f"LLM parse failed: {e}"}
 
 @api.post("/erp-agents/{agent_key}/run")
-async def run_agent(agent_key: str, body: ErpAgentIn, _: dict = Depends(get_current_user)):
+async def run_agent(agent_key: str, body: ErpAgentIn, user: dict = Depends(get_current_user)):
     if agent_key not in AGENT_MAP:
         raise HTTPException(404, f"Unknown agent: {agent_key}")
-    if not ORACLE_BASE or not ORACLE_USER:
-        return {"status": "unconfigured", "message": "Oracle Fusion credentials not configured in backend/.env"}
+
+    # Merge tenant defaults with per-user profile (user profile wins)
+    tenant = await db.oracle_settings.find_one({"_id": "default"}) or {}
+    profile = await db.user_oracle_profile.find_one({"user_id": user["id"]}) or {}
+    defaults = {k: (profile.get(k) or tenant.get(k) or "") for k in DEFAULT_KEYS}
+
+    # Resolve Oracle credentials: per-user profile first, fall back to backend .env
+    o_user = profile.get("oracle_username") or ORACLE_USER
+    o_pass = dec_secret(profile.get("oracle_password", "")) or ORACLE_PASS
+    if not ORACLE_BASE or not o_user:
+        return {"status": "unconfigured", "message": "Oracle Fusion credentials not configured. Set up your Oracle profile or backend/.env."}
+
     cfg = AGENT_MAP[agent_key]
-    parsed = await llm_parse(agent_key, body.prompt)
+    parsed = await llm_parse(agent_key, body.prompt, defaults)
     if "error" in parsed:
         return {"status": "llm_error", "message": parsed["error"], "parsed": parsed}
     url = f"{ORACLE_BASE}{cfg['path']}"
-    auth = (ORACLE_USER, ORACLE_PASS)
+    auth = (o_user, o_pass)
     headers = {"Content-Type": "application/vnd.oracle.adf.resourceitem+json", "Accept": "application/json"}
     try:
         async with httpx.AsyncClient(timeout=30, verify=False) as cx:
@@ -1193,7 +1272,7 @@ async def run_agent(agent_key: str, body: ErpAgentIn, _: dict = Depends(get_curr
         except Exception:
             data = {"raw": body_text}
         await db.erp_agent_runs.insert_one({
-            "id": new_id(), "agent": agent_key, "prompt": body.prompt, "parsed": parsed,
+            "id": new_id(), "agent": agent_key, "user_id": user["id"], "prompt": body.prompt, "parsed": parsed,
             "status_code": r.status_code, "response_preview": body_text[:1000],
             "created_at": iso(now_utc()),
         })

@@ -344,12 +344,20 @@ async def delete_bank_account(aid: str, _: dict = Depends(get_current_user)):
     return {"ok": True}
 
 # ---------- Transactions ----------
-async def post_transaction(payload: dict) -> dict:
+def initial_status(user: Optional[dict]) -> str:
+    """Maker creates pending records; admin/checker creates approved."""
+    if not user:
+        return "approved"
+    return "pending" if user.get("role") == "maker" else "approved"
+
+async def post_transaction(payload: dict, user: Optional[dict] = None) -> dict:
     doc = {
         "id": new_id(),
         "created_at": iso(now_utc()),
         "reconciled": False,
         "direction_sign": payload.pop("direction_sign", 0),
+        "status": payload.pop("status", initial_status(user)),
+        "created_by": (user or {}).get("email"),
         **payload,
     }
     await db.transactions.insert_one(doc)
@@ -363,7 +371,7 @@ async def list_transactions(
     bank_account_id: Optional[str] = None,
     _: dict = Depends(get_current_user),
 ):
-    q = {}
+    q = {"status": {"$ne": "rejected"}}
     if instrument_type:
         q["instrument_type"] = instrument_type
     if instrument_id:
@@ -374,7 +382,7 @@ async def list_transactions(
     return rows
 
 @api.post("/transactions")
-async def create_transaction(body: TransactionIn, _: dict = Depends(get_current_user)):
+async def create_transaction(body: TransactionIn, user: dict = Depends(get_current_user)):
     p = body.model_dump()
     # determine direction sign for bank balance
     sign_map = {
@@ -388,7 +396,7 @@ async def create_transaction(body: TransactionIn, _: dict = Depends(get_current_
         "bank_debit": -1,
     }
     p["direction_sign"] = sign_map.get(p["txn_type"], 0) * float(p["amount"])
-    return await post_transaction(p)
+    return await post_transaction(p, user)
 
 # ---------- Fixed Deposits ----------
 def days_between(a: str, b: str) -> int:
@@ -410,8 +418,8 @@ async def list_fds(_: dict = Depends(get_current_user)):
     return rows
 
 @api.post("/fixed-deposits")
-async def create_fd(body: FixedDepositIn, _: dict = Depends(get_current_user)):
-    doc = {"id": new_id(), "created_at": iso(now_utc()), **body.model_dump()}
+async def create_fd(body: FixedDepositIn, user: dict = Depends(get_current_user)):
+    doc = {"id": new_id(), "created_at": iso(now_utc()), "matured_settled": False, **body.model_dump()}
     await db.fixed_deposits.insert_one(doc)
     # Auto-post principal disbursement transaction
     await post_transaction({
@@ -425,7 +433,7 @@ async def create_fd(body: FixedDepositIn, _: dict = Depends(get_current_user)):
         "instrument_id": doc["id"],
         "bank_account_id": body.bank_account_id,
         "direction_sign": -float(body.principal),
-    })
+    }, user)
     doc.pop("_id", None)
     return doc
 
@@ -478,8 +486,8 @@ async def list_loans(_: dict = Depends(get_current_user)):
     return rows
 
 @api.post("/loans")
-async def create_loan(body: LoanIn, _: dict = Depends(get_current_user)):
-    doc = {"id": new_id(), "created_at": iso(now_utc()), **body.model_dump()}
+async def create_loan(body: LoanIn, user: dict = Depends(get_current_user)):
+    doc = {"id": new_id(), "created_at": iso(now_utc()), "matured_settled": False, **body.model_dump()}
     await db.loans.insert_one(doc)
     sign = 1 if body.direction == "borrowed" else -1
     await post_transaction({
@@ -493,7 +501,7 @@ async def create_loan(body: LoanIn, _: dict = Depends(get_current_user)):
         "instrument_id": doc["id"],
         "bank_account_id": body.bank_account_id,
         "direction_sign": sign * float(body.principal),
-    })
+    }, user)
     doc.pop("_id", None)
     return doc
 
@@ -531,7 +539,7 @@ async def delete_loan(lid: str, _: dict = Depends(get_current_user)):
 
 # ---------- FX Deals ----------
 @api.post("/fx-deals")
-async def create_fx_deal(body: FxDealIn, _: dict = Depends(get_current_user)):
+async def create_fx_deal(body: FxDealIn, user: dict = Depends(get_current_user)):
     rate = body.sell_amount / body.buy_amount if body.buy_amount else 0
     deal = {
         "id": new_id(),
@@ -560,7 +568,7 @@ async def create_fx_deal(body: FxDealIn, _: dict = Depends(get_current_user)):
         "instrument_id": deal["id"],
         "bank_account_id": body.bank_account_id,
         "direction_sign": 0,
-    })
+    }, user)
     deal.pop("_id", None)
     return deal
 
@@ -836,6 +844,196 @@ async def dashboard(base_currency: str = "USD", _: dict = Depends(get_current_us
         "cash_by_currency": [{"currency": k, "amount": round(v, 2)} for k, v in cash_by_ccy.items()],
         "recent_transactions": recent_txns,
     }
+
+# ---------- Loan Repayment ----------
+class LoanRepayIn(BaseModel):
+    amount: float
+    value_date: str
+    interest_amount: Optional[float] = 0.0
+    bank_account_id: Optional[str] = None
+    notes: Optional[str] = ""
+
+@api.post("/loans/{lid}/repay")
+async def repay_loan(lid: str, body: LoanRepayIn, user: dict = Depends(get_current_user)):
+    ln = await db.loans.find_one({"id": lid}, {"_id": 0})
+    if not ln:
+        raise HTTPException(404, "Loan not found")
+    sign = -1 if ln.get("direction") == "borrowed" else 1
+    txns = []
+    if body.amount > 0:
+        txns.append(await post_transaction({
+            "txn_type": "principal_repayment",
+            "amount": float(body.amount),
+            "currency": ln["currency"],
+            "value_date": body.value_date,
+            "reference": f"LN-{lid[:8]}-RPY",
+            "description": f"Loan principal repayment to {ln['counterparty']}",
+            "instrument_type": "loan",
+            "instrument_id": lid,
+            "bank_account_id": body.bank_account_id or ln.get("bank_account_id"),
+            "direction_sign": sign * float(body.amount),
+        }, user))
+    if body.interest_amount and body.interest_amount > 0:
+        txns.append(await post_transaction({
+            "txn_type": "interest_payment",
+            "amount": float(body.interest_amount),
+            "currency": ln["currency"],
+            "value_date": body.value_date,
+            "reference": f"LN-{lid[:8]}-INT",
+            "description": f"Loan interest payment to {ln['counterparty']}",
+            "instrument_type": "loan",
+            "instrument_id": lid,
+            "bank_account_id": body.bank_account_id or ln.get("bank_account_id"),
+            "direction_sign": sign * float(body.interest_amount),
+        }, user))
+    return {"transactions": txns}
+
+
+# ---------- Maturity Auto-Postings ----------
+@api.post("/maturity/run")
+async def run_maturity(user: dict = Depends(get_current_user)):
+    today = now_utc().date()
+    posted = []
+
+    # Fixed Deposits
+    fds = await db.fixed_deposits.find({"matured_settled": {"$ne": True}}, {"_id": 0}).to_list(2000)
+    for fd in fds:
+        try:
+            mat = datetime.fromisoformat(fd["maturity_date"]).date()
+        except Exception:
+            continue
+        if mat > today:
+            continue
+        # Principal back
+        posted.append(await post_transaction({
+            "txn_type": "principal_repayment",
+            "amount": fd["principal"],
+            "currency": fd["currency"],
+            "value_date": fd["maturity_date"],
+            "reference": f"FD-{fd['id'][:8]}-MAT",
+            "description": f"FD maturity principal from {fd['counterparty']}",
+            "instrument_type": "fd",
+            "instrument_id": fd["id"],
+            "bank_account_id": fd.get("bank_account_id"),
+            "direction_sign": fd["principal"],
+        }, user))
+        # Final accrued interest -> realised as interest_payment
+        accrued_total = await compute_accrued_interest(fd["start_date"], fd["principal"], fd["interest_rate"], fd["maturity_date"])
+        prior = await db.transactions.find({"instrument_id": fd["id"], "txn_type": "interest_accrual"}).to_list(1000)
+        already = sum(t["amount"] for t in prior)
+        accrual_delta = round(accrued_total - already, 2)
+        if accrual_delta > 0.005:
+            posted.append(await post_transaction({
+                "txn_type": "interest_accrual",
+                "amount": accrual_delta,
+                "currency": fd["currency"],
+                "value_date": fd["maturity_date"],
+                "reference": f"FD-{fd['id'][:8]}-ACC-MAT",
+                "description": "Final accrual to maturity",
+                "instrument_type": "fd",
+                "instrument_id": fd["id"],
+                "direction_sign": 0,
+            }, user))
+        if accrued_total > 0.005:
+            posted.append(await post_transaction({
+                "txn_type": "interest_payment",
+                "amount": accrued_total,
+                "currency": fd["currency"],
+                "value_date": fd["maturity_date"],
+                "reference": f"FD-{fd['id'][:8]}-INT",
+                "description": f"FD interest received from {fd['counterparty']}",
+                "instrument_type": "fd",
+                "instrument_id": fd["id"],
+                "bank_account_id": fd.get("bank_account_id"),
+                "direction_sign": accrued_total,
+            }, user))
+        await db.fixed_deposits.update_one({"id": fd["id"]}, {"$set": {"matured_settled": True, "matured_at": iso(now_utc())}})
+
+    # Loans
+    loans = await db.loans.find({"matured_settled": {"$ne": True}}, {"_id": 0}).to_list(2000)
+    for ln in loans:
+        try:
+            mat = datetime.fromisoformat(ln["maturity_date"]).date()
+        except Exception:
+            continue
+        if mat > today:
+            continue
+        # Outstanding principal at maturity
+        repays = await db.transactions.find({"instrument_id": ln["id"], "txn_type": "principal_repayment"}).to_list(1000)
+        outstanding = ln["principal"] - sum(t["amount"] for t in repays)
+        sign = -1 if ln.get("direction") == "borrowed" else 1
+        if outstanding > 0.005:
+            posted.append(await post_transaction({
+                "txn_type": "principal_repayment",
+                "amount": outstanding,
+                "currency": ln["currency"],
+                "value_date": ln["maturity_date"],
+                "reference": f"LN-{ln['id'][:8]}-MAT",
+                "description": f"Loan maturity settlement with {ln['counterparty']}",
+                "instrument_type": "loan",
+                "instrument_id": ln["id"],
+                "bank_account_id": ln.get("bank_account_id"),
+                "direction_sign": sign * outstanding,
+            }, user))
+        await db.loans.update_one({"id": ln["id"]}, {"$set": {"matured_settled": True, "matured_at": iso(now_utc())}})
+
+    return {"posted": len(posted), "transactions": posted}
+
+
+# ---------- Approvals (Maker/Checker) ----------
+def require_checker(user: dict):
+    if user.get("role") not in ("admin", "checker"):
+        raise HTTPException(403, "Only checker or admin can approve")
+
+@api.get("/approvals")
+async def list_pending(user: dict = Depends(get_current_user)):
+    rows = await db.transactions.find({"status": "pending"}, {"_id": 0}).sort("created_at", -1).to_list(2000)
+    return {"count": len(rows), "transactions": rows}
+
+@api.post("/approvals/{txn_id}/approve")
+async def approve_txn(txn_id: str, user: dict = Depends(get_current_user)):
+    require_checker(user)
+    res = await db.transactions.update_one(
+        {"id": txn_id, "status": "pending"},
+        {"$set": {"status": "approved", "approved_by": user["email"], "approved_at": iso(now_utc())}},
+    )
+    if not res.matched_count:
+        raise HTTPException(404, "Pending transaction not found")
+    return {"ok": True}
+
+@api.post("/approvals/{txn_id}/reject")
+async def reject_txn(txn_id: str, user: dict = Depends(get_current_user)):
+    require_checker(user)
+    res = await db.transactions.update_one(
+        {"id": txn_id, "status": "pending"},
+        {"$set": {"status": "rejected", "rejected_by": user["email"], "rejected_at": iso(now_utc())}},
+    )
+    if not res.matched_count:
+        raise HTTPException(404, "Pending transaction not found")
+    return {"ok": True}
+
+
+# ---------- User & Role Management ----------
+class RoleUpdateIn(BaseModel):
+    email: EmailStr
+    role: Literal["admin", "maker", "checker", "user"]
+
+@api.get("/users")
+async def list_users(user: dict = Depends(get_current_user)):
+    if user.get("role") != "admin":
+        raise HTTPException(403, "Admins only")
+    rows = await db.users.find({}, {"_id": 0, "password_hash": 0}).to_list(1000)
+    return rows
+
+@api.post("/users/role")
+async def update_role(body: RoleUpdateIn, user: dict = Depends(get_current_user)):
+    if user.get("role") != "admin":
+        raise HTTPException(403, "Admins only")
+    res = await db.users.update_one({"email": body.email.lower()}, {"$set": {"role": body.role}})
+    if not res.matched_count:
+        raise HTTPException(404, "User not found")
+    return {"ok": True}
+
 
 # ---------- Startup ----------
 @app.on_event("startup")

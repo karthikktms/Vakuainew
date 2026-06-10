@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="7" time="4.457" timestamp="2026-06-10T17:06:04.902831+00:00" hostname="agent-env-7926c7b8-f5b4-47b3-b0fb-b415ca5a172f"><testcase classname="backend.tests.test_iter2_features" name="test_list_users_admin_only" time="1.215" /><testcase classname="backend.tests.test_iter2_features" name="test_role_update_non_admin_forbidden" time="0.125" /><testcase classname="backend.tests.test_iter2_features" name="test_maker_fd_creates_pending_txn" time="0.222"><failure message="AssertionError: assert 'test_maker_c...@treasury.com' == 'TEST_maker_c...@treasury.com'&#10;  &#10;  - TEST_maker_c1dd90@treasury.com&#10;  ? ^^^^&#10;  + test_maker_c1dd90@treasury.com&#10;  ? ^^^^">backend/tests/test_iter2_features.py:69: in test_maker_fd_creates_pending_txn
+    assert txns[0]["created_by"] == maker_tok["email"]
+E   AssertionError: assert 'test_maker_c...@treasury.com' == 'TEST_maker_c...@treasury.com'
+E     
+E     - TEST_maker_c1dd90@treasury.com
+E     ? ^^^^
+E     + test_maker_c1dd90@treasury.com
+E     ? ^^^^</failure></testcase><testcase classname="backend.tests.test_iter2_features" name="test_admin_fd_creates_approved_txn" time="0.225" /><testcase classname="backend.tests.test_iter2_features" name="test_approvals_flow" time="1.723" /><testcase classname="backend.tests.test_iter2_features" name="test_loan_repay_reduces_outstanding" time="0.362" /><testcase classname="backend.tests.test_iter2_features" name="test_maturity_run_and_idempotent" time="0.510" /></testsuite></testsuites>

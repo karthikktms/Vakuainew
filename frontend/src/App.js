@@ -12,6 +12,7 @@ import TransactionsPage from "@/pages/TransactionsPage";
 import FxPage from "@/pages/FxPage";
 import BankAccountsPage from "@/pages/BankAccountsPage";
 import ReconciliationPage from "@/pages/ReconciliationPage";
+import ApprovalsPage from "@/pages/ApprovalsPage";
 
 function Protected({ children }) {
   const { user, loading } = useAuth();
@@ -43,6 +44,7 @@ export default function App() {
           <Route path="/fx" element={<Protected><FxPage /></Protected>} />
           <Route path="/bank-accounts" element={<Protected><BankAccountsPage /></Protected>} />
           <Route path="/reconciliation" element={<Protected><ReconciliationPage /></Protected>} />
+          <Route path="/approvals" element={<Protected><ApprovalsPage /></Protected>} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </BrowserRouter>

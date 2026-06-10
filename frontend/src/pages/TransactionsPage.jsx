@@ -75,7 +75,7 @@ export default function TransactionsPage() {
                   <td className="px-4 py-3 text-right font-mono text-xs">{r.counter_amount ? `${fmt(r.counter_amount)} ${r.counter_currency}` : "—"}</td>
                   <td className="px-4 py-3 text-right font-mono text-xs">{r.fx_rate ? r.fx_rate.toFixed(4) : "—"}</td>
                   <td className="px-4 py-3 text-[10px] font-bold">
-                    {r.reconciled ? <span className="text-gray-900">✓ Yes</span> : <span className="text-gray-400">—</span>}
+                    {r.status === "pending" ? <span className="text-[#EAB308]">⏳ Pending</span> : r.status === "rejected" ? <span className="text-[#DC2626]">✕ Rejected</span> : r.reconciled ? <span className="text-gray-900">✓ Yes</span> : <span className="text-gray-400">—</span>}
                   </td>
                 </tr>
               ))}

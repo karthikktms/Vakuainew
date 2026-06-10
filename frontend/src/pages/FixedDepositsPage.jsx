@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import api, { fmt, fmtDate } from "@/lib/api";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { Plus, Trash, Lightning, X } from "@phosphor-icons/react";
+import { Plus, Trash, Lightning, X, Clock } from "@phosphor-icons/react";
 
 const CCYS = ["USD", "EUR", "GBP", "AED", "INR", "JPY", "CHF", "SGD"];
 
@@ -37,6 +37,7 @@ export default function FixedDepositsPage() {
 
   const accrue = async (id) => { await api.post(`/fixed-deposits/${id}/accrue`); load(); };
   const remove = async (id) => { await api.delete(`/fixed-deposits/${id}`); load(); };
+  const runMaturity = async () => { const { data } = await api.post("/maturity/run"); alert(`${data.posted} maturity transactions posted.`); load(); };
 
   return (
     <div>
@@ -46,9 +47,14 @@ export default function FixedDepositsPage() {
         subtitle="Place and monitor term deposits across counterparties and currencies."
         testid="fd-title"
         actions={
-          <button onClick={() => setOpen(true)} data-testid="new-fd-btn" className="bg-[#0020C2] text-white px-4 py-2 text-xs font-bold uppercase tracking-wider hover:bg-[#001AA3] flex items-center gap-2">
-            <Plus size={14} weight="bold" /> New FD
-          </button>
+          <>
+            <button onClick={runMaturity} data-testid="run-maturity-fd" className="border border-gray-300 px-4 py-2 text-xs font-bold uppercase tracking-wider hover:bg-gray-50 inline-flex items-center gap-2">
+              <Clock size={14} weight="bold" /> Run Maturity
+            </button>
+            <button onClick={() => setOpen(true)} data-testid="new-fd-btn" className="bg-[#0020C2] text-white px-4 py-2 text-xs font-bold uppercase tracking-wider hover:bg-[#001AA3] flex items-center gap-2">
+              <Plus size={14} weight="bold" /> New FD
+            </button>
+          </>
         }
       />
 

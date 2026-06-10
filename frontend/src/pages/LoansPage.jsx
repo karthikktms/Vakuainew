@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import api, { fmt, fmtDate } from "@/lib/api";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { Plus, Trash, Lightning, X } from "@phosphor-icons/react";
+import { Plus, Trash, Lightning, X, ArrowCounterClockwise, Clock } from "@phosphor-icons/react";
 
 const CCYS = ["USD", "EUR", "GBP", "AED", "INR", "JPY", "CHF", "SGD"];
 
@@ -9,6 +9,8 @@ export default function LoansPage() {
   const [rows, setRows] = useState([]);
   const [accts, setAccts] = useState([]);
   const [open, setOpen] = useState(false);
+  const [repayFor, setRepayFor] = useState(null);
+  const [repay, setRepay] = useState({ amount: "", interest_amount: "0", value_date: new Date().toISOString().slice(0, 10) });
   const [form, setForm] = useState({
     counterparty: "", principal: "", currency: "USD", interest_rate: "",
     start_date: new Date().toISOString().slice(0, 10), maturity_date: "",
@@ -42,9 +44,14 @@ export default function LoansPage() {
         subtitle="Borrowed and lent positions with accrual tracking."
         testid="loans-title"
         actions={
-          <button onClick={() => setOpen(true)} data-testid="new-loan-btn" className="bg-[#0020C2] text-white px-4 py-2 text-xs font-bold uppercase tracking-wider hover:bg-[#001AA3] flex items-center gap-2">
-            <Plus size={14} weight="bold" /> New Loan
-          </button>
+          <>
+            <button onClick={runMaturity} data-testid="run-maturity-loan" className="border border-gray-300 px-4 py-2 text-xs font-bold uppercase tracking-wider hover:bg-gray-50 inline-flex items-center gap-2">
+              <Clock size={14} weight="bold" /> Run Maturity
+            </button>
+            <button onClick={() => setOpen(true)} data-testid="new-loan-btn" className="bg-[#0020C2] text-white px-4 py-2 text-xs font-bold uppercase tracking-wider hover:bg-[#001AA3] flex items-center gap-2">
+              <Plus size={14} weight="bold" /> New Loan
+            </button>
+          </>
         }
       />
 
@@ -75,6 +82,9 @@ export default function LoansPage() {
                   <td className="px-4 py-3 text-right">
                     <button onClick={() => accrue(r.id)} data-testid={`accrue-loan-${r.id}`} className="text-[#0020C2] hover:underline text-xs font-bold inline-flex items-center gap-1 mr-3">
                       <Lightning size={12} weight="bold" /> Accrue
+                    </button>
+                    <button onClick={() => setRepayFor(r)} data-testid={`repay-loan-${r.id}`} className="text-gray-900 hover:underline text-xs font-bold inline-flex items-center gap-1 mr-3">
+                      <ArrowCounterClockwise size={12} weight="bold" /> Repay
                     </button>
                     <button onClick={() => remove(r.id)} data-testid={`del-loan-${r.id}`} className="text-[#DC2626] hover:underline text-xs font-bold">
                       <Trash size={12} weight="bold" />
@@ -133,6 +143,38 @@ export default function LoansPage() {
             </div>
             <div className="p-6 border-t border-gray-200">
               <button type="submit" data-testid="loan-submit" className="w-full bg-[#0020C2] text-white py-3 text-sm font-bold uppercase tracking-wider hover:bg-[#001AA3]">Book loan</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {repayFor && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-stretch justify-end" onClick={() => setRepayFor(null)}>
+          <form onClick={(e) => e.stopPropagation()} onSubmit={submitRepay} className="w-full max-w-md bg-white h-full overflow-y-auto" data-testid="repay-form">
+            <div className="p-6 border-b border-gray-200 flex items-center justify-between">
+              <div>
+                <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">Repayment</div>
+                <h2 className="text-2xl font-black tracking-tight">{repayFor.counterparty}</h2>
+                <div className="text-xs text-gray-500 font-mono mt-1">Outstanding: {fmt(repayFor.outstanding)} {repayFor.currency}</div>
+              </div>
+              <button type="button" onClick={() => setRepayFor(null)}><X size={18} /></button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-gray-600 block mb-1.5">Principal Repayment</label>
+                <input type="number" step="any" required value={repay.amount} onChange={(e) => setRepay({ ...repay, amount: e.target.value })} data-testid="repay-amount" className="w-full border border-gray-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0020C2]" />
+              </div>
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-gray-600 block mb-1.5">Interest Payment (optional)</label>
+                <input type="number" step="any" value={repay.interest_amount} onChange={(e) => setRepay({ ...repay, interest_amount: e.target.value })} data-testid="repay-interest" className="w-full border border-gray-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0020C2]" />
+              </div>
+              <div>
+                <label className="text-xs font-bold uppercase tracking-wider text-gray-600 block mb-1.5">Value Date</label>
+                <input type="date" required value={repay.value_date} onChange={(e) => setRepay({ ...repay, value_date: e.target.value })} data-testid="repay-date" className="w-full border border-gray-300 px-3 py-2.5 text-sm" />
+              </div>
+            </div>
+            <div className="p-6 border-t border-gray-200">
+              <button type="submit" data-testid="repay-submit" className="w-full bg-[#0020C2] text-white py-3 text-sm font-bold uppercase tracking-wider hover:bg-[#001AA3]">Post repayment</button>
             </div>
           </form>
         </div>

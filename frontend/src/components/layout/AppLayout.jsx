@@ -3,7 +3,7 @@ import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import {
   ChartLine, Vault, HandCoins, ListBullets, CurrencyCircleDollar,
-  Bank, ArrowsClockwise, SignOut, Buildings,
+  Bank, ArrowsClockwise, SignOut, Buildings, ShieldCheck,
 } from "@phosphor-icons/react";
 
 const NAV = [
@@ -14,6 +14,7 @@ const NAV = [
   { to: "/fx", label: "FX & MTM", icon: CurrencyCircleDollar, testid: "nav-fx" },
   { to: "/bank-accounts", label: "Bank Accounts", icon: Bank, testid: "nav-banks" },
   { to: "/reconciliation", label: "Reconciliation", icon: ArrowsClockwise, testid: "nav-reco" },
+  { to: "/approvals", label: "Approvals", icon: ShieldCheck, testid: "nav-approvals" },
 ];
 
 export default function AppLayout({ children }) {
@@ -55,6 +56,7 @@ export default function AppLayout({ children }) {
         <div className="border-t border-gray-200 p-4">
           <div className="text-[10px] tracking-[0.2em] uppercase text-gray-500 mb-1">User</div>
           <div className="text-sm font-semibold truncate" data-testid="user-email">{user?.email}</div>
+          <div className="mt-1 inline-block text-[9px] tracking-[0.2em] uppercase font-bold border border-gray-300 px-1.5 py-0.5" data-testid="user-role">{user?.role || "user"}</div>
           <button
             data-testid="logout-btn"
             onClick={async () => { await logout(); nav("/login"); }}

@@ -1,0 +1,36 @@
+{
+  "summary": "Iteration 2 backend (roles, approvals, repay, maturity): 7/7 pytest pass. Frontend has CRITICAL React runtime error in LoansPage: 'runMaturity is not defined' — entire LoansPage crashes when navigated. Also AppLayout missing data-testid='nav-approvals' and data-testid='user-role' — neither element found in DOM after admin login.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "LoansPage", "issue": "Uncaught ReferenceError: runMaturity is not defined at LoansPage (bundle.js:93455:20). LoansPage crashes on mount — no repay buttons, no run-maturity-loan button accessible. Likely the handler function 'runMaturity' is referenced in JSX (e.g. onClick={runMaturity}) but not declared/imported in the component scope.", "selector": "LoansPage component", "priority": "CRITICAL"},
+      {"component": "AppLayout sidebar", "issue": "data-testid='nav-approvals' not found in DOM after admin login. Approvals nav link is missing or testid not applied.", "selector": "[data-testid='nav-approvals']", "priority": "HIGH"},
+      {"component": "AppLayout header/sidebar", "issue": "data-testid='user-role' element not found in DOM. Role badge missing or testid not applied.", "selector": "[data-testid='user-role']", "priority": "HIGH"},
+      {"component": "DashboardPage", "issue": "Pre-existing hydration warning <span> inside <option> for base-currency-select (cosmetic, dev-tool injection)", "selector": "[data-testid='base-currency-select']", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Loan repayment + Run Maturity UI", "issue": "Cannot exercise repay-loan-{id}, repay-form, repay-amount/interest/date/submit, or run-maturity-loan because LoansPage crashes due to runMaturity ReferenceError.", "affected_selectors": ["[data-testid='run-maturity-loan']", "[data-testid^='repay-loan-']", "[data-testid='repay-form']", "[data-testid='repay-submit']"]},
+      {"flow": "Approvals queue UI", "issue": "Could not navigate to /approvals via sidebar (nav-approvals missing). Did not verify pending-count, pending-table, approve-/reject- buttons, users-table, role-select-* via UI. Backend endpoints confirmed working.", "affected_selectors": ["[data-testid='nav-approvals']", "[data-testid='pending-table']", "[data-testid='users-table']"]}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_iter2_features.py", "/app/test_reports/pytest/iter2_results.xml"],
+  "action_items": [
+    "FIX CRITICAL: define runMaturity handler in /app/frontend/src/pages/LoansPage.jsx (or rename JSX reference to the actual function name). Without it, the whole loans page is unusable.",
+    "Add data-testid='nav-approvals' to the Approvals sidebar link in AppLayout.jsx (verify the link itself is rendered).",
+    "Add data-testid='user-role' to the role badge element in AppLayout.jsx.",
+    "After fixes, retest LoansPage repay modal flow and ApprovalsPage rendering (pending-count, approve-/reject-, users-table, role-select-*) end-to-end."
+  ],
+  "critical_code_review_comments": [
+    "LoansPage uses an undefined identifier (runMaturity) — indicates missing test in main agent's verification. Add error boundary at AppLayout level to prevent full-app red-screen on per-page errors.",
+    "Initial token returned at register/login encodes only sub+email; role changes via /api/users/role are picked up via /api/auth/me re-fetch. Document or auto-refresh /auth/me on the frontend after role change."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter2_features.py"],
+  "success_rate": {"backend": "100% (7/7)", "frontend": "0% — LoansPage crash blocks repay+maturity UI; Approvals nav missing"},
+  "test_credentials": "admin@treasury.com / admin123 — works. Created TEST_maker_*/TEST_checker_* users via API (promoted via /api/users/role).",
+  "seed_data_creation": "Pytest created TEST_MakerFD, TEST_AdminFD, TEST_AppLn (x3), TEST_Repay loan, TEST_MatFD, TEST_MatLn instruments + ad-hoc maker/checker users.",
+  "retest_needed": true,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend for iteration-2 features fully verified via /app/backend/tests/test_iter2_features.py (pytest, 7/7). Re-run with: export $(grep REACT_APP_BACKEND_URL /app/frontend/.env) && pytest backend/tests/test_iter2_features.py. Frontend blocker: LoansPage crashes with ReferenceError: runMaturity is not defined — fix this first before any UI retest. Then verify nav-approvals and user-role testids in AppLayout.",
+  "rca of the issue": "LoansPage.jsx references a `runMaturity` symbol (likely in onClick of run-maturity-loan button) but the function is not defined/imported in that component. Result: React renders nothing — error boundary fallback shows. Fix: declare const runMaturity = async () => { await axios.post('/api/maturity/run', ...); refresh(); } inside LoansPage, or import from a shared util. nav-approvals/user-role testids likely not added to AppLayout.jsx during implementation."
+}

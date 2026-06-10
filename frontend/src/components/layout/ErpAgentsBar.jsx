@@ -2,7 +2,7 @@ import React from "react";
 import api from "@/lib/api";
 import {
   FileText, UserPlus, Clock, Users, BookOpen, Receipt,
-  UserCircle, MagnifyingGlass, PlusCircle, Sparkle, X,
+  UserCircle, MagnifyingGlass, PlusCircle, Sparkle, X, Gear,
 } from "@phosphor-icons/react";
 
 const AGENTS = [
@@ -22,6 +22,11 @@ export default function ErpAgentsBar() {
   const [prompt, setPrompt] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [result, setResult] = React.useState(null);
+  const [settingsOpen, setSettingsOpen] = React.useState(false);
+  const [defs, setDefs] = React.useState({ procurement_bu: "", business_unit: "", legal_employer: "", ledger_name: "", default_currency: "USD", default_country: "US" });
+
+  React.useEffect(() => { api.get("/erp-agents/defaults").then(({ data }) => setDefs((d) => ({ ...d, ...data }))); }, []);
+  const saveDefaults = async () => { await api.post("/erp-agents/defaults", defs); setSettingsOpen(false); };
 
   const agent = AGENTS.find((a) => a.key === open);
 
@@ -55,7 +60,44 @@ export default function ErpAgentsBar() {
             <div className="text-[10px] font-semibold text-gray-300 leading-tight text-center max-w-[88px] truncate">{label}</div>
           </button>
         ))}
+        <button onClick={() => setSettingsOpen(true)} data-testid="erp-settings-btn" className="flex flex-col items-center gap-1 px-2 py-1 hover:bg-gray-800 ml-auto shrink-0 border-l border-gray-700 pl-4" title="Oracle Fusion Defaults">
+          <Gear size={20} weight="bold" />
+          <div className="text-[10px] font-semibold text-gray-300">Setup</div>
+        </button>
       </div>
+
+      {settingsOpen && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-6" onClick={() => setSettingsOpen(false)}>
+          <div onClick={(e) => e.stopPropagation()} className="bg-white text-gray-900 max-w-xl w-full p-6 border border-gray-300" data-testid="erp-settings-modal">
+            <div className="flex items-start justify-between">
+              <div>
+                <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">Oracle Fusion · Tenant Defaults</div>
+                <h3 className="text-2xl font-black tracking-tight mt-1">ERP Reference Setup</h3>
+                <p className="text-xs text-gray-500 mt-1">These names from your Fusion pod are injected into every agent prompt as defaults.</p>
+              </div>
+              <button onClick={() => setSettingsOpen(false)} data-testid="erp-settings-close"><X size={18} /></button>
+            </div>
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              {[
+                ["procurement_bu", "Procurement BU"],
+                ["business_unit", "Business Unit"],
+                ["legal_employer", "Legal Employer"],
+                ["ledger_name", "Ledger Name"],
+                ["default_currency", "Default Currency"],
+                ["default_country", "Default Country"],
+              ].map(([k, label]) => (
+                <div key={k} className={k === "ledger_name" ? "col-span-2" : ""}>
+                  <label className="text-xs font-bold uppercase tracking-wider text-gray-600 block mb-1.5">{label}</label>
+                  <input value={defs[k] || ""} onChange={(e) => setDefs({ ...defs, [k]: e.target.value })} data-testid={`erp-def-${k}`}
+                    placeholder={k === "procurement_bu" ? "e.g. Vision Operations" : k === "ledger_name" ? "e.g. Vision Operations (USA)" : ""}
+                    className="w-full border border-gray-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#0020C2]" />
+                </div>
+              ))}
+            </div>
+            <button onClick={saveDefaults} data-testid="erp-def-save" className="mt-6 bg-[#0020C2] text-white px-4 py-2.5 text-xs font-bold uppercase tracking-wider hover:bg-[#001AA3]">Save defaults</button>
+          </div>
+        </div>
+      )}
 
       {open && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-6" onClick={close}>
@@ -76,6 +118,11 @@ export default function ErpAgentsBar() {
                 className="bg-[#0020C2] text-white px-4 py-2.5 text-xs font-bold uppercase tracking-wider hover:bg-[#001AA3] disabled:opacity-50">
                 {busy ? "Running…" : "Send to Oracle Fusion"}
               </button>
+              {!defs.procurement_bu && !defs.ledger_name && (
+                <div className="text-xs text-[#EAB308] border border-[#EAB308] bg-yellow-50 px-3 py-2" data-testid="agent-defaults-warning">
+                  ⚠️ Oracle Fusion defaults not configured. <button onClick={() => { close(); setSettingsOpen(true); }} className="underline font-bold">Open Setup</button> to set your ProcurementBU, Ledger and LegalEmployer for better results.
+                </div>
+              )}
               {result && (
                 <div className="border border-gray-200 bg-gray-50 p-4" data-testid="agent-result">
                   <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">Status: {result.status}{result.http_status ? ` · HTTP ${result.http_status}` : ""}</div>

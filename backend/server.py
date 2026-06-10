@@ -1114,6 +1114,26 @@ class ErpAgentIn(BaseModel):
     prompt: str
     resource: Optional[str] = None  # for HR sub-resource: workers|jobs|recruitingJobApplications
 
+class OracleDefaultsIn(BaseModel):
+    procurement_bu: Optional[str] = ""
+    legal_employer: Optional[str] = ""
+    ledger_name: Optional[str] = ""
+    default_currency: Optional[str] = "USD"
+    default_country: Optional[str] = "US"
+    business_unit: Optional[str] = ""
+
+@api.get("/erp-agents/defaults")
+async def get_defaults(_: dict = Depends(get_current_user)):
+    d = await db.oracle_settings.find_one({"_id": "default"}) or {}
+    d.pop("_id", None)
+    return d
+
+@api.post("/erp-agents/defaults")
+async def save_defaults(body: OracleDefaultsIn, _: dict = Depends(get_current_user)):
+    doc = body.model_dump()
+    await db.oracle_settings.update_one({"_id": "default"}, {"$set": doc}, upsert=True)
+    return {"ok": True, "defaults": doc}
+
 async def llm_parse(agent_key: str, prompt: str) -> dict:
     if not EMERGENT_KEY:
         return {"error": "LLM key not configured"}
@@ -1127,6 +1147,7 @@ async def llm_parse(agent_key: str, prompt: str) -> dict:
             "the Oracle Fusion REST API payload schema for this resource. Respond with ONLY valid JSON, "
             "no prose, no code fences, no comments.\n\n"
             f"MANDATORY FIELDS / HINTS for this agent:\n{required}\n\n"
+            f"TENANT DEFAULTS (use these exact values whenever a mandatory field is not specified by the user):\n{d_text}\n\n"
             "Rules:\n"
             "1. ALWAYS include every mandatory field listed above. If the user did not specify a value, "
             "use a sensible default (e.g. BusinessUnit='Vision Operations', Currency='USD', today's date, "

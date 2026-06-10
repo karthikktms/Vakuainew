@@ -1,89 +1,904 @@
-from fastapi import FastAPI, APIRouter
+"""Corporate Treasury Management API.
+
+Modules:
+- Auth (JWT)
+- Currencies, FX Rates (manual + Bloomberg stub)
+- Bank Accounts
+- Fixed Deposits
+- Loans
+- Transactions (Ledger)
+- Currency Exchange (FX deals)
+- MTM Revaluation
+- Bank Statement (CSV upload + Lean Tech API stub)
+- Reconciliation (auto-match + manual)
+"""
 from dotenv import load_dotenv
-from starlette.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
-import os
-import logging
 from pathlib import Path
-from pydantic import BaseModel, Field, ConfigDict
-from typing import List
-import uuid
-from datetime import datetime, timezone
-
-
 ROOT_DIR = Path(__file__).parent
-load_dotenv(ROOT_DIR / '.env')
+load_dotenv(ROOT_DIR / ".env")
 
-# MongoDB connection
-mongo_url = os.environ['MONGO_URL']
-client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
+import os
+import io
+import csv
+import uuid
+import logging
+from datetime import datetime, timezone, timedelta
+from typing import List, Optional, Literal
 
-# Create the main app without a prefix
-app = FastAPI()
+import jwt
+import bcrypt
+import httpx
+from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends, UploadFile, File
+from fastapi.middleware.cors import CORSMiddleware
+from motor.motor_asyncio import AsyncIOMotorClient
+from pydantic import BaseModel, Field, EmailStr
 
-# Create a router with the /api prefix
-api_router = APIRouter(prefix="/api")
+# ---------- Config ----------
+MONGO_URL = os.environ["MONGO_URL"]
+DB_NAME = os.environ["DB_NAME"]
+JWT_SECRET = os.environ["JWT_SECRET"]
+JWT_ALGO = "HS256"
+ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "admin@treasury.com")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
+FX_API_KEY = os.environ.get("FX_API_KEY", "")
+LEAN_APP_TOKEN = os.environ.get("LEAN_APP_TOKEN", "")
+LEAN_CUSTOMER_ID = os.environ.get("LEAN_CUSTOMER_ID", "")
 
+client = AsyncIOMotorClient(MONGO_URL)
+db = client[DB_NAME]
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
-    
-    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+app = FastAPI(title="Corporate Treasury API")
+api = APIRouter(prefix="/api")
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("treasury")
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
+# ---------- Helpers ----------
+def now_utc():
+    return datetime.now(timezone.utc)
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
+def iso(dt: datetime) -> str:
+    return dt.isoformat()
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+def new_id() -> str:
+    return str(uuid.uuid4())
 
-# Include the router in the main app
-app.include_router(api_router)
+def hash_password(pw: str) -> str:
+    return bcrypt.hashpw(pw.encode(), bcrypt.gensalt()).decode()
 
+def verify_password(pw: str, hashed: str) -> bool:
+    try:
+        return bcrypt.checkpw(pw.encode(), hashed.encode())
+    except Exception:
+        return False
+
+def create_token(user_id: str, email: str, ttl_minutes: int = 60 * 24) -> str:
+    payload = {
+        "sub": user_id,
+        "email": email,
+        "exp": now_utc() + timedelta(minutes=ttl_minutes),
+        "iat": now_utc(),
+        "type": "access",
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGO)
+
+async def get_current_user(request: Request) -> dict:
+    token = request.cookies.get("access_token")
+    if not token:
+        auth = request.headers.get("Authorization", "")
+        if auth.startswith("Bearer "):
+            token = auth[7:]
+    if not token:
+        raise HTTPException(401, "Not authenticated")
+    try:
+        payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGO])
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(401, "Token expired")
+    except jwt.InvalidTokenError:
+        raise HTTPException(401, "Invalid token")
+    user = await db.users.find_one({"id": payload["sub"]}, {"_id": 0, "password_hash": 0})
+    if not user:
+        raise HTTPException(401, "User not found")
+    return user
+
+# ---------- Models ----------
+class RegisterIn(BaseModel):
+    email: EmailStr
+    password: str
+    name: str
+    company: Optional[str] = None
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str
+
+class CurrencyIn(BaseModel):
+    code: str
+    name: str
+    symbol: Optional[str] = ""
+
+class FxRateIn(BaseModel):
+    base: str
+    quote: str
+    rate: float
+    source: Literal["manual", "bloomberg"] = "manual"
+    as_of: Optional[str] = None  # ISO
+
+class BankAccountIn(BaseModel):
+    name: str
+    bank_name: str
+    account_number: str
+    currency: str
+    opening_balance: float = 0.0
+
+class FixedDepositIn(BaseModel):
+    counterparty: str
+    principal: float
+    currency: str
+    interest_rate: float  # annual % (e.g., 5.5)
+    start_date: str  # ISO date
+    maturity_date: str  # ISO date
+    bank_account_id: Optional[str] = None
+    notes: Optional[str] = ""
+
+class LoanIn(BaseModel):
+    counterparty: str
+    principal: float
+    currency: str
+    interest_rate: float
+    start_date: str
+    maturity_date: str
+    direction: Literal["borrowed", "lent"] = "borrowed"
+    bank_account_id: Optional[str] = None
+    notes: Optional[str] = ""
+
+class TransactionIn(BaseModel):
+    txn_type: Literal[
+        "principal_disbursement", "principal_repayment",
+        "interest_accrual", "interest_payment",
+        "fx_deal", "mtm_revaluation",
+        "bank_credit", "bank_debit"
+    ]
+    amount: float
+    currency: str
+    value_date: str
+    reference: Optional[str] = ""
+    description: Optional[str] = ""
+    instrument_type: Optional[Literal["fd", "loan", "fx", "bank", "other"]] = "other"
+    instrument_id: Optional[str] = None
+    bank_account_id: Optional[str] = None
+    counter_currency: Optional[str] = None
+    counter_amount: Optional[float] = None
+    fx_rate: Optional[float] = None
+
+class FxDealIn(BaseModel):
+    deal_date: str
+    buy_currency: str
+    buy_amount: float
+    sell_currency: str
+    sell_amount: float
+    bank_account_id: Optional[str] = None
+    notes: Optional[str] = ""
+
+class ReconcileMatchIn(BaseModel):
+    bank_line_id: str
+    transaction_id: str
+
+# ---------- Auth Endpoints ----------
+@api.post("/auth/register")
+async def register(body: RegisterIn, response: Response):
+    email = body.email.lower()
+    if await db.users.find_one({"email": email}):
+        raise HTTPException(400, "Email already registered")
+    user = {
+        "id": new_id(),
+        "email": email,
+        "name": body.name,
+        "company": body.company or "",
+        "role": "user",
+        "password_hash": hash_password(body.password),
+        "created_at": iso(now_utc()),
+    }
+    await db.users.insert_one(user)
+    token = create_token(user["id"], email)
+    response.set_cookie("access_token", token, httponly=True, samesite="lax", max_age=86400, path="/")
+    user.pop("password_hash")
+    user.pop("_id", None)
+    return {"user": user, "token": token}
+
+@api.post("/auth/login")
+async def login(body: LoginIn, response: Response):
+    email = body.email.lower()
+    user = await db.users.find_one({"email": email})
+    if not user or not verify_password(body.password, user["password_hash"]):
+        raise HTTPException(401, "Invalid credentials")
+    token = create_token(user["id"], email)
+    response.set_cookie("access_token", token, httponly=True, samesite="lax", max_age=86400, path="/")
+    user.pop("password_hash", None)
+    user.pop("_id", None)
+    return {"user": user, "token": token}
+
+@api.post("/auth/logout")
+async def logout(response: Response):
+    response.delete_cookie("access_token", path="/")
+    return {"ok": True}
+
+@api.get("/auth/me")
+async def me(user: dict = Depends(get_current_user)):
+    return user
+
+# ---------- Currencies ----------
+DEFAULT_CURRENCIES = [
+    {"code": "USD", "name": "US Dollar", "symbol": "$"},
+    {"code": "EUR", "name": "Euro", "symbol": "€"},
+    {"code": "GBP", "name": "British Pound", "symbol": "£"},
+    {"code": "AED", "name": "UAE Dirham", "symbol": "د.إ"},
+    {"code": "INR", "name": "Indian Rupee", "symbol": "₹"},
+    {"code": "JPY", "name": "Japanese Yen", "symbol": "¥"},
+    {"code": "CHF", "name": "Swiss Franc", "symbol": "CHF"},
+    {"code": "SGD", "name": "Singapore Dollar", "symbol": "S$"},
+]
+
+@api.get("/currencies")
+async def list_currencies(_: dict = Depends(get_current_user)):
+    rows = await db.currencies.find({}, {"_id": 0}).to_list(500)
+    return rows
+
+@api.post("/currencies")
+async def add_currency(body: CurrencyIn, _: dict = Depends(get_current_user)):
+    code = body.code.upper()
+    existing = await db.currencies.find_one({"code": code})
+    if existing:
+        raise HTTPException(400, "Currency exists")
+    doc = {"code": code, "name": body.name, "symbol": body.symbol or ""}
+    await db.currencies.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+# ---------- FX Rates ----------
+async def get_latest_rate(base: str, quote: str) -> Optional[float]:
+    if base == quote:
+        return 1.0
+    doc = await db.fx_rates.find_one({"base": base, "quote": quote}, sort=[("as_of", -1)])
+    if doc:
+        return doc["rate"]
+    # try inverse
+    inv = await db.fx_rates.find_one({"base": quote, "quote": base}, sort=[("as_of", -1)])
+    if inv and inv["rate"]:
+        return 1.0 / inv["rate"]
+    return None
+
+@api.get("/fx-rates")
+async def list_fx_rates(_: dict = Depends(get_current_user)):
+    rows = await db.fx_rates.find({}, {"_id": 0}).sort("as_of", -1).to_list(500)
+    return rows
+
+@api.post("/fx-rates")
+async def upsert_fx_rate(body: FxRateIn, _: dict = Depends(get_current_user)):
+    doc = {
+        "id": new_id(),
+        "base": body.base.upper(),
+        "quote": body.quote.upper(),
+        "rate": float(body.rate),
+        "source": body.source,
+        "as_of": body.as_of or iso(now_utc()),
+    }
+    await db.fx_rates.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+@api.post("/fx-rates/sync-bloomberg")
+async def sync_bloomberg(_: dict = Depends(get_current_user)):
+    """Sync FX rates from Bloomberg API.
+
+    NOTE: Bloomberg's enterprise APIs (BLPAPI / SAPI) require an enterprise
+    license and a Bloomberg Terminal/server. Without configured BLOOMBERG/FX_API_KEY,
+    this endpoint returns a clear unconfigured response. When credentials are
+    provided, the integration should call the Bloomberg endpoint and upsert rates.
+    """
+    if not FX_API_KEY:
+        return {
+            "synced": 0,
+            "status": "unconfigured",
+            "message": "Bloomberg API key not configured. Set FX_API_KEY in backend/.env. Until then, add FX rates manually.",
+        }
+    # If a key is configured, attempt a placeholder external call.
+    return {"synced": 0, "status": "stub", "message": "Bloomberg integration scaffolded; awaiting enterprise SDK setup."}
+
+# ---------- Bank Accounts ----------
+@api.get("/bank-accounts")
+async def list_bank_accounts(_: dict = Depends(get_current_user)):
+    rows = await db.bank_accounts.find({}, {"_id": 0}).to_list(500)
+    # compute current balance from opening + txns
+    for r in rows:
+        txns = await db.transactions.find({"bank_account_id": r["id"]}, {"_id": 0}).to_list(10000)
+        bal = r.get("opening_balance", 0.0)
+        for t in txns:
+            if t["txn_type"] in ("bank_credit", "principal_repayment", "interest_payment"):
+                bal += t["amount"] if t.get("direction", "in") == "in" else 0
+            sign = t.get("direction_sign", 0)
+            bal += sign
+        r["current_balance"] = round(bal, 2)
+    return rows
+
+@api.post("/bank-accounts")
+async def create_bank_account(body: BankAccountIn, _: dict = Depends(get_current_user)):
+    doc = {
+        "id": new_id(),
+        "name": body.name,
+        "bank_name": body.bank_name,
+        "account_number": body.account_number,
+        "currency": body.currency.upper(),
+        "opening_balance": float(body.opening_balance),
+        "created_at": iso(now_utc()),
+    }
+    await db.bank_accounts.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+@api.delete("/bank-accounts/{aid}")
+async def delete_bank_account(aid: str, _: dict = Depends(get_current_user)):
+    res = await db.bank_accounts.delete_one({"id": aid})
+    if not res.deleted_count:
+        raise HTTPException(404, "Not found")
+    return {"ok": True}
+
+# ---------- Transactions ----------
+async def post_transaction(payload: dict) -> dict:
+    doc = {
+        "id": new_id(),
+        "created_at": iso(now_utc()),
+        "reconciled": False,
+        "direction_sign": payload.pop("direction_sign", 0),
+        **payload,
+    }
+    await db.transactions.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+@api.get("/transactions")
+async def list_transactions(
+    instrument_type: Optional[str] = None,
+    instrument_id: Optional[str] = None,
+    bank_account_id: Optional[str] = None,
+    _: dict = Depends(get_current_user),
+):
+    q = {}
+    if instrument_type:
+        q["instrument_type"] = instrument_type
+    if instrument_id:
+        q["instrument_id"] = instrument_id
+    if bank_account_id:
+        q["bank_account_id"] = bank_account_id
+    rows = await db.transactions.find(q, {"_id": 0}).sort("value_date", -1).to_list(5000)
+    return rows
+
+@api.post("/transactions")
+async def create_transaction(body: TransactionIn, _: dict = Depends(get_current_user)):
+    p = body.model_dump()
+    # determine direction sign for bank balance
+    sign_map = {
+        "principal_disbursement": -1,
+        "principal_repayment": 1,
+        "interest_accrual": 0,
+        "interest_payment": 1,
+        "fx_deal": 0,
+        "mtm_revaluation": 0,
+        "bank_credit": 1,
+        "bank_debit": -1,
+    }
+    p["direction_sign"] = sign_map.get(p["txn_type"], 0) * float(p["amount"])
+    return await post_transaction(p)
+
+# ---------- Fixed Deposits ----------
+def days_between(a: str, b: str) -> int:
+    return max(0, (datetime.fromisoformat(b).date() - datetime.fromisoformat(a).date()).days)
+
+async def compute_accrued_interest(start: str, principal: float, rate_pct: float, as_of: Optional[str] = None) -> float:
+    end = as_of or iso(now_utc())[:10]
+    end_d = datetime.fromisoformat(end).date()
+    start_d = datetime.fromisoformat(start).date()
+    days = max(0, (end_d - start_d).days)
+    return round(principal * (rate_pct / 100.0) * (days / 365.0), 2)
+
+@api.get("/fixed-deposits")
+async def list_fds(_: dict = Depends(get_current_user)):
+    rows = await db.fixed_deposits.find({}, {"_id": 0}).to_list(1000)
+    for r in rows:
+        r["accrued_interest"] = await compute_accrued_interest(r["start_date"], r["principal"], r["interest_rate"])
+        r["status"] = "matured" if datetime.fromisoformat(r["maturity_date"]).date() <= now_utc().date() else "active"
+    return rows
+
+@api.post("/fixed-deposits")
+async def create_fd(body: FixedDepositIn, _: dict = Depends(get_current_user)):
+    doc = {"id": new_id(), "created_at": iso(now_utc()), **body.model_dump()}
+    await db.fixed_deposits.insert_one(doc)
+    # Auto-post principal disbursement transaction
+    await post_transaction({
+        "txn_type": "principal_disbursement",
+        "amount": float(body.principal),
+        "currency": body.currency.upper(),
+        "value_date": body.start_date,
+        "reference": f"FD-{doc['id'][:8]}",
+        "description": f"FD principal placed with {body.counterparty}",
+        "instrument_type": "fd",
+        "instrument_id": doc["id"],
+        "bank_account_id": body.bank_account_id,
+        "direction_sign": -float(body.principal),
+    })
+    doc.pop("_id", None)
+    return doc
+
+@api.post("/fixed-deposits/{fid}/accrue")
+async def accrue_fd(fid: str, _: dict = Depends(get_current_user)):
+    fd = await db.fixed_deposits.find_one({"id": fid}, {"_id": 0})
+    if not fd:
+        raise HTTPException(404, "FD not found")
+    accrued_total = await compute_accrued_interest(fd["start_date"], fd["principal"], fd["interest_rate"])
+    # Already posted accruals
+    posted = await db.transactions.find({"instrument_id": fid, "txn_type": "interest_accrual"}).to_list(1000)
+    already = sum(t["amount"] for t in posted)
+    delta = round(accrued_total - already, 2)
+    if abs(delta) < 0.005:
+        return {"posted": 0, "accrued_total": accrued_total}
+    txn = await post_transaction({
+        "txn_type": "interest_accrual",
+        "amount": delta,
+        "currency": fd["currency"],
+        "value_date": iso(now_utc())[:10],
+        "reference": f"FD-{fid[:8]}-ACC",
+        "description": "Interest accrual",
+        "instrument_type": "fd",
+        "instrument_id": fid,
+        "direction_sign": 0,
+    })
+    return {"posted": delta, "accrued_total": accrued_total, "transaction": txn}
+
+@api.delete("/fixed-deposits/{fid}")
+async def delete_fd(fid: str, _: dict = Depends(get_current_user)):
+    res = await db.fixed_deposits.delete_one({"id": fid})
+    await db.transactions.delete_many({"instrument_type": "fd", "instrument_id": fid})
+    if not res.deleted_count:
+        raise HTTPException(404, "Not found")
+    return {"ok": True}
+
+# ---------- Loans ----------
+@api.get("/loans")
+async def list_loans(_: dict = Depends(get_current_user)):
+    rows = await db.loans.find({}, {"_id": 0}).to_list(1000)
+    for r in rows:
+        r["accrued_interest"] = await compute_accrued_interest(r["start_date"], r["principal"], r["interest_rate"])
+        repayments = await db.transactions.find({
+            "instrument_id": r["id"], "txn_type": "principal_repayment"
+        }).to_list(1000)
+        r["outstanding"] = round(r["principal"] - sum(t["amount"] for t in repayments), 2)
+        r["status"] = "closed" if r["outstanding"] <= 0 else (
+            "matured" if datetime.fromisoformat(r["maturity_date"]).date() <= now_utc().date() else "active"
+        )
+    return rows
+
+@api.post("/loans")
+async def create_loan(body: LoanIn, _: dict = Depends(get_current_user)):
+    doc = {"id": new_id(), "created_at": iso(now_utc()), **body.model_dump()}
+    await db.loans.insert_one(doc)
+    sign = 1 if body.direction == "borrowed" else -1
+    await post_transaction({
+        "txn_type": "principal_disbursement",
+        "amount": float(body.principal),
+        "currency": body.currency.upper(),
+        "value_date": body.start_date,
+        "reference": f"LN-{doc['id'][:8]}",
+        "description": f"Loan {body.direction} with {body.counterparty}",
+        "instrument_type": "loan",
+        "instrument_id": doc["id"],
+        "bank_account_id": body.bank_account_id,
+        "direction_sign": sign * float(body.principal),
+    })
+    doc.pop("_id", None)
+    return doc
+
+@api.post("/loans/{lid}/accrue")
+async def accrue_loan(lid: str, _: dict = Depends(get_current_user)):
+    ln = await db.loans.find_one({"id": lid}, {"_id": 0})
+    if not ln:
+        raise HTTPException(404, "Loan not found")
+    accrued_total = await compute_accrued_interest(ln["start_date"], ln["principal"], ln["interest_rate"])
+    posted = await db.transactions.find({"instrument_id": lid, "txn_type": "interest_accrual"}).to_list(1000)
+    already = sum(t["amount"] for t in posted)
+    delta = round(accrued_total - already, 2)
+    if abs(delta) < 0.005:
+        return {"posted": 0, "accrued_total": accrued_total}
+    txn = await post_transaction({
+        "txn_type": "interest_accrual",
+        "amount": delta,
+        "currency": ln["currency"],
+        "value_date": iso(now_utc())[:10],
+        "reference": f"LN-{lid[:8]}-ACC",
+        "description": "Interest accrual",
+        "instrument_type": "loan",
+        "instrument_id": lid,
+        "direction_sign": 0,
+    })
+    return {"posted": delta, "accrued_total": accrued_total, "transaction": txn}
+
+@api.delete("/loans/{lid}")
+async def delete_loan(lid: str, _: dict = Depends(get_current_user)):
+    res = await db.loans.delete_one({"id": lid})
+    await db.transactions.delete_many({"instrument_type": "loan", "instrument_id": lid})
+    if not res.deleted_count:
+        raise HTTPException(404, "Not found")
+    return {"ok": True}
+
+# ---------- FX Deals ----------
+@api.post("/fx-deals")
+async def create_fx_deal(body: FxDealIn, _: dict = Depends(get_current_user)):
+    rate = body.sell_amount / body.buy_amount if body.buy_amount else 0
+    deal = {
+        "id": new_id(),
+        "deal_date": body.deal_date,
+        "buy_currency": body.buy_currency.upper(),
+        "buy_amount": float(body.buy_amount),
+        "sell_currency": body.sell_currency.upper(),
+        "sell_amount": float(body.sell_amount),
+        "rate": rate,
+        "bank_account_id": body.bank_account_id,
+        "notes": body.notes or "",
+        "created_at": iso(now_utc()),
+    }
+    await db.fx_deals.insert_one(deal)
+    await post_transaction({
+        "txn_type": "fx_deal",
+        "amount": body.buy_amount,
+        "currency": body.buy_currency.upper(),
+        "counter_currency": body.sell_currency.upper(),
+        "counter_amount": body.sell_amount,
+        "fx_rate": rate,
+        "value_date": body.deal_date,
+        "reference": f"FX-{deal['id'][:8]}",
+        "description": f"FX: Buy {body.buy_amount} {body.buy_currency} / Sell {body.sell_amount} {body.sell_currency}",
+        "instrument_type": "fx",
+        "instrument_id": deal["id"],
+        "bank_account_id": body.bank_account_id,
+        "direction_sign": 0,
+    })
+    deal.pop("_id", None)
+    return deal
+
+@api.get("/fx-deals")
+async def list_fx_deals(_: dict = Depends(get_current_user)):
+    return await db.fx_deals.find({}, {"_id": 0}).sort("deal_date", -1).to_list(2000)
+
+# ---------- MTM Revaluation ----------
+@api.post("/revaluation/run")
+async def run_revaluation(payload: dict, _: dict = Depends(get_current_user)):
+    base_ccy = (payload.get("base_currency") or "USD").upper()
+    as_of = payload.get("as_of") or iso(now_utc())[:10]
+
+    # Sum exposures: FD principal + loan outstanding + bank account balances per currency
+    exposures: dict[str, float] = {}
+
+    fds = await db.fixed_deposits.find({}, {"_id": 0}).to_list(2000)
+    for fd in fds:
+        exposures[fd["currency"]] = exposures.get(fd["currency"], 0) + fd["principal"]
+
+    loans = await db.loans.find({}, {"_id": 0}).to_list(2000)
+    for ln in loans:
+        sign = 1 if ln.get("direction") == "lent" else -1
+        repays = await db.transactions.find({
+            "instrument_id": ln["id"], "txn_type": "principal_repayment"
+        }).to_list(1000)
+        outstanding = ln["principal"] - sum(t["amount"] for t in repays)
+        exposures[ln["currency"]] = exposures.get(ln["currency"], 0) + sign * outstanding
+
+    accts = await db.bank_accounts.find({}, {"_id": 0}).to_list(500)
+    for a in accts:
+        txns = await db.transactions.find({"bank_account_id": a["id"]}).to_list(10000)
+        bal = a.get("opening_balance", 0.0) + sum(t.get("direction_sign", 0) for t in txns)
+        exposures[a["currency"]] = exposures.get(a["currency"], 0) + bal
+
+    rows = []
+    total_pnl = 0.0
+    for ccy, amt in exposures.items():
+        rate = await get_latest_rate(ccy, base_ccy)
+        if rate is None:
+            rows.append({
+                "currency": ccy, "amount": round(amt, 2), "rate": None,
+                "base_value": None, "pnl": 0, "note": "No FX rate"
+            })
+            continue
+        base_value = amt * rate
+        # find previous revaluation snapshot for delta
+        prev = await db.revaluations.find_one(
+            {"base_currency": base_ccy, "currency": ccy}, sort=[("as_of", -1)]
+        )
+        prev_base = prev["base_value"] if prev else amt * rate
+        pnl = round(base_value - prev_base, 2)
+        total_pnl += pnl
+        rows.append({
+            "currency": ccy, "amount": round(amt, 2), "rate": rate,
+            "base_value": round(base_value, 2), "pnl": pnl
+        })
+        await db.revaluations.insert_one({
+            "id": new_id(), "base_currency": base_ccy, "currency": ccy,
+            "amount": amt, "rate": rate, "base_value": base_value,
+            "pnl": pnl, "as_of": as_of, "created_at": iso(now_utc()),
+        })
+        if abs(pnl) > 0.005:
+            await post_transaction({
+                "txn_type": "mtm_revaluation",
+                "amount": pnl,
+                "currency": base_ccy,
+                "value_date": as_of,
+                "reference": f"MTM-{as_of}-{ccy}",
+                "description": f"MTM revaluation of {ccy} exposure to {base_ccy}",
+                "instrument_type": "other",
+                "instrument_id": None,
+                "direction_sign": 0,
+            })
+    return {"base_currency": base_ccy, "as_of": as_of, "rows": rows, "total_pnl": round(total_pnl, 2)}
+
+@api.get("/revaluation/history")
+async def revaluation_history(_: dict = Depends(get_current_user)):
+    return await db.revaluations.find({}, {"_id": 0}).sort("as_of", -1).limit(500).to_list(500)
+
+# ---------- Bank Statement Import ----------
+@api.post("/bank-statements/upload-csv")
+async def upload_csv(bank_account_id: str, file: UploadFile = File(...), _: dict = Depends(get_current_user)):
+    acct = await db.bank_accounts.find_one({"id": bank_account_id}, {"_id": 0})
+    if not acct:
+        raise HTTPException(404, "Bank account not found")
+    content = (await file.read()).decode("utf-8", errors="ignore")
+    reader = csv.DictReader(io.StringIO(content))
+    imported = 0
+    for row in reader:
+        norm = {k.lower().strip(): (v or "").strip() for k, v in row.items()}
+        date_v = norm.get("date") or norm.get("value_date") or norm.get("posting_date") or ""
+        desc = norm.get("description") or norm.get("narration") or norm.get("details") or ""
+        ref = norm.get("reference") or norm.get("ref") or ""
+        debit = float(norm.get("debit") or 0 or 0)
+        credit = float(norm.get("credit") or 0 or 0)
+        amount = credit - debit
+        if not amount and norm.get("amount"):
+            try:
+                amount = float(norm["amount"])
+            except ValueError:
+                amount = 0
+        try:
+            iso_date = datetime.fromisoformat(date_v).date().isoformat() if date_v else iso(now_utc())[:10]
+        except ValueError:
+            iso_date = iso(now_utc())[:10]
+        line = {
+            "id": new_id(),
+            "bank_account_id": bank_account_id,
+            "value_date": iso_date,
+            "description": desc,
+            "reference": ref,
+            "amount": round(amount, 2),
+            "currency": acct["currency"],
+            "matched": False,
+            "matched_transaction_id": None,
+            "source": "csv",
+            "created_at": iso(now_utc()),
+        }
+        await db.bank_lines.insert_one(line)
+        imported += 1
+    return {"imported": imported}
+
+@api.post("/bank-statements/sync-lean")
+async def sync_lean(payload: dict, _: dict = Depends(get_current_user)):
+    """Pull bank statement from Lean Tech API.
+
+    Requires LEAN_APP_TOKEN and LEAN_CUSTOMER_ID env vars. Without them, returns
+    an unconfigured status. Frontend should fallback to CSV upload.
+    """
+    bank_account_id = payload.get("bank_account_id")
+    if not bank_account_id:
+        raise HTTPException(400, "bank_account_id required")
+    if not LEAN_APP_TOKEN or not LEAN_CUSTOMER_ID:
+        return {
+            "imported": 0,
+            "status": "unconfigured",
+            "message": "Lean Tech credentials not configured. Set LEAN_APP_TOKEN and LEAN_CUSTOMER_ID in backend/.env. Until then, use CSV upload.",
+        }
+    return {"imported": 0, "status": "stub", "message": "Lean Tech integration scaffolded; awaiting customer onboarding."}
+
+@api.get("/bank-statements")
+async def list_bank_lines(bank_account_id: Optional[str] = None, _: dict = Depends(get_current_user)):
+    q = {}
+    if bank_account_id:
+        q["bank_account_id"] = bank_account_id
+    return await db.bank_lines.find(q, {"_id": 0}).sort("value_date", -1).to_list(5000)
+
+# ---------- Reconciliation ----------
+@api.get("/reconciliation/suggestions")
+async def reconcile_suggestions(bank_account_id: str, _: dict = Depends(get_current_user)):
+    lines = await db.bank_lines.find(
+        {"bank_account_id": bank_account_id, "matched": False}, {"_id": 0}
+    ).to_list(5000)
+    txns = await db.transactions.find(
+        {"bank_account_id": bank_account_id, "reconciled": False}, {"_id": 0}
+    ).to_list(5000)
+    suggestions = []
+    for line in lines:
+        line_amt = line["amount"]
+        line_date = datetime.fromisoformat(line["value_date"]).date()
+        candidates = []
+        for t in txns:
+            t_amt = t.get("direction_sign", 0)
+            if abs(t_amt) < 0.005:
+                continue
+            try:
+                t_date = datetime.fromisoformat(t["value_date"][:10]).date()
+            except Exception:
+                continue
+            days = abs((line_date - t_date).days)
+            if days > 5:
+                continue
+            if abs(t_amt - line_amt) < 0.01:
+                score = 100 - days * 5
+                candidates.append({"transaction": t, "score": score, "days_diff": days})
+        candidates.sort(key=lambda x: -x["score"])
+        suggestions.append({"bank_line": line, "candidates": candidates[:3]})
+    return {"suggestions": suggestions}
+
+@api.post("/reconciliation/match")
+async def reconcile_match(body: ReconcileMatchIn, _: dict = Depends(get_current_user)):
+    line = await db.bank_lines.find_one({"id": body.bank_line_id})
+    txn = await db.transactions.find_one({"id": body.transaction_id})
+    if not line or not txn:
+        raise HTTPException(404, "Bank line or transaction not found")
+    await db.bank_lines.update_one({"id": body.bank_line_id}, {
+        "$set": {"matched": True, "matched_transaction_id": body.transaction_id, "matched_at": iso(now_utc())}
+    })
+    await db.transactions.update_one({"id": body.transaction_id}, {
+        "$set": {"reconciled": True, "reconciled_bank_line_id": body.bank_line_id, "reconciled_at": iso(now_utc())}
+    })
+    return {"ok": True}
+
+@api.post("/reconciliation/unmatch")
+async def reconcile_unmatch(body: ReconcileMatchIn, _: dict = Depends(get_current_user)):
+    await db.bank_lines.update_one({"id": body.bank_line_id}, {
+        "$set": {"matched": False, "matched_transaction_id": None}
+    })
+    await db.transactions.update_one({"id": body.transaction_id}, {
+        "$set": {"reconciled": False, "reconciled_bank_line_id": None}
+    })
+    return {"ok": True}
+
+# ---------- Dashboard ----------
+@api.get("/dashboard")
+async def dashboard(base_currency: str = "USD", _: dict = Depends(get_current_user)):
+    base = base_currency.upper()
+
+    fds = await db.fixed_deposits.find({}, {"_id": 0}).to_list(2000)
+    loans = await db.loans.find({}, {"_id": 0}).to_list(2000)
+    accts = await db.bank_accounts.find({}, {"_id": 0}).to_list(500)
+
+    # Convert helper
+    async def to_base(amount: float, ccy: str) -> Optional[float]:
+        r = await get_latest_rate(ccy, base)
+        return amount * r if r is not None else None
+
+    total_fd = 0.0
+    total_fd_known = True
+    total_accrued = 0.0
+    for fd in fds:
+        v = await to_base(fd["principal"], fd["currency"])
+        if v is None:
+            total_fd_known = False
+        else:
+            total_fd += v
+        acc = await compute_accrued_interest(fd["start_date"], fd["principal"], fd["interest_rate"])
+        vb = await to_base(acc, fd["currency"])
+        if vb is not None:
+            total_accrued += vb
+
+    total_loan = 0.0
+    total_loan_known = True
+    for ln in loans:
+        repays = await db.transactions.find({
+            "instrument_id": ln["id"], "txn_type": "principal_repayment"
+        }).to_list(1000)
+        outstanding = ln["principal"] - sum(t["amount"] for t in repays)
+        v = await to_base(outstanding, ln["currency"])
+        if v is None:
+            total_loan_known = False
+        else:
+            total_loan += v
+
+    cash_by_ccy: dict[str, float] = {}
+    total_cash = 0.0
+    total_cash_known = True
+    for a in accts:
+        txns = await db.transactions.find({"bank_account_id": a["id"]}).to_list(10000)
+        bal = a.get("opening_balance", 0.0) + sum(t.get("direction_sign", 0) for t in txns)
+        cash_by_ccy[a["currency"]] = cash_by_ccy.get(a["currency"], 0) + bal
+        v = await to_base(bal, a["currency"])
+        if v is None:
+            total_cash_known = False
+        else:
+            total_cash += v
+
+    last_revals = await db.revaluations.find({"base_currency": base}, {"_id": 0}).sort("as_of", -1).limit(50).to_list(50)
+    mtm_pnl = sum(r["pnl"] for r in last_revals[:20]) if last_revals else 0.0
+
+    recent_txns = await db.transactions.find({}, {"_id": 0}).sort("created_at", -1).limit(10).to_list(10)
+
+    return {
+        "base_currency": base,
+        "kpis": {
+            "total_fd": round(total_fd, 2) if total_fd_known else None,
+            "total_loan": round(total_loan, 2) if total_loan_known else None,
+            "total_cash": round(total_cash, 2) if total_cash_known else None,
+            "accrued_interest": round(total_accrued, 2),
+            "mtm_pnl": round(mtm_pnl, 2),
+        },
+        "cash_by_currency": [{"currency": k, "amount": round(v, 2)} for k, v in cash_by_ccy.items()],
+        "recent_transactions": recent_txns,
+    }
+
+# ---------- Startup ----------
+@app.on_event("startup")
+async def startup():
+    await db.users.create_index("email", unique=True)
+    await db.currencies.create_index("code", unique=True)
+    await db.fx_rates.create_index([("base", 1), ("quote", 1), ("as_of", -1)])
+    await db.transactions.create_index("value_date")
+    await db.transactions.create_index("instrument_id")
+    await db.bank_lines.create_index("bank_account_id")
+
+    # Seed admin
+    admin = await db.users.find_one({"email": ADMIN_EMAIL})
+    if not admin:
+        await db.users.insert_one({
+            "id": new_id(),
+            "email": ADMIN_EMAIL,
+            "name": "Treasury Admin",
+            "company": "Treasury Corp",
+            "role": "admin",
+            "password_hash": hash_password(ADMIN_PASSWORD),
+            "created_at": iso(now_utc()),
+        })
+        log.info("Seeded admin: %s", ADMIN_EMAIL)
+
+    # Seed currencies
+    for c in DEFAULT_CURRENCIES:
+        await db.currencies.update_one({"code": c["code"]}, {"$setOnInsert": c}, upsert=True)
+
+    # Seed a few FX rates if none
+    if await db.fx_rates.count_documents({}) == 0:
+        seeds = [
+            ("EUR", "USD", 1.08), ("USD", "EUR", 0.926),
+            ("GBP", "USD", 1.27), ("USD", "GBP", 0.787),
+            ("USD", "INR", 83.2), ("INR", "USD", 0.012),
+            ("USD", "AED", 3.67), ("AED", "USD", 0.272),
+            ("USD", "JPY", 149.5), ("JPY", "USD", 0.0067),
+            ("EUR", "GBP", 0.851), ("GBP", "EUR", 1.175),
+            ("USD", "CHF", 0.88), ("CHF", "USD", 1.136),
+            ("USD", "SGD", 1.34), ("SGD", "USD", 0.746),
+        ]
+        for base, quote, rate in seeds:
+            await db.fx_rates.insert_one({
+                "id": new_id(), "base": base, "quote": quote, "rate": rate,
+                "source": "manual", "as_of": iso(now_utc()),
+            })
+
+@app.on_event("shutdown")
+async def shutdown():
+    client.close()
+
+# CORS
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-)
-logger = logging.getLogger(__name__)
+@api.get("/")
+async def root():
+    return {"service": "Corporate Treasury API", "status": "ok"}
 
-@app.on_event("shutdown")
-async def shutdown_db_client():
-    client.close()
+
+app.include_router(api)

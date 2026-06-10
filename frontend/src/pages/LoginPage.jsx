@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
-import { Buildings, Eye, EyeSlash } from "@phosphor-icons/react";
+import { Eye, EyeSlash } from "@phosphor-icons/react";
 
 const IMAGES = {
   dashboard: "https://images.unsplash.com/photo-1551288049-bebda4e38f71?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzNTl8MHwxfHNlYXJjaHwyfHxmaW5hbmNpYWwlMjBkYXRhJTIwZGFzaGJvYXJkfGVufDB8fHx8MTc4MTExOTk0MHww&ixlib=rb-4.1.0&q=85",
@@ -63,10 +63,7 @@ export default function LoginPage() {
 
       {/* Right — login form */}
       <div className="flex flex-col justify-center px-8 sm:px-12 lg:px-24 w-full max-w-[640px] mx-auto">
-        <div className="flex items-center gap-2 mb-2">
-          <Buildings size={28} weight="bold" className="text-[#0020C2]" />
-          <span className="font-black text-3xl tracking-tight">Vaku</span>
-        </div>
+        <img src="/vaku-logo.png" alt="Vaku" className="h-20 w-20 rounded-2xl object-cover mb-3" data-testid="brand-logo" />
         <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-gray-500 border-b border-gray-200 pb-5 mb-10" data-testid="brand-lockup">
           powered by DigiTrans · the Only AI for your organization
         </div>

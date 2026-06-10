@@ -4,7 +4,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useErp, AGENTS } from "@/context/ErpContext";
 import {
   ChartLine, Vault, HandCoins, ListBullets, CurrencyCircleDollar,
-  Bank, ArrowsClockwise, SignOut, Buildings, ShieldCheck,
+  Bank, ArrowsClockwise, SignOut, ShieldCheck,
   Certificate, Scroll, Sparkle, CaretDown,
   FileText, UserPlus, Clock, Users, BookOpen, Receipt,
   UserCircle, MagnifyingGlass, PlusCircle,
@@ -53,10 +53,9 @@ export default function AppLayout({ children }) {
       {/* Sidebar */}
       <aside className="w-60 shrink-0 border-r border-gray-200 bg-white flex flex-col">
         <div className="px-6 py-6 border-b border-gray-200">
-          <Link to="/dashboard" className="flex items-center gap-2" data-testid="brand-link">
-            <Buildings size={22} weight="bold" className="text-[#0020C2]" />
+          <Link to="/dashboard" className="flex items-center gap-2.5" data-testid="brand-link">
+            <img src="/vaku-logo.png" alt="Vaku" className="h-10 w-10 rounded-lg object-cover" />
             <div>
-              <div className="font-black text-base tracking-tight">VAKU</div>
               <div className="text-[10px] tracking-[0.2em] uppercase text-gray-500">the Only AI</div>
             </div>
           </Link>

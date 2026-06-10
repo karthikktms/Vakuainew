@@ -35,6 +35,22 @@ export default function LoansPage() {
   };
   const accrue = async (id) => { await api.post(`/loans/${id}/accrue`); load(); };
   const remove = async (id) => { await api.delete(`/loans/${id}`); load(); };
+  const runMaturity = async () => {
+    const { data } = await api.post("/maturity/run");
+    alert(`${data.posted} maturity transactions posted.`);
+    load();
+  };
+  const submitRepay = async (e) => {
+    e.preventDefault();
+    await api.post(`/loans/${repayFor.id}/repay`, {
+      amount: parseFloat(repay.amount || "0"),
+      interest_amount: parseFloat(repay.interest_amount || "0"),
+      value_date: repay.value_date,
+    });
+    setRepayFor(null);
+    setRepay({ amount: "", interest_amount: "0", value_date: new Date().toISOString().slice(0, 10) });
+    load();
+  };
 
   return (
     <div>

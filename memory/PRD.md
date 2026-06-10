@@ -15,6 +15,12 @@
 - **CFO / Reviewer** — reads dashboard KPIs, audit ledger.
 
 ## Implemented (as of Feb 2026)
+### Iteration 2 (latest)
+- **Maturity auto-postings** — `POST /api/maturity/run` settles all FDs/loans whose maturity_date ≤ today (idempotent). Posts principal_repayment + interest_payment. UI buttons on FD and Loans pages.
+- **Loan Repayment** — `POST /api/loans/{id}/repay` with amount + interest_amount + value_date. Per-row "Repay" button opens a slide-over modal on the Loans page.
+- **Maker/Checker workflow** — User roles: admin / maker / checker / user. When a maker creates an instrument or transaction, the resulting transactions land in `status="pending"`. Approvals queue at `/approvals` (`GET /api/approvals`) lets checkers/admins approve (`/approve`) or reject (`/reject`). Rejected txns are hidden from the ledger. Admin can change any user's role from the Approvals page (`POST /api/users/role`).
+
+### Iteration 1 modules
 ### Backend modules
 - Auth: register, login, logout, /me (JWT, cookie + Bearer)
 - Currencies (8 seeded) + CRUD

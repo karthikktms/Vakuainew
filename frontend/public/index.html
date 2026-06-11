@@ -9,6 +9,28 @@
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600&display=swap" rel="stylesheet" />
         <link rel="icon" href="%PUBLIC_URL%/vaku-logo.png" />
+        <script>
+          // Self-healing kill-switch: remove any leftover service worker (e.g. from a
+          // previously parked GoDaddy site) and stale caches so visitors always get the
+          // latest Vaku build. Runs once per session to avoid reload loops.
+          (function () {
+            try {
+              if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.getRegistrations().then(function (regs) {
+                  var had = regs && regs.length > 0;
+                  regs.forEach(function (r) { r.unregister(); });
+                  if (window.caches && caches.keys) {
+                    caches.keys().then(function (keys) { keys.forEach(function (k) { caches.delete(k); }); });
+                  }
+                  if (had && !sessionStorage.getItem('sw_purged')) {
+                    sessionStorage.setItem('sw_purged', '1');
+                    window.location.reload();
+                  }
+                }).catch(function () {});
+              }
+            } catch (e) {}
+          })();
+        </script>
         <!--
         manifest.json provides metadata used when your web app is installed on a
         user's mobile device or desktop. See https://developers.google.com/web/fundamentals/web-app-manifest/

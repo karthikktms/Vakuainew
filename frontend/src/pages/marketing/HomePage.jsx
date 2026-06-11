@@ -218,6 +218,57 @@ export default function HomePage() {
         </div>
       </Section>
 
+      {/* Pricing */}
+      <div id="pricing" className="border-t border-[#e5e5e5] bg-[#f8f9fa]">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24">
+          <Eyebrow>Pricing</Eyebrow>
+          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mt-3">Complete pricing examples — what a customer pays</h2>
+          <p className="text-[#555] mt-4 max-w-2xl">Transparent pricing: a one-time onboarding fee, a monthly subscription tier, and usage-based consumption. Here's what real customer profiles pay.</p>
+          <div className="grid md:grid-cols-3 gap-6 mt-12 items-stretch">
+            {[
+              { tag: "Customer A", seg: "UAE SME", stack: "Oracle Fusion Financials only", tier: "Starter",
+                rows: [["One-time onboarding", "$2,500"], ["Monthly subscription (Starter)", "$499"], ["Consumption (800 queries)", "$45"]],
+                formula: "$2,500 + ($544 × 12)", total: "$9,028", highlight: false },
+              { tag: "Customer B", seg: "Mid-market GCC company", stack: "Oracle HCM + Financials", tier: "Growth",
+                rows: [["One-time onboarding", "$7,500"], ["Monthly subscription (Growth)", "$1,499"], ["Consumption (4,000 queries/mo)", "$305"]],
+                formula: "$7,500 + ($1,804 × 12)", total: "$29,148", highlight: true },
+              { tag: "Customer C", seg: "Large UAE conglomerate", stack: "Oracle + SAP", tier: "Enterprise",
+                rows: [["One-time onboarding", "$20,000"], ["Monthly subscription (Enterprise)", "$7,500"], ["Consumption (20,000 queries/mo)", "$360"]],
+                formula: "$20,000 + ($7,860 × 12)", total: "$114,320", highlight: false },
+            ].map((p) => (
+              <div key={p.tag}
+                className={`flex flex-col border bg-white p-8 ${p.highlight ? "border-[#0020C2] border-2 shadow-[6px_6px_0px_#0020C2]" : "border-[#e5e5e5]"}`}
+                data-testid={`pricing-${p.tag.replace(/\s+/g, "-").toLowerCase()}`}>
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#0020C2] font-semibold">{p.tag}</span>
+                  <span className="text-[10px] font-mono uppercase tracking-[0.18em] border border-[#e5e5e5] px-2 py-0.5 text-[#555]">{p.tier}</span>
+                </div>
+                <h3 className="text-2xl font-bold tracking-tight mt-4">{p.seg}</h3>
+                <p className="text-sm text-[#555] mt-1 font-mono">{p.stack}</p>
+                <ul className="mt-6 space-y-3 border-t border-[#e5e5e5] pt-6">
+                  {p.rows.map(([l, v]) => (
+                    <li key={l} className="flex items-baseline justify-between gap-3 text-sm">
+                      <span className="text-[#555]">{l}</span>
+                      <span className="font-mono font-semibold whitespace-nowrap">{v}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-auto pt-6">
+                  <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#555]">Year 1 total</div>
+                  <div className="font-mono text-xs text-[#999] mt-1">{p.formula} =</div>
+                  <div className="font-mono font-bold text-4xl text-[#0020C2] tracking-tight mt-1">{p.total}</div>
+                  <button onClick={openDemo} data-testid={`pricing-cta-${p.tag.replace(/\s+/g, "-").toLowerCase()}`}
+                    className={`w-full mt-6 px-5 py-3 text-sm font-semibold transition-colors ${p.highlight ? "bg-[#0020C2] text-white hover:bg-[#001ab3]" : "border border-[#111] hover:bg-[#f8f9fa]"}`}>
+                    Get a tailored quote
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-[#999] font-mono mt-8">Consumption is billed per query beyond the included allowance. Figures are illustrative examples — actual pricing depends on modules, entities and volume.</p>
+        </div>
+      </div>
+
       {/* Demo CTA */}
       <div id="demo" className="border-t border-[#e5e5e5] bg-[#111111] text-white">
         <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24 grid lg:grid-cols-2 gap-12 items-center">

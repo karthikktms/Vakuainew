@@ -21,6 +21,13 @@
 - **Bug fixed**: `llm_parse` referenced an undefined `d_text` var (tenant defaults never reached the LLM); now builds defaults text from merged user/tenant profile.
 - **Cash-collateral linking (Jun 2026)** — BGs & LCs can be linked to a cash-collateral bank account with a collateral amount (`collateral_account_id`, `collateral_amount`). Active (non-expired) instruments lock cash. Bank Accounts page shows per-account Locked/Available; new dashboard KPI **Collateral Locked** (FX-converted to base). Endpoints affected: `POST /api/bank-guarantees`, `POST /api/letters-of-credit`, `GET /api/bank-accounts` (adds `locked_collateral`, `available_balance`), `GET /api/dashboard` (adds `kpis.collateral_locked`).
 
+## Marketing website (Jun 2026)
+- Public marketing site added in front of the app (light Swiss theme): **Home `/`, Products `/products`, Use Cases `/use-cases`, Partners `/partners`**. App login stays at `/login` → `/dashboard`; catch-all redirects to `/`.
+- Hero: "One AI that talks to every ERP and EPM application". Integrations featured: Oracle Fusion, Oracle EBS, Microsoft Dynamics 365, IFS.
+- **Lead capture**: public `POST /api/leads` (name/email/message/source) stores to `leads` collection + success state; `GET /api/leads` (auth) lists them. Book-a-Demo modal (MarketingLayout) + inline forms on Home & Partners. Testids namespaced: `modal-demo-*`, `home-demo-*`, `partner-demo-*`.
+- Files: `components/marketing/MarketingLayout.jsx`, `components/marketing/DemoModal.jsx`, `pages/marketing/{HomePage,ProductsPage,UseCasesPage,PartnersPage}.jsx`. Tested: backend 6/6 pytest pass, all marketing flows + login regression pass (iteration_3.json).
+
+
 ## Deployment hardening (Jun 2026)
 - **Crash-loop fix**: `startup()` now schedules DB init via `asyncio.create_task(_init_db())` so the server reports ready immediately (passes K8s readiness probe). All `create_index` + seeding (admin/currencies/fx) wrapped in try/except so an Atlas index conflict or duplicate-key never crashes the boot.
 - Added health endpoints: `GET /api/health` and `GET /health` → `{"status":"ok"}`.

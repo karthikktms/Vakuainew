@@ -80,7 +80,7 @@ export default function PartnersPage() {
             </ul>
           </div>
           <div className="border border-[#111] p-8 bg-white">
-            <DemoForm source="partner-application" />
+            <DemoForm source="partner-application" testidPrefix="partner-demo" />
           </div>
         </div>
       </Section>

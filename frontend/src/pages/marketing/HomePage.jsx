@@ -231,7 +231,7 @@ export default function HomePage() {
             </ul>
           </div>
           <div className="bg-white text-[#111] p-8 border border-[#111]">
-            <DemoForm />
+            <DemoForm testidPrefix="home-demo" />
           </div>
         </div>
       </div>

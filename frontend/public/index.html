@@ -2,34 +2,26 @@
 <html lang="en">
     <head>
         <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="theme-color" content="#000000" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="theme-color" content="#0020C2" />
         <meta name="description" content="Vaku — the Only AI for your organization" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content="Vaku" />
+        <link rel="apple-touch-icon" href="%PUBLIC_URL%/apple-touch-icon.png" />
+        <link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600&display=swap" rel="stylesheet" />
         <link rel="icon" href="%PUBLIC_URL%/vaku-logo.png" />
         <script>
-          // Self-healing kill-switch: remove any leftover service worker (e.g. from a
-          // previously parked GoDaddy site) and stale caches so visitors always get the
-          // latest Vaku build. Runs once per session to avoid reload loops.
-          (function () {
-            try {
-              if ('serviceWorker' in navigator) {
-                navigator.serviceWorker.getRegistrations().then(function (regs) {
-                  var had = regs && regs.length > 0;
-                  regs.forEach(function (r) { r.unregister(); });
-                  if (window.caches && caches.keys) {
-                    caches.keys().then(function (keys) { keys.forEach(function (k) { caches.delete(k); }); });
-                  }
-                  if (had && !sessionStorage.getItem('sw_purged')) {
-                    sessionStorage.setItem('sw_purged', '1');
-                    window.location.reload();
-                  }
-                }).catch(function () {});
-              }
-            } catch (e) {}
-          })();
+          // Register the Vaku PWA service worker (network-first; also purges
+          // any stale caches left over from a previously parked domain).
+          if ('serviceWorker' in navigator) {
+            window.addEventListener('load', function () {
+              navigator.serviceWorker.register('/sw.js').catch(function () {});
+            });
+          }
         </script>
         <!--
         manifest.json provides metadata used when your web app is installed on a

@@ -1,0 +1,15 @@
+{
+  "short_name": "Vaku",
+  "name": "Vaku — the Only AI for your organization",
+  "description": "One AI that talks to every ERP and EPM application.",
+  "icons": [
+    { "src": "vaku-icon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any maskable" },
+    { "src": "vaku-icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any maskable" }
+  ],
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#0020C2",
+  "background_color": "#ffffff"
+}

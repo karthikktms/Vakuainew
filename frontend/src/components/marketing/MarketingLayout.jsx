@@ -1,0 +1,115 @@
+import React, { createContext, useContext, useState } from "react";
+import { Link, NavLink } from "react-router-dom";
+import { List, X } from "@phosphor-icons/react";
+import DemoModal from "@/components/marketing/DemoModal";
+
+const MarketingCtx = createContext(null);
+export const useMarketing = () => useContext(MarketingCtx);
+
+const NAV = [
+  { to: "/", label: "Home", testid: "nav-home" },
+  { to: "/products", label: "Products", testid: "nav-products" },
+  { to: "/use-cases", label: "Use Cases", testid: "nav-use-cases" },
+  { to: "/partners", label: "Partners", testid: "nav-partners" },
+];
+
+export default function MarketingLayout({ children }) {
+  const [demoOpen, setDemoOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const openDemo = () => setDemoOpen(true);
+
+  return (
+    <MarketingCtx.Provider value={{ openDemo }}>
+      <div className="min-h-screen bg-white text-[#111111] font-body">
+        {/* Nav */}
+        <header className="sticky top-0 z-50 bg-white border-b border-[#e5e5e5]">
+          <div className="max-w-7xl mx-auto px-6 lg:px-8 h-16 flex items-center justify-between">
+            <Link to="/" className="flex items-center gap-2.5" data-testid="brand-home-link">
+              <img src="/vaku-logo.png" alt="Vaku" className="h-9 w-9 rounded-lg object-cover" />
+              <div className="leading-none">
+                <div className="font-black text-lg tracking-tight">Vaku</div>
+                <div className="text-[9px] font-mono tracking-[0.18em] uppercase text-[#555]">powered by DigiTrans</div>
+              </div>
+            </Link>
+
+            <nav className="hidden md:flex items-center gap-8">
+              {NAV.map((n) => (
+                <NavLink key={n.to} to={n.to} end={n.to === "/"} data-testid={n.testid}
+                  className={({ isActive }) =>
+                    `text-sm font-medium transition-colors ${isActive ? "text-[#0020C2]" : "text-[#111] hover:text-[#0020C2]"}`}>
+                  {n.label}
+                </NavLink>
+              ))}
+            </nav>
+
+            <div className="hidden md:flex items-center gap-3">
+              <Link to="/login" data-testid="nav-login" className="text-sm font-semibold text-[#111] hover:text-[#0020C2] transition-colors">Login</Link>
+              <button onClick={openDemo} data-testid="nav-book-demo-button"
+                className="bg-[#0020C2] text-white rounded-none px-5 py-2.5 text-sm font-semibold hover:bg-[#001ab3] transition-colors">
+                Book a Demo
+              </button>
+            </div>
+
+            <button className="md:hidden" onClick={() => setMobileOpen((o) => !o)} data-testid="nav-mobile-toggle">
+              {mobileOpen ? <X size={22} /> : <List size={22} />}
+            </button>
+          </div>
+          {mobileOpen && (
+            <div className="md:hidden border-t border-[#e5e5e5] bg-white px-6 py-4 space-y-3">
+              {NAV.map((n) => (
+                <NavLink key={n.to} to={n.to} end={n.to === "/"} onClick={() => setMobileOpen(false)}
+                  className="block text-sm font-medium text-[#111]" data-testid={`m-${n.testid}`}>{n.label}</NavLink>
+              ))}
+              <Link to="/login" className="block text-sm font-semibold" data-testid="m-nav-login">Login</Link>
+              <button onClick={() => { setMobileOpen(false); openDemo(); }} className="w-full bg-[#0020C2] text-white px-5 py-2.5 text-sm font-semibold" data-testid="m-nav-book-demo">Book a Demo</button>
+            </div>
+          )}
+        </header>
+
+        <main>{children}</main>
+
+        {/* Footer */}
+        <footer className="bg-[#111111] text-white">
+          <div className="max-w-7xl mx-auto px-6 lg:px-8 py-20">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-10">
+              <div>
+                <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/50 mb-4">Product</div>
+                <ul className="space-y-2 text-sm text-white/80">
+                  <li><Link to="/products" className="hover:text-white">Products</Link></li>
+                  <li><Link to="/use-cases" className="hover:text-white">Use Cases</Link></li>
+                  <li><Link to="/partners" className="hover:text-white">Partners</Link></li>
+                  <li><Link to="/login" className="hover:text-white">Login</Link></li>
+                </ul>
+              </div>
+              <div>
+                <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/50 mb-4">Connects to</div>
+                <ul className="space-y-2 text-sm text-white/80 font-mono">
+                  <li>Oracle Fusion</li><li>Oracle EBS</li><li>Microsoft Dynamics 365</li><li>IFS</li>
+                </ul>
+              </div>
+              <div>
+                <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/50 mb-4">Company</div>
+                <ul className="space-y-2 text-sm text-white/80">
+                  <li>powered by DigiTrans</li>
+                  <li><button onClick={openDemo} className="hover:text-white" data-testid="footer-book-demo">Book a Demo</button></li>
+                </ul>
+              </div>
+              <div>
+                <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/50 mb-4">Security</div>
+                <ul className="space-y-2 text-sm text-white/80">
+                  <li>AES-256 encryption</li><li>Human-in-the-loop</li><li>Full audit trails</li>
+                </ul>
+              </div>
+            </div>
+            <div className="mt-16 pt-8 border-t border-white/10 flex flex-col md:flex-row items-start md:items-end justify-between gap-6">
+              <div className="text-[clamp(3rem,12vw,9rem)] font-black leading-none tracking-tighter">VĀKU</div>
+              <div className="text-xs text-white/40 font-mono">© {new Date().getFullYear()} Vaku · powered by DigiTrans · the Only AI for your organization</div>
+            </div>
+          </div>
+        </footer>
+
+        <DemoModal open={demoOpen} onClose={() => setDemoOpen(false)} />
+      </div>
+    </MarketingCtx.Provider>
+  );
+}

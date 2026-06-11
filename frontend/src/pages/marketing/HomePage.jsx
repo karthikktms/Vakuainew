@@ -1,0 +1,240 @@
+import React from "react";
+import { Link } from "react-router-dom";
+import { useMarketing } from "@/components/marketing/MarketingLayout";
+import { DemoForm } from "@/components/marketing/DemoModal";
+import {
+  ArrowRight, ArrowsClockwise, FileText, ShieldCheck, ChartLineUp, Robot,
+  Plugs, UsersThree, LockKey, X, Check,
+} from "@phosphor-icons/react";
+
+const HERO_IMG = "https://images.unsplash.com/photo-1479293581560-aee98bb24f7f?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NjZ8MHwxfHNlYXJjaHwzfHxtb2Rlcm4lMjBnbGFzcyUyMG9mZmljZSUyMGFyY2hpdGVjdHVyZSUyMGxpZ2h0fGVufDB8fHx8MTc4MTE2ODY0OHww&ixlib=rb-4.1.0&q=85";
+
+const INTEGRATIONS = ["Oracle Fusion", "Oracle EBS", "Microsoft Dynamics 365", "IFS"];
+
+const STATS = [
+  { n: "3 days", l: "Month-end close", s: "down from 10 days" },
+  { n: "75%", l: "Manual touchpoints removed", s: "across AP, AR & close" },
+  { n: "24/7", l: "Autonomous execution", s: "inside your ERP & EPM" },
+];
+
+const CAPS = [
+  { icon: ArrowsClockwise, t: "Reconciliation AI", d: "Match transactions across bank, ledger and intercompany accounts, flag exceptions, and auto-resolve — directly inside your ERP." },
+  { icon: FileText, t: "Document AI", d: "Extract and classify invoices, remittances and contracts, then push structured data straight to Oracle Fusion, EBS, Dynamics 365 or IFS." },
+  { icon: ShieldCheck, t: "Compliance AI", d: "Continuously monitor SOX controls, spend limits and approval thresholds with real-time policy enforcement and audit-ready logs." },
+  { icon: ChartLineUp, t: "Analytics AI", d: "Turn live ERP & EPM data into variance narratives, forecasts and anomaly alerts — no manual queries." },
+  { icon: Robot, t: "Automation AI", d: "Orchestrate end-to-end finance workflows with human-in-the-loop approval gates and full exception routing." },
+];
+
+const USE_CASES = [
+  { c: "Close & Controllership", w: "Month-end close, reconciliations, accruals, variance analysis" },
+  { c: "Procure to Pay", w: "Invoice capture, 3-way matching, validation, payment controls" },
+  { c: "Order to Cash", w: "Cash application, collections, disputes, revenue validation" },
+  { c: "Treasury & FP&A", w: "Cash positioning, forecasting, scenario planning, working capital" },
+  { c: "Tax & Compliance", w: "Tax code validation, regulatory reporting, continuous monitoring" },
+  { c: "Reporting & Analytics", w: "Financial reports, KPI dashboards, ad-hoc finance queries" },
+];
+
+const Section = ({ children, className = "" }) => (
+  <section className={`py-24 sm:py-32 ${className}`}><div className="max-w-7xl mx-auto px-6 lg:px-8">{children}</div></section>
+);
+const Eyebrow = ({ children }) => (
+  <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#0020C2] font-semibold">{children}</div>
+);
+
+export default function HomePage() {
+  const { openDemo } = useMarketing();
+  return (
+    <>
+      {/* Hero */}
+      <section className="border-b border-[#e5e5e5]">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 grid lg:grid-cols-2 gap-12 items-center py-20 lg:py-28">
+          <div>
+            <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#555] font-semibold mb-6">
+              Vaku · powered by DigiTrans · the Only AI for your organization
+            </div>
+            <h1 className="text-5xl sm:text-6xl font-bold tracking-tighter leading-[1.02]">
+              One AI that talks to <span className="text-[#0020C2]">every ERP and EPM</span> application
+            </h1>
+            <p className="mt-6 text-lg text-[#555] leading-relaxed max-w-xl">
+              Vaku is the AI super-agent for finance teams. One platform that reads, writes and executes
+              across Controllership, FP&A, AP, AR, Tax and Treasury — plugged directly into Oracle Fusion, Oracle EBS, Microsoft Dynamics 365 and IFS.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <button onClick={openDemo} data-testid="hero-book-demo"
+                className="bg-[#0020C2] text-white rounded-none px-6 py-3 font-semibold hover:bg-[#001ab3] transition-colors inline-flex items-center gap-2">
+                Book a Demo <ArrowRight size={18} weight="bold" />
+              </button>
+              <Link to="/products" data-testid="hero-see-how"
+                className="bg-transparent text-[#111] rounded-none px-6 py-3 font-semibold border border-[#111] hover:bg-[#f8f9fa] transition-colors">
+                See how it works
+              </Link>
+            </div>
+          </div>
+          <div className="relative">
+            <div className="overflow-hidden border border-[#e5e5e5]">
+              <img src={HERO_IMG} alt="Enterprise finance" className="w-full h-[420px] object-cover" />
+            </div>
+            <div className="absolute -bottom-5 -left-5 bg-white border border-[#111] px-5 py-4 shadow-[6px_6px_0px_#111] hidden sm:block">
+              <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#555]">ERP-native</div>
+              <div className="font-mono font-bold text-lg">Reads & writes live data</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Integrations strip */}
+      <div className="border-b border-[#e5e5e5] bg-[#f8f9fa]">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 py-10">
+          <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#555] font-semibold text-center mb-6">Works with the ERP &amp; EPM you already run</div>
+          <div className="grid grid-cols-2 md:grid-cols-4 divide-x divide-[#e5e5e5] border border-[#e5e5e5] bg-white">
+            {INTEGRATIONS.map((i) => (
+              <div key={i} className="py-8 px-4 text-center font-mono font-semibold text-[#111] text-sm sm:text-base" data-testid={`integration-${i.replace(/\s+/g,'-').toLowerCase()}`}>{i}</div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Stats band */}
+      <div className="border-b border-[#e5e5e5]">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#e5e5e5]">
+          {STATS.map((s) => (
+            <div key={s.l} className="py-12 px-6 text-center md:text-left">
+              <div className="font-mono font-bold text-5xl text-[#0020C2] tracking-tight">{s.n}</div>
+              <div className="mt-3 font-semibold">{s.l}</div>
+              <div className="text-sm text-[#555]">{s.s}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Problem vs Solution */}
+      <Section>
+        <Eyebrow>The problem</Eyebrow>
+        <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mt-3 max-w-3xl">Replace fragmented tools with one AI system of action</h2>
+        <div className="grid md:grid-cols-2 gap-6 mt-12">
+          <div className="border border-[#e5e5e5] p-8">
+            <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#DC2626] font-semibold">Finance teams today</div>
+            <ul className="mt-6 space-y-5">
+              {["Month-end close takes 10+ days of manual checklists and spreadsheets","6+ disconnected tools, each with its own login and contract","No audit trail across systems when auditors ask who approved what","Budget fragmented across point solutions that don't integrate"].map((t) => (
+                <li key={t} className="flex gap-3 text-sm text-[#555]"><X size={18} weight="bold" className="text-[#DC2626] shrink-0 mt-0.5" />{t}</li>
+              ))}
+            </ul>
+          </div>
+          <div className="border border-[#111] p-8 bg-[#f8f9fa]">
+            <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#0020C2] font-semibold">With Vaku</div>
+            <ul className="mt-6 space-y-5">
+              {["Close in 3 days — agents run the checklist, post entries and flag exceptions","One platform across every finance domain — one login, one audit trail","Every action logged automatically: who ran it, what changed, when approved","Replace the fragmented stack with a single AI connected to your ERP & EPM"].map((t) => (
+                <li key={t} className="flex gap-3 text-sm text-[#111]"><Check size={18} weight="bold" className="text-[#0020C2] shrink-0 mt-0.5" />{t}</li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </Section>
+
+      {/* How it works */}
+      <div className="border-y border-[#e5e5e5] bg-[#f8f9fa]">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24">
+          <Eyebrow>How it works</Eyebrow>
+          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mt-3">From command to execution — inside your systems</h2>
+          <div className="grid md:grid-cols-3 border border-[#e5e5e5] bg-white mt-12 divide-y md:divide-y-0 md:divide-x divide-[#e5e5e5]">
+            {[["01","Connect your systems","Authenticate Vaku with Oracle Fusion, Oracle EBS, Dynamics 365 or IFS through native APIs — no middleware, live in under a week."],
+              ["02","Speak in plain language","Tell Vaku to run a reconciliation, raise a requisition or post accruals. It parses intent and builds the exact payload."],
+              ["03","Execute with control","Agents act inside your ERP & EPM with human-in-the-loop approval gates and a full audit trail on every action."]].map(([n,t,d]) => (
+              <div key={n} className="p-8">
+                <div className="font-mono text-[#0020C2] font-bold text-lg">{n}</div>
+                <h3 className="text-xl font-semibold mt-3">{t}</h3>
+                <p className="text-sm text-[#555] mt-2 leading-relaxed">{d}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Capabilities */}
+      <Section>
+        <Eyebrow>Capabilities</Eyebrow>
+        <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mt-3">Purpose-built agents for every finance function</h2>
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 mt-12">
+          {CAPS.map(({ icon: Icon, t, d }) => (
+            <div key={t} className="bg-white border border-[#e5e5e5] p-8 transition-transform hover:-translate-y-1 hover:shadow-[4px_4px_0px_#111] cursor-default" data-testid={`cap-${t.replace(/\s+/g,'-').toLowerCase()}`}>
+              <Icon size={28} weight="bold" className="text-[#0020C2]" />
+              <h3 className="text-xl font-semibold mt-4">{t}</h3>
+              <p className="text-sm text-[#555] mt-2 leading-relaxed">{d}</p>
+            </div>
+          ))}
+          <Link to="/products" className="bg-[#0020C2] text-white p-8 flex flex-col justify-between hover:bg-[#001ab3] transition-colors" data-testid="cap-explore-products">
+            <Plugs size={28} weight="bold" />
+            <div>
+              <h3 className="text-xl font-semibold mt-4">Explore all products</h3>
+              <p className="text-sm text-white/80 mt-2 inline-flex items-center gap-2">See the full suite <ArrowRight size={16} weight="bold" /></p>
+            </div>
+          </Link>
+        </div>
+      </Section>
+
+      {/* Use cases preview */}
+      <div className="border-y border-[#e5e5e5] bg-[#f8f9fa]">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24 grid lg:grid-cols-[1fr_2fr] gap-12">
+          <div>
+            <Eyebrow>Use cases</Eyebrow>
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mt-3">AI agents that execute your finance workflows</h2>
+            <p className="text-[#555] mt-4">End-to-end execution with accuracy, control and trust across every domain.</p>
+            <Link to="/use-cases" className="inline-flex items-center gap-2 mt-6 font-semibold text-[#0020C2]" data-testid="usecases-explore">Explore use cases <ArrowRight size={16} weight="bold" /></Link>
+          </div>
+          <div className="bg-white border border-[#e5e5e5]">
+            {USE_CASES.map((u, i) => (
+              <div key={u.c} className={`flex items-center justify-between gap-4 px-6 py-5 ${i ? "border-t border-[#e5e5e5]" : ""}`}>
+                <div>
+                  <div className="font-semibold">{u.c}</div>
+                  <div className="text-sm text-[#555]">{u.w}</div>
+                </div>
+                <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#0020C2] shrink-0">{String(i + 1).padStart(2, "0")}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Security */}
+      <Section>
+        <div className="grid md:grid-cols-2 gap-12 items-start">
+          <div>
+            <Eyebrow>Security &amp; compliance</Eyebrow>
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mt-3">Built for enterprise finance data</h2>
+            <p className="text-[#555] mt-4 leading-relaxed">AES-256 encryption at rest, TLS in transit, encrypted ERP credentials, and human-in-the-loop approval for every transaction. Every action is logged for your auditors.</p>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-px bg-[#e5e5e5] border border-[#e5e5e5]">
+            {[[LockKey,"Encryption everywhere","AES-256 at rest, TLS in transit. ERP credentials encrypted, never in app code."],
+              [ShieldCheck,"Human-in-the-loop","Agents draft, humans approve. No entry or payment without authorization."],
+              [FileText,"Audit trails","Every action logged with timestamps and before/after state — export ready."],
+              [UsersThree,"Tenant isolation","Per-user Oracle identities and isolated data. No cross-tenant access."]].map(([Icon,t,d]) => (
+              <div key={t} className="bg-white p-6">
+                <Icon size={22} weight="bold" className="text-[#0020C2]" />
+                <h3 className="font-semibold mt-3">{t}</h3>
+                <p className="text-sm text-[#555] mt-1">{d}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </Section>
+
+      {/* Demo CTA */}
+      <div id="demo" className="border-t border-[#e5e5e5] bg-[#111111] text-white">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24 grid lg:grid-cols-2 gap-12 items-center">
+          <div>
+            <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-white/50 font-semibold">Get started</div>
+            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mt-3">See Vaku in action</h2>
+            <ul className="mt-8 space-y-4">
+              {["See AI agents working directly with your ERP & EPM data","Workflow automation for your specific finance operations","A custom deployment roadmap and timeline"].map((t) => (
+                <li key={t} className="flex gap-3 text-white/80"><Check size={20} weight="bold" className="text-[#4d68ff] shrink-0" />{t}</li>
+              ))}
+            </ul>
+          </div>
+          <div className="bg-white text-[#111] p-8 border border-[#111]">
+            <DemoForm />
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

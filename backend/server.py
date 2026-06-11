@@ -624,6 +624,33 @@ async def create_fx_deal(body: FxDealIn, user: dict = Depends(get_current_user))
 async def list_fx_deals(_: dict = Depends(get_current_user)):
     return await db.fx_deals.find({}, {"_id": 0}).sort("deal_date", -1).to_list(2000)
 
+# ---------- Marketing leads (public: Book a Demo) ----------
+class LeadIn(BaseModel):
+    name: str
+    email: EmailStr
+    message: Optional[str] = ""
+    source: Optional[str] = "book-a-demo"
+
+@api.post("/leads")
+async def create_lead(body: LeadIn):
+    doc = {
+        "id": new_id(),
+        "name": body.name.strip(),
+        "email": body.email,
+        "message": (body.message or "").strip(),
+        "source": body.source or "book-a-demo",
+        "status": "new",
+        "created_at": iso(now_utc()),
+    }
+    await db.leads.insert_one(doc)
+    return {"ok": True, "message": "Demo requested successfully. Our team will contact you."}
+
+@api.get("/leads")
+async def list_leads(user: dict = Depends(get_current_user)):
+    rows = await db.leads.find({}, {"_id": 0}).sort("created_at", -1).to_list(2000)
+    return rows
+
+
 # ---------- MTM Revaluation ----------
 @api.post("/revaluation/run")
 async def run_revaluation(payload: dict, _: dict = Depends(get_current_user)):

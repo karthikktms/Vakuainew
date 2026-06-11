@@ -1,0 +1,29 @@
+{
+  "summary": "Iteration 3 marketing-site + leads testing. Backend pytest 6/6 PASS (public POST /api/leads, auth-required GET /api/leads, validation, regression login). Frontend: all marketing pages render, nav routing works, demo modal opens & submits (POST /api/leads => 200, success state shown), partner application form submits, use-cases accordion expand/collapse + side-nav work, catch-all redirects to /, admin login -> /dashboard regression works and sidebar shows ERP AI Agents section. One notable testability issue: HomePage embeds an inline <DemoForm /> alongside the modal, causing duplicate data-testid values on / (demo-name/email/message/submit/form/success render twice when modal is open).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "HomePage + DemoModal", "issue": "Inline <DemoForm /> at HomePage.jsx:234 reuses the SAME data-testid set as the modal (demo-name, demo-email, demo-message, demo-submit, demo-form, demo-success). When the modal is open on /, two elements per testid exist in DOM. Playwright .first() picks the inline (background) form and the modal backdrop intercepts the click. Real users are unaffected visually, but this breaks naive automated tests and is brittle.", "selector": "[data-testid='demo-submit']", "priority": "MEDIUM"},
+      {"component": "DashboardPage base-currency-select", "issue": "Pre-existing hydration warning '<span> cannot be a child of <option>' (cosmetic devtool injection, same as iter2).", "selector": "[data-testid='base-currency-select']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_marketing_leads.py", "/app/test_reports/pytest/marketing_leads.xml"],
+  "action_items": [
+    "Disambiguate demo-form testids: pass a prefix/source-based testid prop to DemoForm so the inline HomePage form uses unique ids (e.g. data-testid='home-demo-submit') OR remove the inline form on HomePage and rely on the modal-only flow.",
+    "(Optional, carry-over from iter2) fix DashboardPage option hydration warning by rendering plain string children in <option> without the dev-tool span wrapper."
+  ],
+  "critical_code_review_comments": [
+    "Duplicate data-testid attributes across two simultaneously-rendered components violates the testability rule that each interactive testid should map to a unique element on the page.",
+    "DemoForm shares testids with the modal version. Consider parameterising the testid root via prop (e.g. testidPrefix='hero')."
+  ],
+  "updated_files": ["/app/backend/tests/test_marketing_leads.py"],
+  "success_rate": {"backend": "100% (6/6 pytest)", "frontend": "~95% — all marketing flows functional; duplicate testid is the only testability gap"},
+  "test_credentials": "admin@treasury.com / admin123 (login + /dashboard regression confirmed)",
+  "seed_data_creation": "Pytest created leads with emails test_lead_user@example.com, test_partner_app@example.com. Playwright created test_pw_modal@example.com (book-a-demo) and test_partner_pw@example.com (partner-application).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Marketing pages (/, /products, /use-cases, /partners) are PUBLIC. POST /api/leads is PUBLIC; GET /api/leads requires JWT. Use /app/backend/tests/test_marketing_leads.py for regression. Note HomePage has an INLINE DemoForm in addition to the modal — when scoping playwright selectors on '/', always scope inside [data-testid='demo-modal'] for modal flow.",
+  "rca of the issue": "DemoModal.jsx defines DemoForm with hard-coded data-testids. HomePage.jsx (line 234) and PartnersPage.jsx both render <DemoForm/>. The modal (DemoModal) also wraps a DemoForm. On '/', both the inline and modal forms are mounted simultaneously when modal is open, producing duplicate testids. Mitigation: accept a `testidPrefix` (or compute from `source` prop) inside DemoForm and apply it to all sub-testids."
+}

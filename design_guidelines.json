@@ -1,102 +1,143 @@
 {
-  "theme": "Light",
-  "archetype": "4 (Swiss & High-Contrast)",
+  "theme": "LIGHT",
+  "archetype": "Archetype 4: Swiss & High-Contrast",
+  "brand_name": "Vaku",
   "colors": {
-    "background": "#FFFFFF",
-    "surface": "#F3F4F6",
-    "surface_border": "#E5E7EB",
-    "text_primary": "#111827",
-    "text_secondary": "#6B7280",
+    "background": "#ffffff",
+    "surface": "#f8f9fa",
+    "surface_alt": "#f3f4f6",
     "primary": "#0020C2",
-    "primary_hover": "#001A99",
+    "primary_hover": "#001ab3",
     "negative": "#DC2626",
-    "negative_hover": "#B91C1C",
-    "neutral_dark": "#0A0A0A"
+    "text_main": "#111111",
+    "text_muted": "#555555",
+    "border": "#e5e5e5",
+    "border_strong": "#111111"
   },
   "typography": {
-    "heading_font": "Cabinet Grotesk, sans-serif",
-    "body_font": "IBM Plex Sans, sans-serif",
-    "mono_font": "IBM Plex Mono, monospace",
-    "rules": [
-      "Headings should have tight tracking (-0.02em to -0.05em)",
-      "Brand lockup must use uppercase small mono tracking-[0.2em] styling",
-      "No generic Sans (like Inter) for headings."
-    ]
+    "headings": "Cabinet Grotesk, sans-serif",
+    "body": "Satoshi, sans-serif",
+    "mono": "IBM Plex Mono, monospace",
+    "rules": {
+      "h1": "text-5xl sm:text-6xl tracking-tighter font-bold text-[#111111]",
+      "h2": "text-3xl sm:text-4xl tracking-tight font-bold text-[#111111]",
+      "h3": "text-xl sm:text-2xl font-semibold text-[#111111]",
+      "body": "text-base leading-relaxed text-[#555555]",
+      "numerics": "font-mono font-medium tracking-tight",
+      "micro_labels": "uppercase tracking-[0.2em] text-xs font-mono text-[#555555] font-semibold"
+    }
   },
-  "layout_structure": {
-    "page_container": "grid min-h-screen grid-cols-1 lg:grid-cols-2 bg-white",
-    "left_panel": {
-      "description": "Visual bento grid / masonry of requested images. Represents AI ERP, transactions, and GCC context.",
-      "classes": "hidden lg:grid bg-[#F3F4F6] p-8 gap-4 grid-cols-2 grid-rows-3 relative",
-      "overlay_strategy": "Tinted overlays with mix-blend-multiply using Klein Blue (#0020C2) at 10-15% opacity to unify the images and provide a cohesive brand feel. Images should have sharp corners (rounded-none) and 1px borders (#E5E7EB) to match Swiss theme.",
-      "bento_items": [
+  "spacing_and_layout": {
+    "container": "max-w-7xl mx-auto px-6 lg:px-8",
+    "section_gap": "py-24 sm:py-32",
+    "card_padding": "p-8 md:p-12",
+    "radius": "rounded-none",
+    "grid_system": "Bento Grid Mode B (Control Room Grid) adapted for marketing - dense, sharp, and structured."
+  },
+  "pages": {
+    "home": {
+      "sections": [
         {
-          "type": "image",
-          "span": "col-span-2 row-span-2",
-          "description": "AI ERP Application Dashboard (Primary Visual Focus)",
-          "url": "https://images.unsplash.com/photo-1551288049-bebda4e38f71?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzNTl8MHwxfHNlYXJjaHwyfHxmaW5hbmNpYWwlMjBkYXRhJTIwZGFzaGJvYXJkfGVufDB8fHx8MTc4MTExOTk0MHww&ixlib=rb-4.1.0&q=85",
-          "styling": "w-full h-full object-cover grayscale brightness-110 contrast-125 mix-blend-multiply"
+          "id": "nav",
+          "layout": "Sticky header (z-50), solid white background, sharp bottom border (#e5e5e5). Left: Brand lockup. Middle: Home, Products, Use Cases, Partners. Right: Login (text link), Book a Demo (primary button)."
         },
         {
-          "type": "image",
-          "span": "col-span-1 row-span-1",
-          "description": "Financial network/transactions / AI Nodes",
-          "url": "https://images.unsplash.com/photo-1644088379091-d574269d422f?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA0MTJ8MHwxfHNlYXJjaHwxfHxhYnN0cmFjdCUyMHRlY2glMjBuZXR3b3JrfGVufDB8fHx8MTc4MTExOTk0MHww&ixlib=rb-4.1.0&q=85",
-          "styling": "w-full h-full object-cover grayscale brightness-90 contrast-150"
+          "id": "hero",
+          "layout": "Swiss poster layout. Asymmetric grid. Left: Massive H1 typography 'One AI that talks to every ERP and EPM application' with mono micro-label 'Vaku · powered by DigiTrans · the Only AI for your organization'. Right: Sharp-edged rectangular product/abstract image or dense data visualization. Below: Book a demo CTA + lead form.",
+          "interaction": "Fade-up entrance for text, subtle parallax on the image."
         },
         {
-          "type": "image",
-          "span": "col-span-1 row-span-1",
-          "description": "GCC Skyline",
-          "url": "https://images.unsplash.com/photo-1512453979798-5ea266f8880c?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxOTF8MHwxfHNlYXJjaHwxfHxkdWJhaSUyMG1vZGVybiUyMHNreWxpbmV8ZW58MHx8fHwxNzgxMTE5OTQwfDA&ixlib=rb-4.1.0&q=85",
-          "styling": "w-full h-full object-cover grayscale brightness-110 contrast-110"
+          "id": "integrations_strip",
+          "layout": "Strict horizontal grid. Border top and bottom. 4 columns on desktop. Monospace labels for 'Oracle Fusion', 'Oracle EBS', 'Microsoft Dynamics 365', 'IFS'.",
+          "style": "No scrolling marquee; static, confident, optical alignment."
+        },
+        {
+          "id": "stats_band",
+          "layout": "3-column grid, border-r between items. Huge mono numeric typography (e.g., '3 DAYS', '75%') in Klein Blue (#0020C2), with crisp explanation text below."
+        },
+        {
+          "id": "problem_vs_solution",
+          "layout": "2-column split. Left (Problem): 'Fragmented tools' with negative accents (#DC2626). Right (Solution): 'One AI system of action' with primary accents (#0020C2)."
+        },
+        {
+          "id": "how_it_works",
+          "layout": "3-step horizontal flow. Strict grid cells with numbers (01, 02, 03) in mono font. Sharp 1px borders between steps."
+        },
+        {
+          "id": "capabilities",
+          "layout": "Bento grid with 5 cards (Reconciliation, Document, Compliance, Analytics, Automation AI). Each card: solid white, 1px border (#e5e5e5), hover state adds #111111 shadow or lift."
+        },
+        {
+          "id": "use_cases_preview",
+          "layout": "Accordion list. Left: Section header. Right: Full-width accordion (Close & Controllership, Procure-to-Pay, Order-to-Cash, Treasury & FP&A, Tax & Compliance, Reporting). Mono labels for categories."
+        },
+        {
+          "id": "security",
+          "layout": "Dense data grid. Monospace lists of compliances, AES-256, SOC 2, Audit Trails."
+        },
+        {
+          "id": "testimonials",
+          "layout": "Grid of quotes. Stark, editorial design. Sharp quotation marks, high contrast."
+        },
+        {
+          "id": "footer",
+          "layout": "Massive bottom padding. Top area: Sitemap. Bottom area: Huge 'VĀKU' logotype. Dark theme footer for contrast (background: #111111, text: #ffffff)."
         }
       ]
     },
-    "right_panel": {
-      "description": "Login form area emphasizing clarity and negative space.",
-      "classes": "flex flex-col justify-center px-8 sm:px-12 lg:px-24 w-full max-w-[600px] mx-auto h-full",
-      "brand_lockup": {
-        "text": "Vaku · powered by DigiTrans · the Only AI for your organization",
-        "classes": "text-xs font-mono uppercase tracking-[0.2em] text-gray-500 mb-12 border-b border-gray-200 pb-4"
-      },
-      "form": {
-        "heading": "Sign in to Vaku",
-        "heading_classes": "text-4xl font-black tracking-tighter text-[#111827] mb-8",
-        "fields": ["username", "password"],
-        "cta": "Sign in"
-      }
+    "products": {
+      "layout": "Deep-dive architecture page. Detailed capability cards, technical specifications layout mimicking data sheets."
+    },
+    "use_cases": {
+      "layout": "Grid of finance domains. High-density information, side-nav for jumping between 'Close & Controllership', 'Treasury', etc."
+    },
+    "partners": {
+      "layout": "Split into 'Integration Partners' (The 4 ERPs) and 'Alliance Program'. Includes a rigorous partner application form."
     }
   },
   "components": {
-    "inputs": {
-      "style": "h-14 border border-gray-300 rounded-none bg-white px-4 text-lg text-gray-900 focus:outline-none focus:ring-0 focus:border-[#0020C2] transition-colors",
-      "label_style": "block text-sm font-bold tracking-wide text-gray-900 mb-2 uppercase"
+    "buttons": {
+      "primary": "bg-[#0020C2] text-white rounded-none px-6 py-3 font-semibold hover:bg-[#001ab3] transition-colors border-none",
+      "secondary": "bg-transparent text-[#111111] rounded-none px-6 py-3 font-semibold border border-[#111111] hover:bg-[#f8f9fa] transition-colors"
     },
-    "button": {
-      "style": "h-14 w-full bg-[#0020C2] hover:bg-[#001A99] text-white text-lg font-bold tracking-wide rounded-none flex items-center justify-center transition-all mt-6 shadow-[0_4px_14px_0_rgba(0,32,194,0.39)] hover:shadow-[0_6px_20px_rgba(0,32,194,0.23)] hover:-translate-y-0.5"
+    "cards": {
+      "default": "bg-white border border-[#e5e5e5] rounded-none p-8 transition-transform hover:-translate-y-1 hover:shadow-[4px_4px_0px_#111111]"
+    },
+    "accordions": {
+      "style": "border-b border-[#e5e5e5] py-6 font-headings text-2xl hover:text-[#0020C2] transition-colors"
+    },
+    "forms": {
+      "style": "Shadcn components heavily customized. rounded-none, border-[#e5e5e5], focus:ring-[#0020C2] focus:border-[#0020C2]",
+      "demo_form": "Stores lead, replaces with inline success message ('Demo requested successfully. Our team will contact you.')."
     }
   },
-  "data_testids": {
-    "username_input": "login-username-input",
-    "password_input": "login-password-input",
-    "submit_button": "login-submit-button",
-    "brand_lockup": "brand-lockup",
-    "login_form": "login-form",
-    "image_panel": "left-image-panel"
+  "media": {
+    "hero_background": {
+      "url": "https://images.unsplash.com/photo-1479293581560-aee98bb24f7f?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NjZ8MHwxfHNlYXJjaHwzfHxtb2Rlcm4lMjBnbGFzcyUyMG9mZmljZSUyMGFyY2hpdGVjdHVyZSUyMGxpZ2h0fGVufDB8fHx8MTc4MTE2ODY0OHww&ixlib=rb-4.1.0&q=85",
+      "description": "Gray glass building abstract to convey modern architecture/enterprise scale. Use strategically inside a masked sharp block, not a full-bleed overlay."
+    },
+    "testimonials_team": {
+      "url": "https://images.unsplash.com/photo-1517048676732-d65bc937f952?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxOTB8MHwxfHNlYXJjaHwxfHxmaW5hbmNlJTIwdGVhbSUyMG1lZXRpbmclMjBicmlnaHR8ZW58MHx8fHwxNzgxMTY4NjQ5fDA&ixlib=rb-4.1.0&q=85",
+      "description": "Finance team meeting, bright."
+    },
+    "logos": {
+      "instruction": "Since specific ERP logos (Oracle, Microsoft, IFS) require exact SVGs, use typographic wordmarks formatted in font-mono if SVG assets are unavailable, maintaining the Swiss structural look."
+    }
   },
-  "micro_interactions": [
-    "Input focus darkens border to Klein Blue (#0020C2) with no fuzzy rings to maintain the sharp Swiss look.",
-    "Button hover shifts background to darker blue (#001A99), elevates slightly, and increases drop shadow.",
-    "Image grid on the left has subtle 1.02x scale on hover for individual bento tiles to add life to the static dashboard imagery."
-  ],
+  "interactions": {
+    "hover": "High contrast shifts. Adding a sharp, solid drop-shadow (e.g. shadow-[4px_4px_0px_#111111]) to elements on hover to emphasize the brutalist/Swiss rigidity.",
+    "scroll": "Use Lenis for smooth momentum scrolling. Entrance animations should be crisp and fast, no sluggish fades."
+  },
+  "testing": {
+    "data_testid_rules": "All interactive elements (buttons, nav links, form inputs, accordion triggers) MUST include a 'data-testid' attribute using kebab-case role-based naming (e.g., 'data-testid=\"nav-book-demo-button\"')."
+  },
   "instructions_to_main_agent": [
-    "Create the split-screen layout using pure HTML/Tailwind for structural framing (1 grid, 2 cols on lg screens).",
-    "Implement the left panel as a sharp Bento Grid (`grid-cols-2`) utilizing the exact provided image URLs.",
-    "The left panel images must be set to grayscale in CSS, then overlaid with a semi-transparent Klein Blue (#0020C2) tint using mix-blend-multiply or layered divs to give it an architectural blueprint/high-end technical vibe.",
-    "Build the login form on the right panel. Strip Shadcn components of any rounded corners (force `rounded-none`) to match the Swiss Brutalist theme. Avoid soft shadows on inputs.",
-    "Ensure the brand lockup ('Vaku · powered by DigiTrans...') is placed prominently at the top of the right panel, using the specified mono font and wide tracking.",
-    "Include all specified `data-testid` attributes on interactive elements and critical display areas.",
-    "Use Phosphor icons or Lucide for UI glyphs (e.g., password visibility toggle)."
+    "STRICT ADHERENCE TO THE SWISS LIGHT THEME: Do not use dark mode except for the footer. Use sharp edges (rounded-none), generous spacing, and strict grids.",
+    "HERO TEXT EXACT MATCH: Use exactly 'One AI that talks to every ERP and EPM application' for the H1, and 'Vaku · powered by DigiTrans · the Only AI for your organization' for the lockup.",
+    "INTEGRATION LIMIT: ONLY include Oracle Fusion, Oracle EBS, Microsoft Dynamics 365, and IFS in the integrations section.",
+    "COLOR ACCURACY: Primary accent is #0020C2 (Klein Blue). Negatives/Alerts #DC2626 (Signal Red). Background must be pure white (#ffffff) or very light gray. DO NOT use generic Vercel/Stripe styles.",
+    "TYPOGRAPHY: Install and use Cabinet Grotesk (or similar bold sans) for headings, Satoshi for body, and IBM Plex Mono for all numerics, stats, and micro-labels.",
+    "FORM LOGIC: Ensure the 'Book a Demo' form intercepts the submit event, saves/mocks saving the lead, and displays a success state.",
+    "TESTING: Ensure every single button, link, and input has a 'data-testid'."
   ]
 }

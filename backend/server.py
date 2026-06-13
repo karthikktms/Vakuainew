@@ -651,89 +651,6 @@ async def list_leads(user: dict = Depends(get_current_user)):
     return rows
 
 
-# ---------- MTM Revaluation ----------
-@api.post("/revaluation/run")
-async def run_revaluation(payload: dict, _: dict = Depends(get_current_user)):
-    base_ccy = (payload.get("base_currency") or "USD").upper()
-    as_of = payload.get("as_of") or iso(now_utc())[:10]
-
-    # Sum exposures: FD principal + loan outstanding + bank account balances per currency
-    exposures: dict[str, float] = {}
-
-    fds = await db.fixed_deposits.find({}, {"_id": 0}).to_list(2000)
-    for fd in fds:
-        exposures[fd["currency"]] = exposures.get(fd["currency"], 0) + fd["principal"]
-
-    loans = await db.loans.find({}, {"_id": 0}).to_list(2000)
-    loan_ids = [ln["id"] for ln in loans]
-    all_loan_repays = await db.transactions.find(
-        {"instrument_id": {"$in": loan_ids}, "txn_type": "principal_repayment"}, {"_id": 0}
-    ).to_list(50000)
-    repaid_by_loan = {}
-    for t in all_loan_repays:
-        repaid_by_loan[t["instrument_id"]] = repaid_by_loan.get(t["instrument_id"], 0.0) + t["amount"]
-    for ln in loans:
-        sign = 1 if ln.get("direction") == "lent" else -1
-        outstanding = ln["principal"] - repaid_by_loan.get(ln["id"], 0.0)
-        exposures[ln["currency"]] = exposures.get(ln["currency"], 0) + sign * outstanding
-
-    accts = await db.bank_accounts.find({}, {"_id": 0}).to_list(500)
-    acct_ids = [a["id"] for a in accts]
-    all_acct_txns = await db.transactions.find(
-        {"bank_account_id": {"$in": acct_ids}}, {"_id": 0}
-    ).to_list(100000)
-    sign_by_account = {}
-    for t in all_acct_txns:
-        sign_by_account[t["bank_account_id"]] = sign_by_account.get(t["bank_account_id"], 0.0) + t.get("direction_sign", 0)
-    for a in accts:
-        bal = a.get("opening_balance", 0.0) + sign_by_account.get(a["id"], 0.0)
-        exposures[a["currency"]] = exposures.get(a["currency"], 0) + bal
-
-    rows = []
-    total_pnl = 0.0
-    for ccy, amt in exposures.items():
-        rate = await get_latest_rate(ccy, base_ccy)
-        if rate is None:
-            rows.append({
-                "currency": ccy, "amount": round(amt, 2), "rate": None,
-                "base_value": None, "pnl": 0, "note": "No FX rate"
-            })
-            continue
-        base_value = amt * rate
-        # find previous revaluation snapshot for delta
-        prev = await db.revaluations.find_one(
-            {"base_currency": base_ccy, "currency": ccy}, sort=[("as_of", -1)]
-        )
-        prev_base = prev["base_value"] if prev else amt * rate
-        pnl = round(base_value - prev_base, 2)
-        total_pnl += pnl
-        rows.append({
-            "currency": ccy, "amount": round(amt, 2), "rate": rate,
-            "base_value": round(base_value, 2), "pnl": pnl
-        })
-        await db.revaluations.insert_one({
-            "id": new_id(), "base_currency": base_ccy, "currency": ccy,
-            "amount": amt, "rate": rate, "base_value": base_value,
-            "pnl": pnl, "as_of": as_of, "created_at": iso(now_utc()),
-        })
-        if abs(pnl) > 0.005:
-            await post_transaction({
-                "txn_type": "mtm_revaluation",
-                "amount": pnl,
-                "currency": base_ccy,
-                "value_date": as_of,
-                "reference": f"MTM-{as_of}-{ccy}",
-                "description": f"MTM revaluation of {ccy} exposure to {base_ccy}",
-                "instrument_type": "other",
-                "instrument_id": None,
-                "direction_sign": 0,
-            })
-    return {"base_currency": base_ccy, "as_of": as_of, "rows": rows, "total_pnl": round(total_pnl, 2)}
-
-@api.get("/revaluation/history")
-async def revaluation_history(_: dict = Depends(get_current_user)):
-    return await db.revaluations.find({}, {"_id": 0}).sort("as_of", -1).limit(500).to_list(500)
-
 # ---------- Bank Statement Import ----------
 @api.post("/bank-statements/upload-csv")
 async def upload_csv(bank_account_id: str, file: UploadFile = File(...), _: dict = Depends(get_current_user)):
@@ -857,100 +774,6 @@ async def reconcile_unmatch(body: ReconcileMatchIn, _: dict = Depends(get_curren
         "$set": {"reconciled": False, "reconciled_bank_line_id": None}
     })
     return {"ok": True}
-
-# ---------- Dashboard ----------
-@api.get("/dashboard")
-async def dashboard(base_currency: str = "USD", _: dict = Depends(get_current_user)):
-    base = base_currency.upper()
-
-    fds = await db.fixed_deposits.find({}, {"_id": 0}).to_list(2000)
-    loans = await db.loans.find({}, {"_id": 0}).to_list(2000)
-    accts = await db.bank_accounts.find({}, {"_id": 0}).to_list(500)
-
-    # Convert helper
-    async def to_base(amount: float, ccy: str) -> Optional[float]:
-        r = await get_latest_rate(ccy, base)
-        return amount * r if r is not None else None
-
-    total_fd = 0.0
-    total_fd_known = True
-    total_accrued = 0.0
-    for fd in fds:
-        v = await to_base(fd["principal"], fd["currency"])
-        if v is None:
-            total_fd_known = False
-        else:
-            total_fd += v
-        acc = await compute_accrued_interest(fd["start_date"], fd["principal"], fd["interest_rate"])
-        vb = await to_base(acc, fd["currency"])
-        if vb is not None:
-            total_accrued += vb
-
-    total_loan = 0.0
-    total_loan_known = True
-    loan_ids = [ln["id"] for ln in loans]
-    all_loan_repays = await db.transactions.find(
-        {"instrument_id": {"$in": loan_ids}, "txn_type": "principal_repayment"}, {"_id": 0}
-    ).to_list(50000)
-    repaid_by_loan = {}
-    for t in all_loan_repays:
-        repaid_by_loan[t["instrument_id"]] = repaid_by_loan.get(t["instrument_id"], 0.0) + t["amount"]
-    for ln in loans:
-        outstanding = ln["principal"] - repaid_by_loan.get(ln["id"], 0.0)
-        v = await to_base(outstanding, ln["currency"])
-        if v is None:
-            total_loan_known = False
-        else:
-            total_loan += v
-
-    cash_by_ccy: dict[str, float] = {}
-    total_cash = 0.0
-    total_cash_known = True
-    acct_ids = [a["id"] for a in accts]
-    all_acct_txns = await db.transactions.find(
-        {"bank_account_id": {"$in": acct_ids}}, {"_id": 0}
-    ).to_list(100000)
-    sign_by_account = {}
-    for t in all_acct_txns:
-        sign_by_account[t["bank_account_id"]] = sign_by_account.get(t["bank_account_id"], 0.0) + t.get("direction_sign", 0)
-    for a in accts:
-        bal = a.get("opening_balance", 0.0) + sign_by_account.get(a["id"], 0.0)
-        cash_by_ccy[a["currency"]] = cash_by_ccy.get(a["currency"], 0) + bal
-        v = await to_base(bal, a["currency"])
-        if v is None:
-            total_cash_known = False
-        else:
-            total_cash += v
-
-    last_revals = await db.revaluations.find({"base_currency": base}, {"_id": 0}).sort("as_of", -1).limit(50).to_list(50)
-    mtm_pnl = sum(r["pnl"] for r in last_revals[:20]) if last_revals else 0.0
-
-    # Collateral locked across active BGs/LCs (converted to base)
-    collateral = await collect_active_collateral()
-    collateral_locked = 0.0
-    collateral_locked_known = True
-    for c in collateral:
-        v = await to_base(c["amount"], c["currency"])
-        if v is None:
-            collateral_locked_known = False
-        else:
-            collateral_locked += v
-
-    recent_txns = await db.transactions.find({}, {"_id": 0}).sort("created_at", -1).limit(10).to_list(10)
-
-    return {
-        "base_currency": base,
-        "kpis": {
-            "total_fd": round(total_fd, 2) if total_fd_known else None,
-            "total_loan": round(total_loan, 2) if total_loan_known else None,
-            "total_cash": round(total_cash, 2) if total_cash_known else None,
-            "accrued_interest": round(total_accrued, 2),
-            "mtm_pnl": round(mtm_pnl, 2),
-            "collateral_locked": round(collateral_locked, 2) if collateral_locked_known else None,
-        },
-        "cash_by_currency": [{"currency": k, "amount": round(v, 2)} for k, v in cash_by_ccy.items()],
-        "recent_transactions": recent_txns,
-    }
 
 # ---------- Loan Repayment ----------
 class LoanRepayIn(BaseModel):
@@ -1194,221 +1017,6 @@ async def create_lc(body: LcIn, _: dict = Depends(get_current_user)):
     return doc
 
 
-# ---------- ERP AI Agents (Oracle Fusion + LLM) ----------
-ORACLE_BASE = os.environ.get("ORACLE_FUSION_BASE_URL", "").rstrip("/")
-ORACLE_USER = os.environ.get("ORACLE_FUSION_USERNAME", "")
-ORACLE_PASS = os.environ.get("ORACLE_FUSION_PASSWORD", "")
-EMERGENT_KEY = os.environ.get("EMERGENT_LLM_KEY", "")
-
-# ---- Fernet encryption for per-user Oracle credentials (key derived from JWT_SECRET) ----
-from cryptography.fernet import Fernet
-_FERNET = Fernet(base64.urlsafe_b64encode(hashlib.sha256(JWT_SECRET.encode()).digest()))
-
-def enc_secret(plain: str) -> str:
-    if not plain:
-        return ""
-    return _FERNET.encrypt(plain.encode()).decode()
-
-def dec_secret(token: str) -> str:
-    if not token:
-        return ""
-    try:
-        return _FERNET.decrypt(token.encode()).decode()
-    except Exception:
-        return ""
-
-AGENT_MAP = {
-    "invoice-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/invoices", "name": "Invoice Creation",
-        "required": "InvoiceNumber, InvoiceCurrency (e.g. USD), InvoiceAmount, InvoiceDate (YYYY-MM-DD), Supplier, SupplierSite, BusinessUnit (e.g. 'Vision Operations'), InvoiceType ('Standard'). Include invoiceLines array each with LineNumber, LineAmount, LineType ('Item' or 'Miscellaneous'), DistributionCombination."},
-    "supplier-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/suppliers", "name": "Supplier Creation",
-        "required": "Supplier (name), SupplierType ('Supplier'), TaxOrganizationType ('Corporation'), BusinessRelationship ('SPEND_AUTHORIZED'), TaxpayerCountry. Include addresses array with Country, AddressLine1, City, State, PostalCode, AddressPurpose ('PURCHASING' or 'ORDERING'). Include sites array with SiteName, ProcurementBU (e.g. 'Vision Operations'), Procurement 'Y', Pay 'Y'."},
-    "invoice-ageing": {"method": "GET", "path": "/fscmRestApi/resources/11.13.18.05/invoices", "name": "Invoice Ageing",
-        "required": "Build an Oracle 'q' (query) param. Example output: {\"q\": \"PaidStatus='N' AND InvoiceDate < '2025-01-01'\", \"fields\": \"InvoiceNumber,Supplier,InvoiceAmount,InvoiceDate,DueDate,UnpaidAmount\", \"limit\": 50}."},
-    "supplier-ageing": {"method": "GET", "path": "/fscmRestApi/resources/11.13.18.05/suppliers", "name": "Supplier Ageing",
-        "required": "Build query for suppliers. Example: {\"q\": \"Supplier LIKE '%'\", \"fields\": \"Supplier,SupplierNumber,InactiveDate\", \"limit\": 25}."},
-    "journal-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/journals", "name": "Journal Creation",
-        "required": "JournalSourceName ('Manual'), JournalCategoryName ('Adjustment'), LedgerName (e.g. 'Vision Operations (USA)'), AccountingDate, JournalBatch (name), Description. Include journalLines array — each line MUST have AccountedCRX/DRX, EnteredCRX/DRX, Currency (e.g. USD), AccountCombination (e.g. '01-000-1110-0000-000'). Lines must balance (sum of debits = sum of credits)."},
-    "receipt-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/receivablesStandardReceipts", "name": "Receipt Creation",
-        "required": "ReceiptNumber, ReceiptDate (YYYY-MM-DD), ReceiptAmount, Currency (e.g. USD), CustomerName or CustomerAccountNumber, BusinessUnit (e.g. 'Vision Operations'), ReceiptMethod (e.g. 'Manual'), PaymentMethod ('CASH'). Optionally applications array to apply to specific invoices."},
-    "customer-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/customers", "name": "Customer Creation",
-        "required": "OrganizationName, OrganizationDFF empty, sites array with party site info (Country, AddressLine1, City, State, PostalCode), accounts array with AccountNumber (or auto), AccountTypeCode ('EXTERNAL'), AccountUsageCode ('BILL_TO_CUSTOMER'). Include profile activity classification."},
-    "get-hr": {"method": "GET", "path": "/hcmRestApi/resources/11.13.18.05/workers", "name": "Get HR Data",
-        "required": "Build query. Example: {\"q\": \"AssignmentStatusType=ACTIVE\", \"fields\": \"PersonNumber,DisplayName,BusinessUnit,Department,JobName\", \"limit\": 25}. For jobs use resource 'jobs'; for applications use 'recruitingJobApplications'."},
-    "create-hr": {"method": "POST", "path": "/hcmRestApi/resources/11.13.18.05/workers", "name": "Create HR",
-        "required": "PersonNumber (or null for auto), names array with LegalName 'Y', LastName, FirstName, LegalNameLanguage 'US'. Include addresses, workRelationships array with LegalEmployerName, WorkerType 'E', StartDate; assignments array with BusinessUnitName, DepartmentName, JobName, LocationName, AssignmentStatusType 'ACTIVE_PROCESS'."},
-    "purchase-req-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/purchaseRequisitions", "name": "Purchase Requisition Creation",
-        "required": "RequisitioningBUName (e.g. 'Vision Operations'), PreparerEmail or PreparerName, Description/Justification. Include 'lines' array — each line MUST have LineTypeCode ('Goods' or 'Services'), CategoryName, ItemDescription, Quantity, UOMCode (e.g. 'Ea'), Price, CurrencyCode (e.g. USD), RequestedDeliveryDate (YYYY-MM-DD), DestinationTypeCode ('EXPENSE'), DeliverToLocationCode, DestinationOrganizationCode."},
-    "purchase-order-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/draftPurchaseOrders", "name": "Purchase Order Creation",
-        "required": "ProcurementBU, RequisitioningBU, Supplier, SupplierSite, Currency (e.g. USD), Buyer. Include 'lines' array — each line MUST have LineType ('Goods'/'Services'), ItemDescription, CategoryName, Quantity, UOM, Price; with nested 'schedules' (ShipToLocation, RequestedDeliveryDate) and 'distributions' (DestinationType 'EXPENSE', PODistributionCcid or charge account)."},
-    "rfp-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/supplierNegotiations", "name": "RFP Creation & Publish",
-        "required": "ProcurementBUName, NegotiationStyle ('RFP'), NegotiationType, Title, OutcomeType ('Purchase Order'), Synopsis, OpenDate and CloseDate (YYYY-MM-DD). Include 'lines' array (LineType 'Goods', LineDescription, CategoryName, Quantity, UOM, optional TargetPrice) and 'suppliers' (invited supplier names). NOTE: publishing is a follow-up action ValidateAndPublishNegotiation on the created negotiation id; this agent creates/saves the draft RFP."},
-    "bank-transfer": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/cashBankAccountTransfers", "name": "Bank Transfers",
-        "required": "SourceBankAccountName (or SourceBankAccountNumber), DestinationBankAccountName (or DestinationBankAccountNumber), TransferAmount (number), TransferCurrencyCode (e.g. USD), TransferDate (YYYY-MM-DD), Description. Optionally SettlementPriority and PaymentReason."},
-    "bank-balance": {"method": "GET", "path": "/fscmRestApi/resources/11.13.18.05/cashBankStatements", "name": "Bank Balance (Real-time)",
-        "required": "Build query to fetch latest bank statement balances. Example: {\"q\": \"BankAccountName='Corporate USD'\", \"fields\": \"BankAccountName,StatementDate,OpeningBalance,ClosingBalance,Currency\", \"orderBy\": \"StatementDate:desc\", \"limit\": 10}. Use the bank account name/number the user mentions."},
-    "asset-addition": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/fixedAssets", "name": "Fixed Asset Addition",
-        "required": "TransactionTypeCode 'ADDITION', BookTypeCode (e.g. 'US CORP'), AssetCategory (Major-Minor, e.g. 'COMPUTER-PC'), Description, DatePlacedInService (YYYY-MM-DD), Cost (number), CurrencyCode. Include 'assetDistributions' array — each with Units, DepreciationExpenseAccount/DepreciationExpenseCcid, LocationCombination (e.g. 'US-CA-SAN JOSE'), and optionally EmployeeName/EmployeeNumber."},
-    "asset-transfer": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/fixedAssets", "name": "Asset Location Transfer",
-        "required": "TransactionTypeCode 'TRANSFER', AssetNumber (or AssetId), BookTypeCode, TransactionDate (YYYY-MM-DD). Include 'assetDistributions' array describing the FROM and TO distributions: Units to transfer, new LocationCombination, new DepreciationExpenseAccount/Ccid and/or new EmployeeName. Sum of transferred units must balance."},
-    "asset-reconcile": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/fixedAssets", "name": "Asset Reconciliation (Physical Count)",
-        "required": "Reconcile assets after a physical count by posting the adjustment. Use TransactionTypeCode 'TRANSFER' (for relocations found during count) or 'UNIT ADJUSTMENT' (for unit/quantity corrections). Provide AssetNumber, BookTypeCode, TransactionDate (YYYY-MM-DD), and 'assetDistributions' with corrected Units and LocationCombination reflecting the physically counted state."},
-
-}
-
-class ErpAgentIn(BaseModel):
-    prompt: str
-    resource: Optional[str] = None  # for HR sub-resource: workers|jobs|recruitingJobApplications
-
-class OracleDefaultsIn(BaseModel):
-    procurement_bu: Optional[str] = ""
-    legal_employer: Optional[str] = ""
-    ledger_name: Optional[str] = ""
-    default_currency: Optional[str] = "USD"
-    default_country: Optional[str] = "US"
-    business_unit: Optional[str] = ""
-
-class UserOracleProfileIn(BaseModel):
-    oracle_username: Optional[str] = ""
-    oracle_password: Optional[str] = ""  # blank means "keep existing"
-    procurement_bu: Optional[str] = ""
-    business_unit: Optional[str] = ""
-    legal_employer: Optional[str] = ""
-    ledger_name: Optional[str] = ""
-    default_currency: Optional[str] = "USD"
-    default_country: Optional[str] = "US"
-
-@api.get("/erp-agents/defaults")
-async def get_defaults(_: dict = Depends(get_current_user)):
-    d = await db.oracle_settings.find_one({"_id": "default"}) or {}
-    d.pop("_id", None)
-    return d
-
-@api.post("/erp-agents/defaults")
-async def save_defaults(body: OracleDefaultsIn, _: dict = Depends(get_current_user)):
-    doc = body.model_dump()
-    await db.oracle_settings.update_one({"_id": "default"}, {"$set": doc}, upsert=True)
-    return {"ok": True, "defaults": doc}
-
-DEFAULT_KEYS = ["procurement_bu", "business_unit", "legal_employer", "ledger_name", "default_currency", "default_country"]
-
-@api.get("/erp-agents/my-profile")
-async def get_my_profile(user: dict = Depends(get_current_user)):
-    p = await db.user_oracle_profile.find_one({"user_id": user["id"]}, {"_id": 0}) or {}
-    has_password = bool(p.get("oracle_password"))
-    out = {k: p.get(k, "") for k in DEFAULT_KEYS}
-    out["oracle_username"] = p.get("oracle_username", "")
-    out["has_password"] = has_password
-    # configured = at least username + one defaults field set
-    out["configured"] = bool(p.get("oracle_username") and (p.get("procurement_bu") or p.get("ledger_name") or p.get("business_unit")))
-    return out
-
-@api.post("/erp-agents/my-profile")
-async def save_my_profile(body: UserOracleProfileIn, user: dict = Depends(get_current_user)):
-    existing = await db.user_oracle_profile.find_one({"user_id": user["id"]}) or {}
-    doc = {k: getattr(body, k) or "" for k in DEFAULT_KEYS}
-    doc["oracle_username"] = body.oracle_username or ""
-    # only overwrite password when a new one is provided
-    if body.oracle_password:
-        doc["oracle_password"] = enc_secret(body.oracle_password)
-    elif existing.get("oracle_password"):
-        doc["oracle_password"] = existing["oracle_password"]
-    else:
-        doc["oracle_password"] = ""
-    doc["user_id"] = user["id"]
-    doc["updated_at"] = iso(now_utc())
-    await db.user_oracle_profile.update_one({"user_id": user["id"]}, {"$set": doc}, upsert=True)
-    return {"ok": True, "configured": bool(doc["oracle_username"] and (doc["procurement_bu"] or doc["ledger_name"] or doc["business_unit"]))}
-
-def _defaults_text(defaults: dict) -> str:
-    labels = {
-        "procurement_bu": "ProcurementBU", "business_unit": "BusinessUnit",
-        "legal_employer": "LegalEmployerName", "ledger_name": "LedgerName",
-        "default_currency": "Currency", "default_country": "Country",
-    }
-    lines = [f"- {labels[k]}: {defaults[k]}" for k in labels if defaults.get(k)]
-    return "\n".join(lines) if lines else "(none provided — infer sensible Oracle Fusion defaults)"
-
-async def llm_parse(agent_key: str, prompt: str, defaults: dict) -> dict:
-    if not EMERGENT_KEY:
-        return {"error": "LLM key not configured"}
-    try:
-        from emergentintegrations.llm.chat import LlmChat, UserMessage
-        agent_name = AGENT_MAP[agent_key]["name"]
-        required = AGENT_MAP[agent_key].get("required", "")
-        d_text = _defaults_text(defaults)
-        sys_msg = (
-            f"You are an Oracle Fusion Cloud ERP adapter for the '{agent_name}' agent. "
-            "Parse the user's natural-language request into a SINGLE JSON object that exactly matches "
-            "the Oracle Fusion REST API payload schema for this resource. Respond with ONLY valid JSON, "
-            "no prose, no code fences, no comments.\n\n"
-            f"MANDATORY FIELDS / HINTS for this agent:\n{required}\n\n"
-            f"TENANT / USER DEFAULTS (use these exact values whenever a mandatory field is not specified by the user):\n{d_text}\n\n"
-            "Rules:\n"
-            "1. ALWAYS include every mandatory field listed above. If the user did not specify a value, "
-            "use a sensible default (e.g. BusinessUnit='Vision Operations', Currency='USD', today's date, "
-            "Country='US'). NEVER leave a mandatory field null unless explicitly told to.\n"
-            "2. Use exact Oracle Fusion field names with correct casing (PascalCase like InvoiceNumber, "
-            "camelCase for child arrays like invoiceLines).\n"
-            "3. For GET endpoints, output the query params object (q, fields, limit) only — not a record.\n"
-            "4. Dates MUST be ISO YYYY-MM-DD. Amounts MUST be numbers, not strings."
-        )
-        chat = LlmChat(api_key=EMERGENT_KEY, session_id=f"erp-{agent_key}-{new_id()}", system_message=sys_msg).with_model("anthropic", "claude-sonnet-4-5-20250929")
-        reply = await chat.send_message(UserMessage(text=prompt))
-        import json as _json, re as _re
-        m = _re.search(r"\{.*\}", reply, _re.S)
-        return _json.loads(m.group(0)) if m else {"raw": reply}
-    except Exception as e:
-        return {"error": f"LLM parse failed: {e}"}
-
-@api.post("/erp-agents/{agent_key}/run")
-async def run_agent(agent_key: str, body: ErpAgentIn, user: dict = Depends(get_current_user)):
-    if agent_key not in AGENT_MAP:
-        raise HTTPException(404, f"Unknown agent: {agent_key}")
-
-    # Merge tenant defaults with per-user profile (user profile wins)
-    tenant = await db.oracle_settings.find_one({"_id": "default"}) or {}
-    profile = await db.user_oracle_profile.find_one({"user_id": user["id"]}) or {}
-    defaults = {k: (profile.get(k) or tenant.get(k) or "") for k in DEFAULT_KEYS}
-
-    # Resolve Oracle credentials: per-user profile first, fall back to backend .env
-    o_user = profile.get("oracle_username") or ORACLE_USER
-    o_pass = dec_secret(profile.get("oracle_password", "")) or ORACLE_PASS
-    if not ORACLE_BASE or not o_user:
-        return {"status": "unconfigured", "message": "Oracle Fusion credentials not configured. Set up your Oracle profile or backend/.env."}
-
-    cfg = AGENT_MAP[agent_key]
-    parsed = await llm_parse(agent_key, body.prompt, defaults)
-    if "error" in parsed:
-        return {"status": "llm_error", "message": parsed["error"], "parsed": parsed}
-    url = f"{ORACLE_BASE}{cfg['path']}"
-    auth = (o_user, o_pass)
-    headers = {"Content-Type": "application/vnd.oracle.adf.resourceitem+json", "Accept": "application/json"}
-    try:
-        async with httpx.AsyncClient(timeout=30, verify=False) as cx:
-            if cfg["method"] == "GET":
-                params = {k: v for k, v in parsed.items() if k in ("q", "fields", "limit", "offset", "orderBy") and v}
-                if "limit" not in params:
-                    params["limit"] = 25
-                r = await cx.get(url, auth=auth, params=params)
-            else:
-                r = await cx.post(url, auth=auth, headers=headers, json=parsed)
-        body_text = r.text[:4000]
-        try:
-            data = r.json()
-        except Exception:
-            data = {"raw": body_text}
-        await db.erp_agent_runs.insert_one({
-            "id": new_id(), "agent": agent_key, "user_id": user["id"], "prompt": body.prompt, "parsed": parsed,
-            "status_code": r.status_code, "response_preview": body_text[:1000],
-            "created_at": iso(now_utc()),
-        })
-        return {"status": "ok" if r.status_code < 400 else "oracle_error",
-                "http_status": r.status_code, "parsed_payload": parsed, "oracle_response": data}
-    except Exception as e:
-        return {"status": "network_error", "message": str(e), "parsed_payload": parsed}
-
-
-
 
 # ---------- Startup ----------
 @app.on_event("startup")
@@ -1510,7 +1118,31 @@ async def health_root():
 
 # Register modular routes
 from routes.alm import register as register_alm  # noqa: E402
+from routes.erp_agents import register as register_erp_agents  # noqa: E402
+from routes.mtm import register as register_mtm  # noqa: E402
+from routes.dashboard import register as register_dashboard  # noqa: E402
+
 register_alm(api, db, get_current_user)
+register_erp_agents(
+    api, db, get_current_user,
+    jwt_secret=JWT_SECRET,
+    emergent_key=os.environ.get("EMERGENT_LLM_KEY", ""),
+    oracle_base=os.environ.get("ORACLE_FUSION_BASE_URL", "").rstrip("/"),
+    oracle_user=os.environ.get("ORACLE_FUSION_USERNAME", ""),
+    oracle_pass=os.environ.get("ORACLE_FUSION_PASSWORD", ""),
+    new_id=new_id, iso=iso, now_utc=now_utc,
+)
+register_mtm(
+    api, db, get_current_user,
+    get_latest_rate=get_latest_rate, post_transaction=post_transaction,
+    new_id=new_id, iso=iso, now_utc=now_utc,
+)
+register_dashboard(
+    api, db, get_current_user,
+    get_latest_rate=get_latest_rate,
+    compute_accrued_interest=compute_accrued_interest,
+    collect_active_collateral=collect_active_collateral,
+)
 
 
 app.include_router(api)

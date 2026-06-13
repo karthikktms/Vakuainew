@@ -1,0 +1,227 @@
+"""ERP AI Agents — natural-language → Oracle Fusion REST adapter.
+
+Endpoints:
+- GET/POST  /api/erp-agents/defaults       (tenant-wide Oracle defaults)
+- GET/POST  /api/erp-agents/my-profile     (per-user Oracle profile + creds)
+- POST      /api/erp-agents/{agent_key}/run
+
+Wired in via ``register(api, db, get_current_user, *, jwt_secret, emergent_key,
+oracle_base, oracle_user, oracle_pass, new_id, iso, now_utc)``.
+"""
+import base64
+import hashlib
+import json as _json
+import re as _re
+from typing import Optional
+
+import httpx
+from cryptography.fernet import Fernet
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+
+
+AGENT_MAP = {
+    "invoice-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/invoices", "name": "Invoice Creation",
+        "required": "InvoiceNumber, InvoiceCurrency (e.g. USD), InvoiceAmount, InvoiceDate (YYYY-MM-DD), Supplier, SupplierSite, BusinessUnit (e.g. 'Vision Operations'), InvoiceType ('Standard'). Include invoiceLines array each with LineNumber, LineAmount, LineType ('Item' or 'Miscellaneous'), DistributionCombination."},
+    "supplier-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/suppliers", "name": "Supplier Creation",
+        "required": "Supplier (name), SupplierType ('Supplier'), TaxOrganizationType ('Corporation'), BusinessRelationship ('SPEND_AUTHORIZED'), TaxpayerCountry. Include addresses array with Country, AddressLine1, City, State, PostalCode, AddressPurpose ('PURCHASING' or 'ORDERING'). Include sites array with SiteName, ProcurementBU (e.g. 'Vision Operations'), Procurement 'Y', Pay 'Y'."},
+    "invoice-ageing": {"method": "GET", "path": "/fscmRestApi/resources/11.13.18.05/invoices", "name": "Invoice Ageing",
+        "required": "Build an Oracle 'q' (query) param. Example output: {\"q\": \"PaidStatus='N' AND InvoiceDate < '2025-01-01'\", \"fields\": \"InvoiceNumber,Supplier,InvoiceAmount,InvoiceDate,DueDate,UnpaidAmount\", \"limit\": 50}."},
+    "supplier-ageing": {"method": "GET", "path": "/fscmRestApi/resources/11.13.18.05/suppliers", "name": "Supplier Ageing",
+        "required": "Build query for suppliers. Example: {\"q\": \"Supplier LIKE '%'\", \"fields\": \"Supplier,SupplierNumber,InactiveDate\", \"limit\": 25}."},
+    "journal-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/journals", "name": "Journal Creation",
+        "required": "JournalSourceName ('Manual'), JournalCategoryName ('Adjustment'), LedgerName (e.g. 'Vision Operations (USA)'), AccountingDate, JournalBatch (name), Description. Include journalLines array — each line MUST have AccountedCRX/DRX, EnteredCRX/DRX, Currency (e.g. USD), AccountCombination (e.g. '01-000-1110-0000-000'). Lines must balance (sum of debits = sum of credits)."},
+    "receipt-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/receivablesStandardReceipts", "name": "Receipt Creation",
+        "required": "ReceiptNumber, ReceiptDate (YYYY-MM-DD), ReceiptAmount, Currency (e.g. USD), CustomerName or CustomerAccountNumber, BusinessUnit (e.g. 'Vision Operations'), ReceiptMethod (e.g. 'Manual'), PaymentMethod ('CASH'). Optionally applications array to apply to specific invoices."},
+    "customer-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/customers", "name": "Customer Creation",
+        "required": "OrganizationName, OrganizationDFF empty, sites array with party site info (Country, AddressLine1, City, State, PostalCode), accounts array with AccountNumber (or auto), AccountTypeCode ('EXTERNAL'), AccountUsageCode ('BILL_TO_CUSTOMER'). Include profile activity classification."},
+    "get-hr": {"method": "GET", "path": "/hcmRestApi/resources/11.13.18.05/workers", "name": "Get HR Data",
+        "required": "Build query. Example: {\"q\": \"AssignmentStatusType=ACTIVE\", \"fields\": \"PersonNumber,DisplayName,BusinessUnit,Department,JobName\", \"limit\": 25}. For jobs use resource 'jobs'; for applications use 'recruitingJobApplications'."},
+    "create-hr": {"method": "POST", "path": "/hcmRestApi/resources/11.13.18.05/workers", "name": "Create HR",
+        "required": "PersonNumber (or null for auto), names array with LegalName 'Y', LastName, FirstName, LegalNameLanguage 'US'. Include addresses, workRelationships array with LegalEmployerName, WorkerType 'E', StartDate; assignments array with BusinessUnitName, DepartmentName, JobName, LocationName, AssignmentStatusType 'ACTIVE_PROCESS'."},
+    "purchase-req-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/purchaseRequisitions", "name": "Purchase Requisition Creation",
+        "required": "RequisitioningBUName (e.g. 'Vision Operations'), PreparerEmail or PreparerName, Description/Justification. Include 'lines' array — each line MUST have LineTypeCode ('Goods' or 'Services'), CategoryName, ItemDescription, Quantity, UOMCode (e.g. 'Ea'), Price, CurrencyCode (e.g. USD), RequestedDeliveryDate (YYYY-MM-DD), DestinationTypeCode ('EXPENSE'), DeliverToLocationCode, DestinationOrganizationCode."},
+    "purchase-order-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/draftPurchaseOrders", "name": "Purchase Order Creation",
+        "required": "ProcurementBU, RequisitioningBU, Supplier, SupplierSite, Currency (e.g. USD), Buyer. Include 'lines' array — each line MUST have LineType ('Goods'/'Services'), ItemDescription, CategoryName, Quantity, UOM, Price; with nested 'schedules' (ShipToLocation, RequestedDeliveryDate) and 'distributions' (DestinationType 'EXPENSE', PODistributionCcid or charge account)."},
+    "rfp-create": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/supplierNegotiations", "name": "RFP Creation & Publish",
+        "required": "ProcurementBUName, NegotiationStyle ('RFP'), NegotiationType, Title, OutcomeType ('Purchase Order'), Synopsis, OpenDate and CloseDate (YYYY-MM-DD). Include 'lines' array (LineType 'Goods', LineDescription, CategoryName, Quantity, UOM, optional TargetPrice) and 'suppliers' (invited supplier names). NOTE: publishing is a follow-up action ValidateAndPublishNegotiation on the created negotiation id; this agent creates/saves the draft RFP."},
+    "bank-transfer": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/cashBankAccountTransfers", "name": "Bank Transfers",
+        "required": "SourceBankAccountName (or SourceBankAccountNumber), DestinationBankAccountName (or DestinationBankAccountNumber), TransferAmount (number), TransferCurrencyCode (e.g. USD), TransferDate (YYYY-MM-DD), Description. Optionally SettlementPriority and PaymentReason."},
+    "bank-balance": {"method": "GET", "path": "/fscmRestApi/resources/11.13.18.05/cashBankStatements", "name": "Bank Balance (Real-time)",
+        "required": "Build query to fetch latest bank statement balances. Example: {\"q\": \"BankAccountName='Corporate USD'\", \"fields\": \"BankAccountName,StatementDate,OpeningBalance,ClosingBalance,Currency\", \"orderBy\": \"StatementDate:desc\", \"limit\": 10}. Use the bank account name/number the user mentions."},
+    "asset-addition": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/fixedAssets", "name": "Fixed Asset Addition",
+        "required": "TransactionTypeCode 'ADDITION', BookTypeCode (e.g. 'US CORP'), AssetCategory (Major-Minor, e.g. 'COMPUTER-PC'), Description, DatePlacedInService (YYYY-MM-DD), Cost (number), CurrencyCode. Include 'assetDistributions' array — each with Units, DepreciationExpenseAccount/DepreciationExpenseCcid, LocationCombination (e.g. 'US-CA-SAN JOSE'), and optionally EmployeeName/EmployeeNumber."},
+    "asset-transfer": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/fixedAssets", "name": "Asset Location Transfer",
+        "required": "TransactionTypeCode 'TRANSFER', AssetNumber (or AssetId), BookTypeCode, TransactionDate (YYYY-MM-DD). Include 'assetDistributions' array describing the FROM and TO distributions: Units to transfer, new LocationCombination, new DepreciationExpenseAccount/Ccid and/or new EmployeeName. Sum of transferred units must balance."},
+    "asset-reconcile": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/fixedAssets", "name": "Asset Reconciliation (Physical Count)",
+        "required": "Reconcile assets after a physical count by posting the adjustment. Use TransactionTypeCode 'TRANSFER' (for relocations found during count) or 'UNIT ADJUSTMENT' (for unit/quantity corrections). Provide AssetNumber, BookTypeCode, TransactionDate (YYYY-MM-DD), and 'assetDistributions' with corrected Units and LocationCombination reflecting the physically counted state."},
+}
+
+
+DEFAULT_KEYS = ["procurement_bu", "business_unit", "legal_employer", "ledger_name", "default_currency", "default_country"]
+
+
+class ErpAgentIn(BaseModel):
+    prompt: str
+    resource: Optional[str] = None
+
+
+class OracleDefaultsIn(BaseModel):
+    procurement_bu: Optional[str] = ""
+    legal_employer: Optional[str] = ""
+    ledger_name: Optional[str] = ""
+    default_currency: Optional[str] = "USD"
+    default_country: Optional[str] = "US"
+    business_unit: Optional[str] = ""
+
+
+class UserOracleProfileIn(BaseModel):
+    oracle_username: Optional[str] = ""
+    oracle_password: Optional[str] = ""
+    procurement_bu: Optional[str] = ""
+    business_unit: Optional[str] = ""
+    legal_employer: Optional[str] = ""
+    ledger_name: Optional[str] = ""
+    default_currency: Optional[str] = "USD"
+    default_country: Optional[str] = "US"
+
+
+def _defaults_text(defaults: dict) -> str:
+    labels = {
+        "procurement_bu": "ProcurementBU", "business_unit": "BusinessUnit",
+        "legal_employer": "LegalEmployerName", "ledger_name": "LedgerName",
+        "default_currency": "Currency", "default_country": "Country",
+    }
+    lines = [f"- {labels[k]}: {defaults[k]}" for k in labels if defaults.get(k)]
+    return "\n".join(lines) if lines else "(none provided — infer sensible Oracle Fusion defaults)"
+
+
+def register(api: APIRouter, db, get_current_user, *,
+             jwt_secret: str, emergent_key: str,
+             oracle_base: str, oracle_user: str, oracle_pass: str,
+             new_id, iso, now_utc) -> None:
+    fernet = Fernet(base64.urlsafe_b64encode(hashlib.sha256(jwt_secret.encode()).digest()))
+
+    def enc_secret(plain: str) -> str:
+        return fernet.encrypt(plain.encode()).decode() if plain else ""
+
+    def dec_secret(token: str) -> str:
+        if not token:
+            return ""
+        try:
+            return fernet.decrypt(token.encode()).decode()
+        except Exception:
+            return ""
+
+    async def llm_parse(agent_key: str, prompt: str, defaults: dict) -> dict:
+        if not emergent_key:
+            return {"error": "LLM key not configured"}
+        try:
+            from emergentintegrations.llm.chat import LlmChat, UserMessage
+            agent_name = AGENT_MAP[agent_key]["name"]
+            required = AGENT_MAP[agent_key].get("required", "")
+            d_text = _defaults_text(defaults)
+            sys_msg = (
+                f"You are an Oracle Fusion Cloud ERP adapter for the '{agent_name}' agent. "
+                "Parse the user's natural-language request into a SINGLE JSON object that exactly matches "
+                "the Oracle Fusion REST API payload schema for this resource. Respond with ONLY valid JSON, "
+                "no prose, no code fences, no comments.\n\n"
+                f"MANDATORY FIELDS / HINTS for this agent:\n{required}\n\n"
+                f"TENANT / USER DEFAULTS (use these exact values whenever a mandatory field is not specified by the user):\n{d_text}\n\n"
+                "Rules:\n"
+                "1. ALWAYS include every mandatory field listed above. If the user did not specify a value, "
+                "use a sensible default (e.g. BusinessUnit='Vision Operations', Currency='USD', today's date, "
+                "Country='US'). NEVER leave a mandatory field null unless explicitly told to.\n"
+                "2. Use exact Oracle Fusion field names with correct casing (PascalCase like InvoiceNumber, "
+                "camelCase for child arrays like invoiceLines).\n"
+                "3. For GET endpoints, output the query params object (q, fields, limit) only — not a record.\n"
+                "4. Dates MUST be ISO YYYY-MM-DD. Amounts MUST be numbers, not strings."
+            )
+            chat = LlmChat(api_key=emergent_key, session_id=f"erp-{agent_key}-{new_id()}", system_message=sys_msg).with_model("anthropic", "claude-sonnet-4-5-20250929")
+            reply = await chat.send_message(UserMessage(text=prompt))
+            m = _re.search(r"\{.*\}", reply, _re.S)
+            return _json.loads(m.group(0)) if m else {"raw": reply}
+        except Exception as e:
+            return {"error": f"LLM parse failed: {e}"}
+
+    @api.get("/erp-agents/defaults")
+    async def get_defaults(_: dict = Depends(get_current_user)):
+        d = await db.oracle_settings.find_one({"_id": "default"}) or {}
+        d.pop("_id", None)
+        return d
+
+    @api.post("/erp-agents/defaults")
+    async def save_defaults(body: OracleDefaultsIn, _: dict = Depends(get_current_user)):
+        doc = body.model_dump()
+        await db.oracle_settings.update_one({"_id": "default"}, {"$set": doc}, upsert=True)
+        return {"ok": True, "defaults": doc}
+
+    @api.get("/erp-agents/my-profile")
+    async def get_my_profile(user: dict = Depends(get_current_user)):
+        p = await db.user_oracle_profile.find_one({"user_id": user["id"]}, {"_id": 0}) or {}
+        has_password = bool(p.get("oracle_password"))
+        out = {k: p.get(k, "") for k in DEFAULT_KEYS}
+        out["oracle_username"] = p.get("oracle_username", "")
+        out["has_password"] = has_password
+        out["configured"] = bool(p.get("oracle_username") and (p.get("procurement_bu") or p.get("ledger_name") or p.get("business_unit")))
+        return out
+
+    @api.post("/erp-agents/my-profile")
+    async def save_my_profile(body: UserOracleProfileIn, user: dict = Depends(get_current_user)):
+        existing = await db.user_oracle_profile.find_one({"user_id": user["id"]}) or {}
+        doc = {k: getattr(body, k) or "" for k in DEFAULT_KEYS}
+        doc["oracle_username"] = body.oracle_username or ""
+        if body.oracle_password:
+            doc["oracle_password"] = enc_secret(body.oracle_password)
+        elif existing.get("oracle_password"):
+            doc["oracle_password"] = existing["oracle_password"]
+        else:
+            doc["oracle_password"] = ""
+        doc["user_id"] = user["id"]
+        doc["updated_at"] = iso(now_utc())
+        await db.user_oracle_profile.update_one({"user_id": user["id"]}, {"$set": doc}, upsert=True)
+        return {"ok": True, "configured": bool(doc["oracle_username"] and (doc["procurement_bu"] or doc["ledger_name"] or doc["business_unit"]))}
+
+    @api.post("/erp-agents/{agent_key}/run")
+    async def run_agent(agent_key: str, body: ErpAgentIn, user: dict = Depends(get_current_user)):
+        if agent_key not in AGENT_MAP:
+            raise HTTPException(404, f"Unknown agent: {agent_key}")
+        tenant = await db.oracle_settings.find_one({"_id": "default"}) or {}
+        profile = await db.user_oracle_profile.find_one({"user_id": user["id"]}) or {}
+        defaults = {k: (profile.get(k) or tenant.get(k) or "") for k in DEFAULT_KEYS}
+
+        o_user = profile.get("oracle_username") or oracle_user
+        o_pass = dec_secret(profile.get("oracle_password", "")) or oracle_pass
+        if not oracle_base or not o_user:
+            return {"status": "unconfigured", "message": "Oracle Fusion credentials not configured. Set up your Oracle profile or backend/.env."}
+
+        cfg = AGENT_MAP[agent_key]
+        parsed = await llm_parse(agent_key, body.prompt, defaults)
+        if "error" in parsed:
+            return {"status": "llm_error", "message": parsed["error"], "parsed": parsed}
+        url = f"{oracle_base}{cfg['path']}"
+        auth = (o_user, o_pass)
+        headers = {"Content-Type": "application/vnd.oracle.adf.resourceitem+json", "Accept": "application/json"}
+        try:
+            async with httpx.AsyncClient(timeout=30, verify=False) as cx:
+                if cfg["method"] == "GET":
+                    params = {k: v for k, v in parsed.items() if k in ("q", "fields", "limit", "offset", "orderBy") and v}
+                    if "limit" not in params:
+                        params["limit"] = 25
+                    r = await cx.get(url, auth=auth, params=params)
+                else:
+                    r = await cx.post(url, auth=auth, headers=headers, json=parsed)
+            body_text = r.text[:4000]
+            try:
+                data = r.json()
+            except Exception:
+                data = {"raw": body_text}
+            await db.erp_agent_runs.insert_one({
+                "id": new_id(), "agent": agent_key, "user_id": user["id"], "prompt": body.prompt, "parsed": parsed,
+                "status_code": r.status_code, "response_preview": body_text[:1000],
+                "created_at": iso(now_utc()),
+            })
+            return {"status": "ok" if r.status_code < 400 else "oracle_error",
+                    "http_status": r.status_code, "parsed_payload": parsed, "oracle_response": data}
+        except Exception as e:
+            return {"status": "network_error", "message": str(e), "parsed_payload": parsed}

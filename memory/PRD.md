@@ -16,6 +16,12 @@
 
 
 ## Implemented (Jun 2026 — fork)
+- **Backend modular refactor (Feb 2026)** — `server.py` reduced from 1991 → **1148 lines**. Extracted four route modules under `/app/backend/routes/`, each exposes a `register(api, db, get_current_user, **deps)` function so there are no circular imports and Mongo/auth state stays singular:
+  - `routes/alm.py` (496 lines) — full Asset Lifecycle Management.
+  - `routes/erp_agents.py` (227 lines) — Oracle Fusion + LLM adapter (Fernet-encrypted creds + AGENT_MAP).
+  - `routes/mtm.py` (91 lines) — `/api/revaluation/run` + `/history`.
+  - `routes/dashboard.py` (107 lines) — `/api/dashboard` KPI aggregator.
+  Wiring lives at the bottom of `server.py`; tested with 23/23 ALM pytest + curl smoke on dashboard, MTM, ERP profile, and a UI screenshot of `/dashboard`.
 - **Asset Lifecycle Management (Feb 2026)** — New ALM module with 10 sub-screens accessible via a collapsible "Asset Lifecycle" group in the sidebar:
   - Backend (`server.py` lines ~1412-1889): models + CRUD for `alm_products`, `alm_sites`, `alm_locations`, `alm_procurement_plans`, `alm_receipts`, `alm_assets`, `alm_movements`, `alm_capitalizations`, `alm_maintenance`, `alm_retirements`. Lifecycle automation: receipts auto-create tracked assets (one per serial / qty), capitalization flips `in_service` and stores cost, maintenance flips `under_maintenance` and the `/complete` action restores `in_service`, retirement flips `retired` and computes `gain_loss = salvage_value - cost`, movement updates `current_location_id` while **preserving** higher-priority statuses (`in_service` / `under_maintenance` / `retired`). `GET /api/alm/summary` returns 10 KPIs.
   - Frontend (`/app/frontend/src/pages/alm/*Page.jsx`): 10 React pages mirroring the existing CRUD pattern (PageHeader + table + drawer form). Sidebar group toggle `alm-group-toggle`; nav testids `nav-alm-*`.

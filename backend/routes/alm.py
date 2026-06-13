@@ -251,13 +251,13 @@ def register(api: APIRouter, db, get_current_user) -> None:
         pids = list({r.get("product_id") for r in rows if r.get("product_id")})
         prods = {p["id"]: p for p in await db.alm_products.find({"id": {"$in": pids}}, {"_id": 0}).to_list(2000)} if pids else {}
         lids = list({r.get("receiving_location_id") for r in rows if r.get("receiving_location_id")})
-        locs = {l["id"]: l for l in await db.alm_locations.find({"id": {"$in": lids}}, {"_id": 0}).to_list(2000)} if lids else {}
+        locs = {loc["id"]: loc for loc in await db.alm_locations.find({"id": {"$in": lids}}, {"_id": 0}).to_list(2000)} if lids else {}
         for r in rows:
             p = prods.get(r.get("product_id"))
-            l = locs.get(r.get("receiving_location_id"))
+            loc = locs.get(r.get("receiving_location_id"))
             r["product_code"] = p["code"] if p else ""
             r["product_name"] = p["name"] if p else ""
-            r["receiving_location_name"] = l["name"] if l else ""
+            r["receiving_location_name"] = loc["name"] if loc else ""
         return rows
 
     @api.post("/alm/receipts")
@@ -308,16 +308,16 @@ def register(api: APIRouter, db, get_current_user) -> None:
         pids = list({r.get("product_id") for r in rows if r.get("product_id")})
         prods = {p["id"]: p for p in await db.alm_products.find({"id": {"$in": pids}}, {"_id": 0}).to_list(2000)} if pids else {}
         lids = list({r.get("current_location_id") for r in rows if r.get("current_location_id")})
-        locs = {l["id"]: l for l in await db.alm_locations.find({"id": {"$in": lids}}, {"_id": 0}).to_list(2000)} if lids else {}
+        locs = {loc["id"]: loc for loc in await db.alm_locations.find({"id": {"$in": lids}}, {"_id": 0}).to_list(2000)} if lids else {}
         sids = list({r.get("site_id") for r in rows if r.get("site_id")})
         sites = {s["id"]: s for s in await db.alm_sites.find({"id": {"$in": sids}}, {"_id": 0}).to_list(2000)} if sids else {}
         for r in rows:
             p = prods.get(r.get("product_id"))
-            l = locs.get(r.get("current_location_id"))
+            loc = locs.get(r.get("current_location_id"))
             s = sites.get(r.get("site_id"))
             r["product_code"] = p["code"] if p else ""
             r["product_name"] = p["name"] if p else ""
-            r["current_location_name"] = l["name"] if l else ""
+            r["current_location_name"] = loc["name"] if loc else ""
             r["site_number"] = s["site_number"] if s else ""
         return rows
 
@@ -342,7 +342,7 @@ def register(api: APIRouter, db, get_current_user) -> None:
         aids = list({r.get("asset_id") for r in rows if r.get("asset_id")})
         assets = {a["id"]: a for a in await db.alm_assets.find({"id": {"$in": aids}}, {"_id": 0}).to_list(5000)} if aids else {}
         lids = list({lid for r in rows for lid in (r.get("from_location_id"), r.get("to_location_id")) if lid})
-        locs = {l["id"]: l for l in await db.alm_locations.find({"id": {"$in": lids}}, {"_id": 0}).to_list(2000)} if lids else {}
+        locs = {loc["id"]: loc for loc in await db.alm_locations.find({"id": {"$in": lids}}, {"_id": 0}).to_list(2000)} if lids else {}
         for r in rows:
             a = assets.get(r.get("asset_id"))
             r["asset_tag"] = a["asset_tag"] if a else ""

@@ -55,6 +55,56 @@ AGENT_MAP = {
         "required": "TransactionTypeCode 'TRANSFER', AssetNumber (or AssetId), BookTypeCode, TransactionDate (YYYY-MM-DD). Include 'assetDistributions' array describing the FROM and TO distributions: Units to transfer, new LocationCombination, new DepreciationExpenseAccount/Ccid and/or new EmployeeName. Sum of transferred units must balance."},
     "asset-reconcile": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/fixedAssets", "name": "Asset Reconciliation (Physical Count)",
         "required": "Reconcile assets after a physical count by posting the adjustment. Use TransactionTypeCode 'TRANSFER' (for relocations found during count) or 'UNIT ADJUSTMENT' (for unit/quantity corrections). Provide AssetNumber, BookTypeCode, TransactionDate (YYYY-MM-DD), and 'assetDistributions' with corrected Units and LocationCombination reflecting the physically counted state."},
+
+    # ============ FINANCE EFFICIENCY AGENTS — read GL Trial Balance + drill to subledgers ============
+    "finance-account-overview": {
+        "method": "GET",
+        "path": "/fscmRestApi/resources/11.13.18.05/ledgerBalances",
+        "name": "Financial Account Overview",
+        "category": "finance_efficiency",
+        "purpose": "Analyzes Chart of Accounts structure and provides account-wise balance summaries across periods. Tracks GL account movements (opening, activity, closing).",
+        "required": "Build a query to pull GL trial-balance / ledgerBalances. Example: {\"q\": \"LedgerName='Vision Operations (USA)' AND AccountingPeriodName='Apr-26'\", \"fields\": \"LedgerName,AccountingPeriodName,AccountSegmentValue,AccountDescription,BeginningBalance,PeriodActivity,EndingBalance,Currency\", \"orderBy\": \"AccountSegmentValue:asc\", \"limit\": 200}. Use the LedgerName from defaults when the user did not specify one."
+    },
+    "finance-anomaly": {
+        "method": "GET",
+        "path": "/fscmRestApi/resources/11.13.18.05/journals",
+        "name": "Anomaly Intelligence",
+        "category": "finance_efficiency",
+        "purpose": "Scans GL & subledger data to detect unusual patterns and outliers. Performs intelligent drill-down from General Ledger to subledgers (AP, AR, FA) and pinpoints root causes. Returns actionable insights and recommended review areas.",
+        "required": "Build a query against GL journals to surface anomalies — e.g. large amount thresholds, weekend/holiday postings, manual sources, reversals. Example: {\"q\": \"LedgerName='Vision Operations (USA)' AND AccountingDate >= '2026-04-01' AND AccountingDate <= '2026-04-30' AND (JournalSourceName='Manual' OR AccountedDR > 100000 OR AccountedCR > 100000)\", \"fields\": \"JournalBatch,JournalName,JournalSourceName,JournalCategoryName,AccountingDate,AccountedDR,AccountedCR,Description,Status\", \"orderBy\": \"AccountedDR:desc\", \"limit\": 100}."
+    },
+    "finance-variance": {
+        "method": "GET",
+        "path": "/fscmRestApi/resources/11.13.18.05/ledgerBalances",
+        "name": "Variance Review",
+        "category": "finance_efficiency",
+        "purpose": "Compares Trial Balance (Actuals) vs Budget, analyses period-over-period movements and balance trends, calculates and highlights material variances (absolute & %).",
+        "required": "Pull balance scenarios for two periods (current vs prior, or actual vs budget). Example: {\"q\": \"LedgerName='Vision Operations (USA)' AND AccountingPeriodName IN ('Mar-26','Apr-26')\", \"fields\": \"AccountingPeriodName,Scenario,AccountSegmentValue,AccountDescription,EndingBalance,Currency\", \"orderBy\": \"AccountSegmentValue:asc,AccountingPeriodName:asc\", \"limit\": 500}. If the user references 'budget vs actual', include Scenario IN ('Actual','Budget')."
+    },
+    "finance-future-insight": {
+        "method": "GET",
+        "path": "/fscmRestApi/resources/11.13.18.05/ledgerBalances",
+        "name": "Future Insight",
+        "category": "finance_efficiency",
+        "purpose": "Forecasts future account balances, expenses and revenues by analysing historical GL data and identifies emerging financial risks.",
+        "required": "Fetch the historical balance series needed for a forecast (typically the last 6-12 periods for the requested account/segment). Example: {\"q\": \"LedgerName='Vision Operations (USA)' AND AccountSegmentValue LIKE '4%' AND AccountingPeriodName >= 'Jan-26'\", \"fields\": \"AccountingPeriodName,AccountSegmentValue,AccountDescription,EndingBalance,PeriodActivity,Currency\", \"orderBy\": \"AccountingPeriodName:asc\", \"limit\": 500}. Pull at least 6 periods so a trend can be derived."
+    },
+    "finance-narrative": {
+        "method": "GET",
+        "path": "/fscmRestApi/resources/11.13.18.05/journals",
+        "name": "Management Narrative",
+        "category": "finance_efficiency",
+        "purpose": "Generates MIS commentary based on financial results, identifies notable risks and improvement areas. Summaries can be emailed to a specified recipient.",
+        "required": "Pull recent posted journals + scenario-level balances that feed the commentary. Example: {\"q\": \"LedgerName='Vision Operations (USA)' AND Status='Posted' AND AccountingDate >= '2026-04-01' AND AccountingDate <= '2026-04-30'\", \"fields\": \"JournalBatch,JournalName,JournalSourceName,JournalCategoryName,AccountingDate,AccountedDR,AccountedCR,Description\", \"orderBy\": \"AccountedDR:desc\", \"limit\": 100}. If the user supplied an email address, also include a top-level key 'recipient_email'."
+    },
+    "finance-monthend": {
+        "method": "GET",
+        "path": "/fscmRestApi/resources/11.13.18.05/accountingPeriods",
+        "name": "Month End Closure",
+        "category": "finance_efficiency",
+        "purpose": "Assesses overall month-end close readiness across finance modules (GL, AP, AR, FA, Intercompany). Tracks completion status of key close activities and identifies pending journals, unposted subledger entries and open periods.",
+        "required": "Pull period status across the affected modules. Example: {\"q\": \"LedgerName='Vision Operations (USA)' AND PeriodName='Apr-26'\", \"fields\": \"LedgerName,PeriodName,PeriodStatus,PeriodSetName,Module,PeriodYear,StartDate,EndDate\", \"orderBy\": \"Module:asc\", \"limit\": 50}. Module values: 'GL','AP','AR','FA','Intercompany'."
+    },
 }
 
 
@@ -200,6 +250,21 @@ def register(api: APIRouter, db, get_current_user, *,
             return _json.loads(m.group(0)) if m else {"raw": reply}
         except Exception as e:
             return {"error": f"LLM parse failed: {e}"}
+
+    @api.get("/erp-agents/catalog")
+    async def agent_catalog(_: dict = Depends(get_current_user)):
+        """List of all agents grouped by category. Used by the sidebar."""
+        out: dict[str, list] = {"core": [], "finance_efficiency": []}
+        for key, cfg in AGENT_MAP.items():
+            cat = cfg.get("category", "core")
+            out.setdefault(cat, []).append({
+                "key": key,
+                "name": cfg["name"],
+                "method": cfg["method"],
+                "category": cat,
+                "purpose": cfg.get("purpose", ""),
+            })
+        return out
 
     @api.get("/erp-agents/defaults")
     async def get_defaults(_: dict = Depends(get_current_user)):

@@ -61,6 +61,13 @@ const AGENT_ICONS = {
   "asset-addition": Package,
   "asset-transfer": MapPin,
   "asset-reconcile": ListChecks,
+  // Finance Efficiency agents
+  "finance-account-overview": BookOpen,
+  "finance-anomaly": MagnifyingGlass,
+  "finance-variance": ChartLine,
+  "finance-future-insight": Sparkle,
+  "finance-narrative": FileText,
+  "finance-monthend": ListChecks,
 };
 
 export default function AppLayout({ children }) {
@@ -68,10 +75,15 @@ export default function AppLayout({ children }) {
   const { launchAgent } = useErp();
   const nav = useNavigate();
   const [erpOpen, setErpOpen] = React.useState(true);
+  const [finOpen, setFinOpen] = React.useState(true);
   const [almOpen, setAlmOpen] = React.useState(true);
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   const closeMobile = () => setMobileOpen(false);
+
+  // Split agents by category for sidebar grouping
+  const coreAgents = AGENTS.filter((a) => (a.category || "core") === "core");
+  const financeAgents = AGENTS.filter((a) => a.category === "finance_efficiency");
 
   const navItemClass = ({ isActive }) =>
     `flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-colors ${
@@ -128,7 +140,7 @@ export default function AppLayout({ children }) {
               </button>
               {erpOpen && (
                 <div className="mt-1 space-y-0.5" data-testid="erp-agents-group">
-                  {AGENTS.map(({ key, label }) => {
+                  {coreAgents.map(({ key, label }) => {
                     const Icon = AGENT_ICONS[key] || Sparkle;
                     return (
                       <button
@@ -147,7 +159,40 @@ export default function AppLayout({ children }) {
               )}
             </div>
 
-            {/* 2) Asset Lifecycle Management group */}
+            {/* 2) Finance Efficiency agents (GL + subledger drill-down) */}
+            <div className="pt-4 mt-2 border-t border-gray-200">
+              <button
+                onClick={() => setFinOpen((o) => !o)}
+                data-testid="finance-eff-group-toggle"
+                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 hover:text-gray-900"
+              >
+                <span className="flex items-center gap-2">
+                  <ChartLine size={14} weight="fill" className="text-[#0020C2]" /> Finance Efficiency
+                </span>
+                <CaretDown size={12} weight="bold" className={`transition-transform ${finOpen ? "" : "-rotate-90"}`} />
+              </button>
+              {finOpen && (
+                <div className="mt-1 space-y-0.5" data-testid="finance-eff-group">
+                  {financeAgents.map(({ key, label }) => {
+                    const Icon = AGENT_ICONS[key] || Sparkle;
+                    return (
+                      <button
+                        key={key}
+                        data-testid={`agent-${key}`}
+                        onClick={() => { closeMobile(); launchAgent(key); }}
+                        className="w-full flex items-center gap-3 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors text-left"
+                        title={label}
+                      >
+                        <Icon size={16} weight="bold" className="shrink-0 text-gray-500" />
+                        <span className="truncate">{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* 3) Asset Lifecycle Management group */}
             <div className="pt-4 mt-2 border-t border-gray-200">
               <button
                 onClick={() => setAlmOpen((o) => !o)}
@@ -171,7 +216,7 @@ export default function AppLayout({ children }) {
               )}
             </div>
 
-            {/* 3) Dashboard & Treasury menu */}
+            {/* 4) Dashboard & Treasury menu */}
             <div className="pt-4 mt-2 border-t border-gray-200" data-testid="treasury-group">
               <div className="px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">
                 <span className="flex items-center gap-2">

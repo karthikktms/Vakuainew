@@ -16,6 +16,14 @@
 
 
 ## Implemented (Jun 2026 — fork)
+- **Finance Efficiency Agents (Feb 2026)** — New top-level sidebar group "Finance Efficiency" with **6 GL/subledger agents** that hit Oracle Fusion GL endpoints via the existing `/api/erp-agents/{key}/run` pipeline (LLM-parsed query → Fusion REST → tenant-scoped RAG store):
+  - **Financial Account Overview** → `GET /fscmRestApi/.../ledgerBalances` (Trial Balance, COA, opening/activity/closing).
+  - **Anomaly Intelligence** → `GET /fscmRestApi/.../journals` (outlier journals + drill to AP/AR/FA).
+  - **Variance Review** → `GET /fscmRestApi/.../ledgerBalances` (Actual vs Budget, period-over-period, % materiality).
+  - **Future Insight** → `GET /fscmRestApi/.../ledgerBalances` (last 6-12 periods to drive forecasts).
+  - **Management Narrative** → `GET /fscmRestApi/.../journals` (MIS commentary; optional `recipient_email` for email send).
+  - **Month End Closure** → `GET /fscmRestApi/.../accountingPeriods` (GL/AP/AR/FA/Intercompany period status).
+  - Each entry in `AGENT_MAP` gets a `category: "finance_efficiency"` + `purpose` field; new `GET /api/erp-agents/catalog` returns agents grouped by category. Frontend `AGENTS` const carries the same `category` tag; sidebar splits it into 2 groups so adding more is data-only.
 - **ALM Dashboard + Bulk CSV + PDF Export + Module health + Company-level tenancy (Feb 2026)** — 5 backlog items landed in one pass:
   - **`GET /api/health/modules`** — introspection endpoint listing the 10 loaded route modules; wired via a `_safe_register` wrapper so a broken module logs an error instead of crashing boot.
   - **Bulk CSV import** for ALM masters: `POST /api/alm/{products|sites|locations}/import-csv` (multipart). Dedupes on the unique field, returns `{imported, skipped, errors[:20]}`. Frontend: "Import CSV" file-picker button on Product/Site/Location Master pages.

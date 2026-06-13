@@ -369,6 +369,8 @@ _safe_register(
     oracle_base=os.environ.get("ORACLE_FUSION_BASE_URL", "").rstrip("/"),
     oracle_user=os.environ.get("ORACLE_FUSION_USERNAME", ""),
     oracle_pass=os.environ.get("ORACLE_FUSION_PASSWORD", ""),
+    sendgrid_api_key=os.environ.get("SENDGRID_API_KEY", ""),
+    sendgrid_sender=os.environ.get("SENDGRID_SENDER_EMAIL", ""),
     new_id=new_id, iso=iso, now_utc=now_utc,
 )
 _safe_register(

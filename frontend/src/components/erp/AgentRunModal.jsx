@@ -86,6 +86,22 @@ export default function AgentRunModal() {
                   AI insights skipped: {result.insights.skipped}
                 </div>
               )}
+              {result.email_result && (
+                <div
+                  data-testid="agent-email-result"
+                  className={`mt-3 text-xs px-3 py-2 border ${
+                    result.email_result.sent
+                      ? "border-green-200 bg-green-50 text-green-800"
+                      : "border-yellow-200 bg-yellow-50 text-yellow-800"
+                  }`}
+                >
+                  <span className="font-bold uppercase tracking-wider text-[10px] mr-2">
+                    Email {result.email_result.sent ? "Sent" : result.email_result.status}
+                  </span>
+                  {result.email_result.recipient ? <span className="font-mono">{result.email_result.recipient}</span> : null}
+                  {result.email_result.message ? <span> · {result.email_result.message}</span> : null}
+                </div>
+              )}
               {result.parsed_payload && (
                 <>
                   <div className="mt-3 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">LLM-parsed payload</div>

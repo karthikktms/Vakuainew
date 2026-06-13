@@ -173,6 +173,7 @@ def _defaults_text(defaults: dict) -> str:
 def register(api: APIRouter, db, get_current_user, *,
              jwt_secret: str, emergent_key: str,
              oracle_base: str, oracle_user: str, oracle_pass: str,
+             sendgrid_api_key: str = "", sendgrid_sender: str = "",
              new_id, iso, now_utc) -> None:
     fernet = Fernet(base64.urlsafe_b64encode(hashlib.sha256(jwt_secret.encode()).digest()))
 
@@ -321,6 +322,82 @@ def register(api: APIRouter, db, get_current_user, *,
         except Exception as e:
             return {"skipped": f"insights LLM failed: {e}"}
 
+    def _send_narrative_email(recipient: str, agent_name: str, prompt: str,
+                              insights: dict | None, oracle_data) -> dict:
+        """Send the Management Narrative as an email via SendGrid.
+
+        Returns ``{sent: bool, status: str, message: str, recipient: str}``.
+        Gracefully returns ``sent: False`` when the API key isn't configured —
+        no exception is raised so the agent run still succeeds.
+        """
+        if not sendgrid_api_key or not sendgrid_sender:
+            return {"sent": False, "status": "skipped",
+                    "message": "SendGrid not configured (SENDGRID_API_KEY / SENDGRID_SENDER_EMAIL missing in backend/.env).",
+                    "recipient": recipient}
+        try:
+            from sendgrid import SendGridAPIClient
+            from sendgrid.helpers.mail import Mail
+        except ImportError:
+            return {"sent": False, "status": "skipped",
+                    "message": "sendgrid SDK not installed.", "recipient": recipient}
+
+        headline = (insights or {}).get("headline") or "Management Narrative"
+        bullets = (insights or {}).get("bullets") or []
+        top_items = (insights or {}).get("top_items") or []
+
+        bullet_html = "".join(f"<li>{b}</li>" for b in bullets)
+        top_html = "".join(
+            f"<tr><td style='padding:4px 8px;font-family:monospace;font-size:12px'>{it.get('label','')}</td>"
+            f"<td style='padding:4px 8px;font-family:monospace;font-size:12px;text-align:right'>{it.get('value','')}</td></tr>"
+            for it in top_items
+        )
+
+        html = f"""
+        <div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#111;max-width:680px">
+          <div style="border-left:4px solid #0020C2;padding:0 0 0 16px;margin-bottom:16px">
+            <div style="font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#555;font-weight:700">
+              {agent_name} · Vaku AI
+            </div>
+            <h2 style="margin:6px 0 0;font-size:20px">{headline}</h2>
+          </div>
+          <div style="font-size:13px;color:#444;margin-bottom:16px">
+            <strong>Requested prompt:</strong> {prompt}
+          </div>
+          {f"<h3 style='font-size:14px;margin:0 0 6px'>Key findings</h3><ul style='font-size:13px;line-height:1.5'>{bullet_html}</ul>" if bullet_html else ""}
+          {f"<h3 style='font-size:14px;margin:16px 0 6px'>Top items</h3><table style='border-collapse:collapse;border-top:1px solid #e5e7eb'>{top_html}</table>" if top_html else ""}
+          <div style="margin-top:24px;padding-top:12px;border-top:1px solid #e5e7eb;font-size:11px;color:#888">
+            Generated automatically by Vaku AI's Management Narrative agent on top of Oracle Fusion GL data.
+            Reply to this thread for follow-ups.
+          </div>
+        </div>
+        """
+        plain = (
+            f"{agent_name} - Vaku AI\n\n"
+            f"{headline}\n\n"
+            f"Requested prompt: {prompt}\n\n"
+            "Key findings:\n" + "\n".join(f"  - {b}" for b in bullets) + "\n\n"
+            "Top items:\n" + "\n".join(f"  - {it.get('label','')}: {it.get('value','')}" for it in top_items)
+        )
+
+        try:
+            message = Mail(
+                from_email=sendgrid_sender,
+                to_emails=recipient,
+                subject=f"[Vaku AI] {agent_name}: {headline[:120]}",
+                html_content=html,
+                plain_text_content=plain,
+            )
+            sg = SendGridAPIClient(sendgrid_api_key)
+            resp = sg.send(message)
+            ok = 200 <= resp.status_code < 300
+            return {"sent": ok, "status": "ok" if ok else "sendgrid_error",
+                    "http_status": resp.status_code,
+                    "message": "Sent" if ok else f"SendGrid returned {resp.status_code}",
+                    "recipient": recipient}
+        except Exception as e:
+            return {"sent": False, "status": "error",
+                    "message": f"SendGrid send failed: {e}", "recipient": recipient}
+
     @api.get("/erp-agents/catalog")
     async def agent_catalog(_: dict = Depends(get_current_user)):
         """List of all agents grouped by category. Used by the sidebar."""
@@ -421,6 +498,19 @@ def register(api: APIRouter, db, get_current_user, *,
             if r.status_code < 400 and agent_key in INSIGHT_AGENTS:
                 insights = await _llm_insights(agent_key, body.prompt, data)
 
+            # Optional email send for Management Narrative when the LLM captured a recipient_email
+            email_result = None
+            if (
+                r.status_code < 400
+                and agent_key == "finance-narrative"
+                and isinstance(parsed, dict)
+                and isinstance(parsed.get("recipient_email"), str)
+                and "@" in parsed["recipient_email"]
+            ):
+                email_result = _send_narrative_email(
+                    parsed["recipient_email"], cfg["name"], body.prompt, insights, data
+                )
+
             await db.erp_records.insert_one({
                 "id": new_id(),
                 "tenant_id": tid,
@@ -433,6 +523,7 @@ def register(api: APIRouter, db, get_current_user, *,
                 "oracle_record_id": oracle_record_id,
                 "oracle_response_preview": body_text[:1000],
                 "insights": insights,
+                "email_result": email_result,
                 "summary": summary,
                 "created_at": iso(now_utc()),
                 "created_by": user.get("email", ""),
@@ -440,6 +531,7 @@ def register(api: APIRouter, db, get_current_user, *,
             return {"status": "ok" if r.status_code < 400 else "oracle_error",
                     "http_status": r.status_code, "parsed_payload": parsed, "oracle_response": data,
                     "insights": insights,
+                    "email_result": email_result,
                     "summary": summary, "oracle_record_id": oracle_record_id}
         except Exception as e:
             return {"status": "network_error", "message": str(e), "parsed_payload": parsed}

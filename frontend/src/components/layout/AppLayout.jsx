@@ -114,39 +114,8 @@ export default function AppLayout({ children }) {
             </button>
           </div>
           <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
-            {NAV.map(({ to, label, icon: Icon, testid }) => (
-              <NavLink key={to} to={to} data-testid={testid} className={navItemClass} onClick={closeMobile}>
-                <Icon size={18} weight="bold" />
-                <span>{label}</span>
-              </NavLink>
-            ))}
-
-            {/* Asset Lifecycle Management group */}
-            <div className="pt-4 mt-2 border-t border-gray-200">
-              <button
-                onClick={() => setAlmOpen((o) => !o)}
-                data-testid="alm-group-toggle"
-                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 hover:text-gray-900"
-              >
-                <span className="flex items-center gap-2">
-                  <Package size={14} weight="fill" className="text-[#0020C2]" /> Asset Lifecycle
-                </span>
-                <CaretDown size={12} weight="bold" className={`transition-transform ${almOpen ? "" : "-rotate-90"}`} />
-              </button>
-              {almOpen && (
-                <div className="mt-1 space-y-0.5" data-testid="alm-group">
-                  {ALM_NAV.map(({ to, label, icon: Icon, testid }) => (
-                    <NavLink key={to} to={to} data-testid={testid} className={navItemClass} onClick={closeMobile}>
-                      <Icon size={16} weight="bold" />
-                      <span>{label}</span>
-                    </NavLink>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* ERP AI Agents group */}
-            <div className="pt-4 mt-2 border-t border-gray-200">
+            {/* 1) ERP AI Agents group (first) */}
+            <div>
               <button
                 onClick={() => setErpOpen((o) => !o)}
                 data-testid="erp-agents-group-toggle"
@@ -176,6 +145,45 @@ export default function AppLayout({ children }) {
                   })}
                 </div>
               )}
+            </div>
+
+            {/* 2) Asset Lifecycle Management group */}
+            <div className="pt-4 mt-2 border-t border-gray-200">
+              <button
+                onClick={() => setAlmOpen((o) => !o)}
+                data-testid="alm-group-toggle"
+                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 hover:text-gray-900"
+              >
+                <span className="flex items-center gap-2">
+                  <Package size={14} weight="fill" className="text-[#0020C2]" /> Asset Lifecycle
+                </span>
+                <CaretDown size={12} weight="bold" className={`transition-transform ${almOpen ? "" : "-rotate-90"}`} />
+              </button>
+              {almOpen && (
+                <div className="mt-1 space-y-0.5" data-testid="alm-group">
+                  {ALM_NAV.map(({ to, label, icon: Icon, testid }) => (
+                    <NavLink key={to} to={to} data-testid={testid} className={navItemClass} onClick={closeMobile}>
+                      <Icon size={16} weight="bold" />
+                      <span>{label}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* 3) Dashboard & Treasury menu */}
+            <div className="pt-4 mt-2 border-t border-gray-200" data-testid="treasury-group">
+              <div className="px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">
+                <span className="flex items-center gap-2">
+                  <ChartLine size={14} weight="fill" className="text-[#0020C2]" /> Dashboard &amp; Treasury
+                </span>
+              </div>
+              {NAV.map(({ to, label, icon: Icon, testid }) => (
+                <NavLink key={to} to={to} data-testid={testid} className={navItemClass} onClick={closeMobile}>
+                  <Icon size={18} weight="bold" />
+                  <span>{label}</span>
+                </NavLink>
+              ))}
             </div>
           </nav>
           <div className="border-t border-gray-200 p-4">

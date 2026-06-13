@@ -249,6 +249,8 @@ async def _init_db():
         (db.transactions, "value_date", {}),
         (db.transactions, "instrument_id", {}),
         (db.bank_lines, "bank_account_id", {}),
+        (db.erp_records, [("tenant_id", 1), ("agent_key", 1), ("created_at", -1)], {}),
+        (db.erp_records, "id", {"unique": True}),
     ]
     for coll, keys, opts in index_specs:
         try:

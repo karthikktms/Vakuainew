@@ -16,6 +16,8 @@
 
 
 ## Implemented (Jun 2026 — fork)
+- **ERP Agent sub-tenancy + RAG store (Feb 2026)** — Every ERP agent run is now stored in a new tenant-scoped `erp_records` collection (`tenant_id = user.id`). Before each LLM parse the system pulls the last 5 successful records for the same `(tenant_id, agent_key)` and injects their summaries into the LLM system message — turning prior calls into RAG context (e.g. "if last InvoiceNumber was INV-0007, use INV-0008"). New endpoints `GET /api/erp-agents/records[?agent_key=…]` and `DELETE /api/erp-agents/records/{id}` are strictly tenant-filtered (404 on cross-tenant). Compound Mongo index `(tenant_id, agent_key, created_at)` added. Verified with 7/7 new pytest in `tests/test_erp_records.py` (auth, empty, invalid-agent rejection, tenant isolation, cross-tenant delete blocked, own-record delete, agent_key filter).
+- **Dashboard hydration warning fix (Feb 2026)** — Added `translate="no"` on the base-currency `<select>` + `<option>` elements to prevent browser-extension `<span>` injection that was causing React's hydration mismatch warning.
 - **Backend modular refactor (Feb 2026 — final pass)** — `server.py` reduced from 1991 → **386 lines** (81% smaller). 10 route modules under `/app/backend/routes/`, each exposing `register(api, db, get_current_user, **deps)` for no-circular-import dependency injection. Only auth routes, JWT helpers, Mongo client, and shared treasury helpers (`get_latest_rate`, `collect_active_collateral`, `compute_accrued_interest`, `post_transaction`, `initial_status`) remain in `server.py`:
   - `routes/alm.py` (496 lines) — Asset Lifecycle Management.
   - `routes/treasury.py` (423 lines) — Bank Accounts, Transactions, Fixed Deposits, Loans, Loan Repayment, Maturity.

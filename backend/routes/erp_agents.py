@@ -113,7 +113,49 @@ def register(api: APIRouter, db, get_current_user, *,
         except Exception:
             return ""
 
-    async def llm_parse(agent_key: str, prompt: str, defaults: dict) -> dict:
+    def _summarize_record(agent_key: str, parsed: dict, oracle_record_id: str = "") -> str:
+        """Compact one-line summary of a parsed Oracle payload, used as RAG context."""
+        name = AGENT_MAP.get(agent_key, {}).get("name", agent_key)
+        if not isinstance(parsed, dict):
+            return f"[{name}] {str(parsed)[:140]}"
+        parts = []
+        for k, v in parsed.items():
+            if isinstance(v, (str, int, float, bool)) and v not in ("", None, False):
+                parts.append(f"{k}={v}")
+            elif isinstance(v, list):
+                parts.append(f"{k}=[{len(v)} items]")
+            if len(parts) >= 6:
+                break
+        base = f"[{name}] " + ", ".join(parts)
+        if oracle_record_id:
+            base += f" (oracle_id={oracle_record_id})"
+        return base[:320]
+
+    def _extract_oracle_id(data) -> str:
+        """Best-effort extraction of the primary key returned by Oracle Fusion."""
+        if not isinstance(data, dict):
+            return ""
+        # Direct top-level *Id or *Number key wins
+        for k, v in data.items():
+            if (k.endswith("Id") or k.endswith("Number")) and isinstance(v, (str, int)):
+                return str(v)
+        # Sometimes Oracle returns a list under "items"
+        items = data.get("items")
+        if isinstance(items, list) and items and isinstance(items[0], dict):
+            return _extract_oracle_id(items[0])
+        return ""
+
+    async def _rag_context(tenant_id: str, agent_key: str, limit: int = 5) -> str:
+        rows = await db.erp_records.find(
+            {"tenant_id": tenant_id, "agent_key": agent_key, "oracle_status": {"$lt": 400}},
+            {"_id": 0, "summary": 1, "created_at": 1},
+        ).sort("created_at", -1).limit(limit).to_list(limit)
+        if not rows:
+            return "(no prior records for this tenant + agent)"
+        rows.reverse()  # chronological oldest → newest for the LLM
+        return "\n".join(f"- [{(r.get('created_at') or '')[:10]}] {r['summary']}" for r in rows)
+
+    async def llm_parse(agent_key: str, prompt: str, defaults: dict, rag_text: str) -> dict:
         if not emergent_key:
             return {"error": "LLM key not configured"}
         try:
@@ -128,6 +170,8 @@ def register(api: APIRouter, db, get_current_user, *,
                 "no prose, no code fences, no comments.\n\n"
                 f"MANDATORY FIELDS / HINTS for this agent:\n{required}\n\n"
                 f"TENANT / USER DEFAULTS (use these exact values whenever a mandatory field is not specified by the user):\n{d_text}\n\n"
+                f"RECENT TENANT RECORDS (use to keep numbering consistent, resolve references like "
+                f"'the same supplier as last time', and avoid duplicates):\n{rag_text}\n\n"
                 "Rules:\n"
                 "1. ALWAYS include every mandatory field listed above. If the user did not specify a value, "
                 "use a sensible default (e.g. BusinessUnit='Vision Operations', Currency='USD', today's date, "
@@ -135,7 +179,8 @@ def register(api: APIRouter, db, get_current_user, *,
                 "2. Use exact Oracle Fusion field names with correct casing (PascalCase like InvoiceNumber, "
                 "camelCase for child arrays like invoiceLines).\n"
                 "3. For GET endpoints, output the query params object (q, fields, limit) only — not a record.\n"
-                "4. Dates MUST be ISO YYYY-MM-DD. Amounts MUST be numbers, not strings."
+                "4. Dates MUST be ISO YYYY-MM-DD. Amounts MUST be numbers, not strings.\n"
+                "5. When prior records exist, increment numbering (e.g. if last InvoiceNumber was INV-0007, use INV-0008)."
             )
             chat = LlmChat(api_key=emergent_key, session_id=f"erp-{agent_key}-{new_id()}", system_message=sys_msg).with_model("anthropic", "claude-sonnet-4-5-20250929")
             reply = await chat.send_message(UserMessage(text=prompt))
@@ -196,7 +241,9 @@ def register(api: APIRouter, db, get_current_user, *,
             return {"status": "unconfigured", "message": "Oracle Fusion credentials not configured. Set up your Oracle profile or backend/.env."}
 
         cfg = AGENT_MAP[agent_key]
-        parsed = await llm_parse(agent_key, body.prompt, defaults)
+        # Pull tenant-scoped RAG context (sub-tenancy: tenant_id = user.id)
+        rag_text = await _rag_context(user["id"], agent_key)
+        parsed = await llm_parse(agent_key, body.prompt, defaults, rag_text)
         if "error" in parsed:
             return {"status": "llm_error", "message": parsed["error"], "parsed": parsed}
         url = f"{oracle_base}{cfg['path']}"
@@ -216,12 +263,49 @@ def register(api: APIRouter, db, get_current_user, *,
                 data = r.json()
             except Exception:
                 data = {"raw": body_text}
-            await db.erp_agent_runs.insert_one({
-                "id": new_id(), "agent": agent_key, "user_id": user["id"], "prompt": body.prompt, "parsed": parsed,
-                "status_code": r.status_code, "response_preview": body_text[:1000],
+
+            # Tenant-scoped record (only persist successful Oracle calls into RAG store)
+            oracle_record_id = _extract_oracle_id(data) if r.status_code < 400 else ""
+            summary = _summarize_record(agent_key, parsed, oracle_record_id)
+            await db.erp_records.insert_one({
+                "id": new_id(),
+                "tenant_id": user["id"],
+                "agent_key": agent_key,
+                "agent_name": cfg["name"],
+                "method": cfg["method"],
+                "prompt": body.prompt,
+                "parsed_payload": parsed,
+                "oracle_status": r.status_code,
+                "oracle_record_id": oracle_record_id,
+                "oracle_response_preview": body_text[:1000],
+                "summary": summary,
                 "created_at": iso(now_utc()),
+                "created_by": user.get("email", ""),
             })
             return {"status": "ok" if r.status_code < 400 else "oracle_error",
-                    "http_status": r.status_code, "parsed_payload": parsed, "oracle_response": data}
+                    "http_status": r.status_code, "parsed_payload": parsed, "oracle_response": data,
+                    "summary": summary, "oracle_record_id": oracle_record_id}
         except Exception as e:
             return {"status": "network_error", "message": str(e), "parsed_payload": parsed}
+
+    @api.get("/erp-agents/records")
+    async def list_records(agent_key: Optional[str] = None, limit: int = 50,
+                           user: dict = Depends(get_current_user)):
+        """List ERP records for the current tenant (sub-tenancy: tenant_id = user.id).
+
+        Returns the data captured from prior agent runs — used for history UIs and
+        as the source for the RAG context injected on subsequent runs.
+        """
+        q = {"tenant_id": user["id"]}
+        if agent_key:
+            if agent_key not in AGENT_MAP:
+                raise HTTPException(400, "Unknown agent_key")
+            q["agent_key"] = agent_key
+        return await db.erp_records.find(q, {"_id": 0}).sort("created_at", -1).limit(min(limit, 500)).to_list(min(limit, 500))
+
+    @api.delete("/erp-agents/records/{rid}")
+    async def delete_record(rid: str, user: dict = Depends(get_current_user)):
+        res = await db.erp_records.delete_one({"id": rid, "tenant_id": user["id"]})
+        if not res.deleted_count:
+            raise HTTPException(404, "Record not found")
+        return {"ok": True}

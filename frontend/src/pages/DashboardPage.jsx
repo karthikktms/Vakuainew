@@ -65,11 +65,12 @@ export default function DashboardPage() {
         actions={
           <select
             data-testid="base-currency-select"
+            translate="no"
             value={base}
             onChange={(e) => setBase(e.target.value)}
-            className="border border-gray-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#0020C2]"
+            className="border border-gray-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#0020C2] notranslate"
           >
-            {["USD", "EUR", "GBP", "AED", "INR"].map((c) => <option key={c} value={c}>Base: {c}</option>)}
+            {["USD", "EUR", "GBP", "AED", "INR"].map((c) => <option key={c} value={c} translate="no">{`Base: ${c}`}</option>)}
           </select>
         }
       />

@@ -16,6 +16,16 @@ import ReconciliationPage from "@/pages/ReconciliationPage";
 import ApprovalsPage from "@/pages/ApprovalsPage";
 import BankGuaranteePage from "@/pages/BankGuaranteePage";
 import LetterOfCreditPage from "@/pages/LetterOfCreditPage";
+import ProductMasterPage from "@/pages/alm/ProductMasterPage";
+import SiteMasterPage from "@/pages/alm/SiteMasterPage";
+import LocationMasterPage from "@/pages/alm/LocationMasterPage";
+import PlanToProcurePage from "@/pages/alm/PlanToProcurePage";
+import ReceivingProcessPage from "@/pages/alm/ReceivingProcessPage";
+import AssetTrackingPage from "@/pages/alm/AssetTrackingPage";
+import MovementOfItemsPage from "@/pages/alm/MovementOfItemsPage";
+import AssetCapitalizationPage from "@/pages/alm/AssetCapitalizationPage";
+import AssetMaintenancePage from "@/pages/alm/AssetMaintenancePage";
+import AssetRetirementPage from "@/pages/alm/AssetRetirementPage";
 import MarketingLayout from "@/components/marketing/MarketingLayout";
 import HomePage from "@/pages/marketing/HomePage";
 import ProductsPage from "@/pages/marketing/ProductsPage";
@@ -64,6 +74,16 @@ export default function App() {
             <Route path="/approvals" element={<Protected><ApprovalsPage /></Protected>} />
             <Route path="/bank-guarantees" element={<Protected><BankGuaranteePage /></Protected>} />
             <Route path="/letters-of-credit" element={<Protected><LetterOfCreditPage /></Protected>} />
+            <Route path="/alm/products" element={<Protected><ProductMasterPage /></Protected>} />
+            <Route path="/alm/sites" element={<Protected><SiteMasterPage /></Protected>} />
+            <Route path="/alm/locations" element={<Protected><LocationMasterPage /></Protected>} />
+            <Route path="/alm/procurement-plans" element={<Protected><PlanToProcurePage /></Protected>} />
+            <Route path="/alm/receipts" element={<Protected><ReceivingProcessPage /></Protected>} />
+            <Route path="/alm/assets" element={<Protected><AssetTrackingPage /></Protected>} />
+            <Route path="/alm/movements" element={<Protected><MovementOfItemsPage /></Protected>} />
+            <Route path="/alm/capitalizations" element={<Protected><AssetCapitalizationPage /></Protected>} />
+            <Route path="/alm/maintenance" element={<Protected><AssetMaintenancePage /></Protected>} />
+            <Route path="/alm/retirements" element={<Protected><AssetRetirementPage /></Protected>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>

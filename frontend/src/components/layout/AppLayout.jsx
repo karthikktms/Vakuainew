@@ -10,6 +10,8 @@ import {
   UserCircle, MagnifyingGlass, PlusCircle,
   ClipboardText, ShoppingCart, Megaphone, ArrowsLeftRight,
   Wallet, Package, MapPin, ListChecks,
+  Cube, Buildings, Truck, ClipboardText as ClipboardIcon,
+  Wrench, ArrowsOut, Coins, Archive,
 } from "@phosphor-icons/react";
 import ProfileSetupModal from "@/components/erp/ProfileSetupModal";
 import AgentRunModal from "@/components/erp/AgentRunModal";
@@ -25,6 +27,19 @@ const NAV = [
   { to: "/bank-accounts", label: "Bank Accounts", icon: Bank, testid: "nav-banks" },
   { to: "/reconciliation", label: "Reconciliation", icon: ArrowsClockwise, testid: "nav-reco" },
   { to: "/approvals", label: "Approvals", icon: ShieldCheck, testid: "nav-approvals" },
+];
+
+const ALM_NAV = [
+  { to: "/alm/products", label: "Product Master", icon: Cube, testid: "nav-alm-products" },
+  { to: "/alm/sites", label: "Site Master", icon: Buildings, testid: "nav-alm-sites" },
+  { to: "/alm/locations", label: "Location Master", icon: MapPin, testid: "nav-alm-locations" },
+  { to: "/alm/procurement-plans", label: "Plan to Procure", icon: ClipboardIcon, testid: "nav-alm-pp" },
+  { to: "/alm/receipts", label: "Receiving Process", icon: Truck, testid: "nav-alm-receipts" },
+  { to: "/alm/assets", label: "Asset Tracking", icon: Package, testid: "nav-alm-assets" },
+  { to: "/alm/movements", label: "Movement of Items", icon: ArrowsOut, testid: "nav-alm-movements" },
+  { to: "/alm/capitalizations", label: "Asset Capitalization", icon: Coins, testid: "nav-alm-cap" },
+  { to: "/alm/maintenance", label: "Asset Maintenance", icon: Wrench, testid: "nav-alm-maint" },
+  { to: "/alm/retirements", label: "Asset Retirement", icon: Archive, testid: "nav-alm-ret" },
 ];
 
 const AGENT_ICONS = {
@@ -52,6 +67,7 @@ export default function AppLayout({ children }) {
   const { launchAgent } = useErp();
   const nav = useNavigate();
   const [erpOpen, setErpOpen] = React.useState(true);
+  const [almOpen, setAlmOpen] = React.useState(true);
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   const closeMobile = () => setMobileOpen(false);
@@ -103,6 +119,30 @@ export default function AppLayout({ children }) {
                 <span>{label}</span>
               </NavLink>
             ))}
+
+            {/* Asset Lifecycle Management group */}
+            <div className="pt-4 mt-2 border-t border-gray-200">
+              <button
+                onClick={() => setAlmOpen((o) => !o)}
+                data-testid="alm-group-toggle"
+                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 hover:text-gray-900"
+              >
+                <span className="flex items-center gap-2">
+                  <Package size={14} weight="fill" className="text-[#0020C2]" /> Asset Lifecycle
+                </span>
+                <CaretDown size={12} weight="bold" className={`transition-transform ${almOpen ? "" : "-rotate-90"}`} />
+              </button>
+              {almOpen && (
+                <div className="mt-1 space-y-0.5" data-testid="alm-group">
+                  {ALM_NAV.map(({ to, label, icon: Icon, testid }) => (
+                    <NavLink key={to} to={to} data-testid={testid} className={navItemClass} onClick={closeMobile}>
+                      <Icon size={16} weight="bold" />
+                      <span>{label}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              )}
+            </div>
 
             {/* ERP AI Agents group */}
             <div className="pt-4 mt-2 border-t border-gray-200">

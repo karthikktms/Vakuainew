@@ -253,6 +253,9 @@ async def _init_db():
         (db.erp_records, "id", {"unique": True}),
         (db.erp_saved_queries, [("tenant_id", 1), ("agent_key", 1), ("created_at", -1)], {}),
         (db.erp_saved_queries, "id", {"unique": True}),
+        (db.erp_schedules, [("enabled", 1), ("next_run_at", 1)], {}),
+        (db.erp_schedules, [("tenant_id", 1), ("saved_query_id", 1)], {}),
+        (db.erp_schedules, "id", {"unique": True}),
     ]
     for coll, keys, opts in index_specs:
         try:
@@ -331,6 +334,32 @@ async def health_root():
     return {"status": "ok"}
 
 
+@app.on_event("startup")
+async def _start_erp_scheduler():
+    """Spawn the ERP-agents scheduler background task (60s tick).
+
+    Safe with hot reload: the task is bound to the FastAPI app instance so it dies
+    on reload and is recreated on the next startup. No-op if erp_agents didn't load.
+    """
+    import asyncio
+    if not _erp_tick_fn:
+        log.warning("ERP scheduler not started (erp_agents module didn't load)")
+        return
+
+    async def _loop():
+        # Initial small delay so startup completes cleanly before the first tick
+        await asyncio.sleep(15)
+        while True:
+            try:
+                await _erp_tick_fn()
+            except Exception as e:
+                log.error("ERP scheduler tick failed: %s", e)
+            await asyncio.sleep(60)
+
+    asyncio.create_task(_loop())
+    log.info("ERP scheduler started (60s tick)")
+
+
 @api.get("/health/modules")
 async def health_modules():
     """Lightweight introspection: list which route modules loaded successfully."""
@@ -354,16 +383,19 @@ from routes.treasury import register as register_treasury  # noqa: E402
 from routes.statements import register as register_statements  # noqa: E402
 
 LOADED_MODULES: set[str] = set()
+_erp_tick_fn = None  # populated by erp_agents.register, used by the scheduler background task
 
 def _safe_register(name: str, fn, *args, **kwargs):
     try:
-        fn(*args, **kwargs)
+        ret = fn(*args, **kwargs)
         LOADED_MODULES.add(name)
+        return ret
     except Exception as e:
         log.error("Route module %s failed to load: %s", name, e)
+        return None
 
 _safe_register("alm", register_alm, api, db, get_current_user)
-_safe_register(
+_erp_tick_fn = _safe_register(
     "erp_agents", register_erp_agents,
     api, db, get_current_user,
     jwt_secret=JWT_SECRET,

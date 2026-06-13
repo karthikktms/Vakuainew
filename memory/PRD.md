@@ -16,6 +16,14 @@
 
 
 ## Implemented (Jun 2026 — fork)
+- **Scheduled saved queries (Feb 2026)** — A saved query can now be run automatically on a daily / weekly / monthly cadence. New `erp_schedules` collection (tenant-scoped, indexed on `(enabled, next_run_at)` for fast tick) + 5 endpoints under `/api/erp-agents/schedules`:
+  - `POST /schedules` (validates owning saved query, computes `next_run_at` based on `cadence` + `day_of_week|day_of_month` + `hour_utc`).
+  - `GET /schedules[?saved_query_id=…]` (tenant-filtered, sorted by `next_run_at`).
+  - `DELETE /schedules/{id}` (cross-tenant returns 404).
+  - `POST /schedules/{id}/toggle` (enable/disable).
+  - `POST /schedules/run-due` (the tick: finds every enabled schedule whose `next_run_at <= now`, replays its saved query under the owner's Oracle profile, advances `next_run_at`, increments `run_count`, records `last_status`).
+  - **Background worker**: `_run_due_schedules_impl` is returned from `register_erp_agents` and launched by a FastAPI `@app.on_event("startup")` task in `server.py` that ticks every **60 seconds**. Safe with hot reload (task dies on reload, recreates on next startup). When `erp_agents` fails to load, the scheduler is a no-op.
+  - Verified with **7 new pytest** in `tests/test_schedules.py` (auth, monthly create with correct `next_run_at`, unknown saved query rejected, toggle flips enabled, run-due advances `next_run_at` + `run_count`, disabled schedules skipped, cross-tenant delete blocked). 44/44 total backend pytest PASS.
 - **Saved Queries for ERP agents (Feb 2026)** — Star any successful run as a tenant-scoped saved query and replay it later with one click. Replay reuses the cached `parsed_payload` so there's no LLM cost; insights + email pipeline still fires on the replay. Endpoints:
   - `POST /api/erp-agents/saved-queries` (label + prompt + parsed_payload, tenant-scoped, rejects unknown `agent_key`)
   - `GET /api/erp-agents/saved-queries[?agent_key=…]` (tenant-filtered, 200 max)

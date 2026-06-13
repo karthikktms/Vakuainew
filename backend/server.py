@@ -1408,6 +1408,487 @@ async def run_agent(agent_key: str, body: ErpAgentIn, user: dict = Depends(get_c
         return {"status": "network_error", "message": str(e), "parsed_payload": parsed}
 
 
+# =====================================================================
+# ASSET LIFECYCLE MANAGEMENT (ALM)
+# =====================================================================
+# Modules: Product Master, Site Master, Location Master, Plan to Procure,
+# Receiving Process, Asset Tracking, Movement of Items, Asset Capitalization,
+# Asset Maintenance, Asset Retirement.
+
+class ALMProductIn(BaseModel):
+    code: str
+    name: str
+    description: Optional[str] = ""
+    classification: Optional[str] = ""  # e.g. Active / Passive / Network
+    category: Optional[str] = ""
+    manufacturer: Optional[str] = ""
+    mfg_part_number: Optional[str] = ""
+    oss_mapping: Optional[str] = ""
+    uom: Optional[str] = "EA"
+    substitutes: Optional[List[str]] = []   # list of substitute product codes
+    cross_refs: Optional[List[str]] = []    # OSS / mfg cross-refs
+    attributes: Optional[dict] = {}
+    active: Optional[bool] = True
+
+class ALMSiteIn(BaseModel):
+    site_number: str
+    name: str
+    network_attributes: Optional[dict] = {}
+    property_location: Optional[str] = ""
+    asset_register_location: Optional[str] = ""
+    hr_location: Optional[str] = ""
+    inventory_location: Optional[str] = ""
+    address: Optional[str] = ""
+    country: Optional[str] = ""
+
+class ALMLocationIn(BaseModel):
+    code: str
+    name: str
+    address: Optional[str] = ""
+    hz_location: Optional[str] = ""
+    location_type: Optional[Literal["warehouse", "project_site", "office", "fixed_asset", "other"]] = "other"
+    mapped_site_id: Optional[str] = None
+
+class ALMProcurementPlanIn(BaseModel):
+    product_id: str
+    qty: float
+    project_code: Optional[str] = ""
+    plan_date: str  # ISO
+    procurement_category: Optional[str] = ""
+    notes: Optional[str] = ""
+
+class ALMReceiptIn(BaseModel):
+    po_number: str
+    product_id: str
+    qty_received: float
+    serials: Optional[List[str]] = []
+    substitute_product_id: Optional[str] = None
+    receiving_location_id: Optional[str] = None  # ALM location id
+    received_date: str  # ISO
+    project_code: Optional[str] = ""
+    notes: Optional[str] = ""
+
+class ALMAssetIn(BaseModel):
+    asset_tag: str
+    serial_number: Optional[str] = ""
+    product_id: str
+    current_location_id: Optional[str] = None
+    site_id: Optional[str] = None
+    project_code: Optional[str] = ""
+    status: Optional[Literal["in_stock", "in_service", "in_transit", "under_maintenance", "retired"]] = "in_stock"
+    acquired_date: Optional[str] = ""
+    cost: Optional[float] = 0.0
+    notes: Optional[str] = ""
+
+class ALMMovementIn(BaseModel):
+    asset_id: str
+    from_location_id: Optional[str] = None
+    to_location_id: str
+    movement_date: str  # ISO
+    reason: Optional[str] = ""
+    performed_by: Optional[str] = ""
+
+class ALMCapitalizationIn(BaseModel):
+    asset_id: str
+    cap_date: str
+    cost: float
+    depreciation_category: Optional[str] = ""
+    useful_life_years: Optional[float] = 5
+    cip_account: Optional[str] = ""
+    notes: Optional[str] = ""
+
+class ALMMaintenanceIn(BaseModel):
+    asset_id: str
+    work_order_no: str
+    maintenance_type: Literal["preventive", "corrective"] = "preventive"
+    description: Optional[str] = ""
+    labor_cost: Optional[float] = 0.0
+    material_cost: Optional[float] = 0.0
+    service_provider: Optional[str] = ""
+    scheduled_date: Optional[str] = ""
+    completed_date: Optional[str] = ""
+    status: Optional[Literal["open", "in_progress", "completed", "cancelled"]] = "open"
+    notes: Optional[str] = ""
+
+class ALMRetirementIn(BaseModel):
+    asset_id: str
+    retire_date: str
+    reason: Optional[str] = ""
+    salvage_value: Optional[float] = 0.0
+    disposal_method: Optional[Literal["sold", "scrapped", "donated", "lost", "other"]] = "other"
+    gain_loss: Optional[float] = 0.0
+    notes: Optional[str] = ""
+
+
+def _alm_doc(payload: dict, user: dict) -> dict:
+    return {
+        "id": new_id(),
+        **payload,
+        "created_by": user["id"],
+        "created_at": iso(now_utc()),
+    }
+
+
+# ----- Product Master -----
+@api.get("/alm/products")
+async def alm_products_list(user: dict = Depends(get_current_user)):
+    return await db.alm_products.find({}, {"_id": 0}).sort("created_at", -1).to_list(2000)
+
+@api.post("/alm/products")
+async def alm_products_create(body: ALMProductIn, user: dict = Depends(get_current_user)):
+    if await db.alm_products.find_one({"code": body.code}):
+        raise HTTPException(400, "Product code already exists")
+    doc = _alm_doc(body.model_dump(), user)
+    await db.alm_products.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+@api.delete("/alm/products/{pid}")
+async def alm_products_delete(pid: str, user: dict = Depends(get_current_user)):
+    await db.alm_products.delete_one({"id": pid})
+    return {"status": "deleted"}
+
+
+# ----- Site Master -----
+@api.get("/alm/sites")
+async def alm_sites_list(user: dict = Depends(get_current_user)):
+    return await db.alm_sites.find({}, {"_id": 0}).sort("created_at", -1).to_list(2000)
+
+@api.post("/alm/sites")
+async def alm_sites_create(body: ALMSiteIn, user: dict = Depends(get_current_user)):
+    if await db.alm_sites.find_one({"site_number": body.site_number}):
+        raise HTTPException(400, "Site number already exists")
+    doc = _alm_doc(body.model_dump(), user)
+    await db.alm_sites.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+@api.delete("/alm/sites/{sid}")
+async def alm_sites_delete(sid: str, user: dict = Depends(get_current_user)):
+    await db.alm_sites.delete_one({"id": sid})
+    return {"status": "deleted"}
+
+
+# ----- Location Master -----
+@api.get("/alm/locations")
+async def alm_locations_list(user: dict = Depends(get_current_user)):
+    return await db.alm_locations.find({}, {"_id": 0}).sort("created_at", -1).to_list(2000)
+
+@api.post("/alm/locations")
+async def alm_locations_create(body: ALMLocationIn, user: dict = Depends(get_current_user)):
+    if await db.alm_locations.find_one({"code": body.code}):
+        raise HTTPException(400, "Location code already exists")
+    doc = _alm_doc(body.model_dump(), user)
+    await db.alm_locations.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+@api.delete("/alm/locations/{lid}")
+async def alm_locations_delete(lid: str, user: dict = Depends(get_current_user)):
+    await db.alm_locations.delete_one({"id": lid})
+    return {"status": "deleted"}
+
+
+# ----- Plan to Procure -----
+@api.get("/alm/procurement-plans")
+async def alm_pp_list(user: dict = Depends(get_current_user)):
+    rows = await db.alm_procurement_plans.find({}, {"_id": 0}).sort("created_at", -1).to_list(2000)
+    # enrich with product code/name
+    pids = list({r.get("product_id") for r in rows if r.get("product_id")})
+    prods = {p["id"]: p for p in await db.alm_products.find({"id": {"$in": pids}}, {"_id": 0}).to_list(2000)} if pids else {}
+    for r in rows:
+        p = prods.get(r.get("product_id"))
+        r["product_code"] = p["code"] if p else ""
+        r["product_name"] = p["name"] if p else ""
+    return rows
+
+@api.post("/alm/procurement-plans")
+async def alm_pp_create(body: ALMProcurementPlanIn, user: dict = Depends(get_current_user)):
+    if not await db.alm_products.find_one({"id": body.product_id}):
+        raise HTTPException(400, "Invalid product_id")
+    doc = _alm_doc({**body.model_dump(), "status": "planned"}, user)
+    await db.alm_procurement_plans.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+@api.post("/alm/procurement-plans/{pid}/generate-pr")
+async def alm_pp_generate_pr(pid: str, user: dict = Depends(get_current_user)):
+    plan = await db.alm_procurement_plans.find_one({"id": pid})
+    if not plan:
+        raise HTTPException(404, "Plan not found")
+    pr_no = f"PR-{plan['id'][:8].upper()}"
+    await db.alm_procurement_plans.update_one(
+        {"id": pid},
+        {"$set": {"status": "pr_generated", "pr_number": pr_no, "pr_generated_at": iso(now_utc())}}
+    )
+    return {"status": "ok", "pr_number": pr_no}
+
+@api.delete("/alm/procurement-plans/{pid}")
+async def alm_pp_delete(pid: str, user: dict = Depends(get_current_user)):
+    await db.alm_procurement_plans.delete_one({"id": pid})
+    return {"status": "deleted"}
+
+
+# ----- Receiving -----
+@api.get("/alm/receipts")
+async def alm_receipts_list(user: dict = Depends(get_current_user)):
+    rows = await db.alm_receipts.find({}, {"_id": 0}).sort("created_at", -1).to_list(2000)
+    pids = list({r.get("product_id") for r in rows if r.get("product_id")})
+    prods = {p["id"]: p for p in await db.alm_products.find({"id": {"$in": pids}}, {"_id": 0}).to_list(2000)} if pids else {}
+    lids = list({r.get("receiving_location_id") for r in rows if r.get("receiving_location_id")})
+    locs = {l["id"]: l for l in await db.alm_locations.find({"id": {"$in": lids}}, {"_id": 0}).to_list(2000)} if lids else {}
+    for r in rows:
+        p = prods.get(r.get("product_id"))
+        l = locs.get(r.get("receiving_location_id"))
+        r["product_code"] = p["code"] if p else ""
+        r["product_name"] = p["name"] if p else ""
+        r["receiving_location_name"] = l["name"] if l else ""
+    return rows
+
+@api.post("/alm/receipts")
+async def alm_receipts_create(body: ALMReceiptIn, user: dict = Depends(get_current_user)):
+    product = await db.alm_products.find_one({"id": body.product_id})
+    if not product:
+        raise HTTPException(400, "Invalid product_id")
+    doc = _alm_doc(body.model_dump(), user)
+    await db.alm_receipts.insert_one(doc)
+
+    # Auto-create assets for each serial (or quantity if no serials)
+    serials = body.serials or []
+    n_assets = len(serials) if serials else int(body.qty_received)
+    created = []
+    for i in range(n_assets):
+        sn = serials[i] if i < len(serials) else ""
+        asset_tag = f"AST-{product['code']}-{(await db.alm_assets.count_documents({})) + 1:06d}"
+        asset_doc = {
+            "id": new_id(),
+            "asset_tag": asset_tag,
+            "serial_number": sn,
+            "product_id": body.product_id,
+            "current_location_id": body.receiving_location_id,
+            "site_id": None,
+            "project_code": body.project_code or "",
+            "status": "in_stock",
+            "acquired_date": body.received_date,
+            "cost": 0.0,
+            "notes": f"Auto-created from receipt PO {body.po_number}",
+            "created_by": user["id"],
+            "created_at": iso(now_utc()),
+            "receipt_id": doc["id"],
+        }
+        await db.alm_assets.insert_one(asset_doc)
+        created.append(asset_tag)
+
+    doc.pop("_id", None)
+    return {**doc, "assets_created": created}
+
+@api.delete("/alm/receipts/{rid}")
+async def alm_receipts_delete(rid: str, user: dict = Depends(get_current_user)):
+    await db.alm_receipts.delete_one({"id": rid})
+    return {"status": "deleted"}
+
+
+# ----- Assets (Asset Tracking) -----
+@api.get("/alm/assets")
+async def alm_assets_list(user: dict = Depends(get_current_user)):
+    rows = await db.alm_assets.find({}, {"_id": 0}).sort("created_at", -1).to_list(5000)
+    pids = list({r.get("product_id") for r in rows if r.get("product_id")})
+    prods = {p["id"]: p for p in await db.alm_products.find({"id": {"$in": pids}}, {"_id": 0}).to_list(2000)} if pids else {}
+    lids = list({r.get("current_location_id") for r in rows if r.get("current_location_id")})
+    locs = {l["id"]: l for l in await db.alm_locations.find({"id": {"$in": lids}}, {"_id": 0}).to_list(2000)} if lids else {}
+    sids = list({r.get("site_id") for r in rows if r.get("site_id")})
+    sites = {s["id"]: s for s in await db.alm_sites.find({"id": {"$in": sids}}, {"_id": 0}).to_list(2000)} if sids else {}
+    for r in rows:
+        p = prods.get(r.get("product_id"))
+        l = locs.get(r.get("current_location_id"))
+        s = sites.get(r.get("site_id"))
+        r["product_code"] = p["code"] if p else ""
+        r["product_name"] = p["name"] if p else ""
+        r["current_location_name"] = l["name"] if l else ""
+        r["site_number"] = s["site_number"] if s else ""
+    return rows
+
+@api.post("/alm/assets")
+async def alm_assets_create(body: ALMAssetIn, user: dict = Depends(get_current_user)):
+    if not await db.alm_products.find_one({"id": body.product_id}):
+        raise HTTPException(400, "Invalid product_id")
+    doc = _alm_doc(body.model_dump(), user)
+    await db.alm_assets.insert_one(doc)
+    doc.pop("_id", None)
+    return doc
+
+@api.delete("/alm/assets/{aid}")
+async def alm_assets_delete(aid: str, user: dict = Depends(get_current_user)):
+    await db.alm_assets.delete_one({"id": aid})
+    return {"status": "deleted"}
+
+
+# ----- Movement -----
+@api.get("/alm/movements")
+async def alm_movements_list(user: dict = Depends(get_current_user)):
+    rows = await db.alm_movements.find({}, {"_id": 0}).sort("created_at", -1).to_list(5000)
+    aids = list({r.get("asset_id") for r in rows if r.get("asset_id")})
+    assets = {a["id"]: a for a in await db.alm_assets.find({"id": {"$in": aids}}, {"_id": 0}).to_list(5000)} if aids else {}
+    lids = list({lid for r in rows for lid in (r.get("from_location_id"), r.get("to_location_id")) if lid})
+    locs = {l["id"]: l for l in await db.alm_locations.find({"id": {"$in": lids}}, {"_id": 0}).to_list(2000)} if lids else {}
+    for r in rows:
+        a = assets.get(r.get("asset_id"))
+        r["asset_tag"] = a["asset_tag"] if a else ""
+        r["from_location_name"] = locs.get(r.get("from_location_id"), {}).get("name", "")
+        r["to_location_name"] = locs.get(r.get("to_location_id"), {}).get("name", "")
+    return rows
+
+@api.post("/alm/movements")
+async def alm_movements_create(body: ALMMovementIn, user: dict = Depends(get_current_user)):
+    asset = await db.alm_assets.find_one({"id": body.asset_id})
+    if not asset:
+        raise HTTPException(400, "Invalid asset_id")
+    from_loc = asset.get("current_location_id")
+    payload = body.model_dump()
+    payload["from_location_id"] = from_loc
+    doc = _alm_doc(payload, user)
+    await db.alm_movements.insert_one(doc)
+    # Update asset's current location + status to in_transit briefly, then in_stock
+    await db.alm_assets.update_one(
+        {"id": body.asset_id},
+        {"$set": {"current_location_id": body.to_location_id, "status": "in_stock"}}
+    )
+    doc.pop("_id", None)
+    return doc
+
+@api.delete("/alm/movements/{mid}")
+async def alm_movements_delete(mid: str, user: dict = Depends(get_current_user)):
+    await db.alm_movements.delete_one({"id": mid})
+    return {"status": "deleted"}
+
+
+# ----- Capitalization -----
+@api.get("/alm/capitalizations")
+async def alm_cap_list(user: dict = Depends(get_current_user)):
+    rows = await db.alm_capitalizations.find({}, {"_id": 0}).sort("created_at", -1).to_list(2000)
+    aids = list({r.get("asset_id") for r in rows if r.get("asset_id")})
+    assets = {a["id"]: a for a in await db.alm_assets.find({"id": {"$in": aids}}, {"_id": 0}).to_list(5000)} if aids else {}
+    for r in rows:
+        a = assets.get(r.get("asset_id"))
+        r["asset_tag"] = a["asset_tag"] if a else ""
+        r["serial_number"] = a.get("serial_number", "") if a else ""
+    return rows
+
+@api.post("/alm/capitalizations")
+async def alm_cap_create(body: ALMCapitalizationIn, user: dict = Depends(get_current_user)):
+    if not await db.alm_assets.find_one({"id": body.asset_id}):
+        raise HTTPException(400, "Invalid asset_id")
+    doc = _alm_doc(body.model_dump(), user)
+    await db.alm_capitalizations.insert_one(doc)
+    # Mark asset as in_service with the cost
+    await db.alm_assets.update_one(
+        {"id": body.asset_id},
+        {"$set": {"status": "in_service", "cost": body.cost, "capitalized_at": body.cap_date}}
+    )
+    doc.pop("_id", None)
+    return doc
+
+@api.delete("/alm/capitalizations/{cid}")
+async def alm_cap_delete(cid: str, user: dict = Depends(get_current_user)):
+    await db.alm_capitalizations.delete_one({"id": cid})
+    return {"status": "deleted"}
+
+
+# ----- Maintenance -----
+@api.get("/alm/maintenance")
+async def alm_maint_list(user: dict = Depends(get_current_user)):
+    rows = await db.alm_maintenance.find({}, {"_id": 0}).sort("created_at", -1).to_list(2000)
+    aids = list({r.get("asset_id") for r in rows if r.get("asset_id")})
+    assets = {a["id"]: a for a in await db.alm_assets.find({"id": {"$in": aids}}, {"_id": 0}).to_list(5000)} if aids else {}
+    for r in rows:
+        a = assets.get(r.get("asset_id"))
+        r["asset_tag"] = a["asset_tag"] if a else ""
+        r["total_cost"] = (r.get("labor_cost", 0) or 0) + (r.get("material_cost", 0) or 0)
+    return rows
+
+@api.post("/alm/maintenance")
+async def alm_maint_create(body: ALMMaintenanceIn, user: dict = Depends(get_current_user)):
+    if not await db.alm_assets.find_one({"id": body.asset_id}):
+        raise HTTPException(400, "Invalid asset_id")
+    doc = _alm_doc(body.model_dump(), user)
+    await db.alm_maintenance.insert_one(doc)
+    if body.status in ("open", "in_progress"):
+        await db.alm_assets.update_one({"id": body.asset_id}, {"$set": {"status": "under_maintenance"}})
+    doc.pop("_id", None)
+    return doc
+
+@api.post("/alm/maintenance/{mid}/complete")
+async def alm_maint_complete(mid: str, user: dict = Depends(get_current_user)):
+    wo = await db.alm_maintenance.find_one({"id": mid})
+    if not wo:
+        raise HTTPException(404, "Work order not found")
+    await db.alm_maintenance.update_one(
+        {"id": mid},
+        {"$set": {"status": "completed", "completed_date": iso(now_utc())}}
+    )
+    await db.alm_assets.update_one({"id": wo["asset_id"]}, {"$set": {"status": "in_service"}})
+    return {"status": "ok"}
+
+@api.delete("/alm/maintenance/{mid}")
+async def alm_maint_delete(mid: str, user: dict = Depends(get_current_user)):
+    await db.alm_maintenance.delete_one({"id": mid})
+    return {"status": "deleted"}
+
+
+# ----- Retirement -----
+@api.get("/alm/retirements")
+async def alm_retire_list(user: dict = Depends(get_current_user)):
+    rows = await db.alm_retirements.find({}, {"_id": 0}).sort("created_at", -1).to_list(2000)
+    aids = list({r.get("asset_id") for r in rows if r.get("asset_id")})
+    assets = {a["id"]: a for a in await db.alm_assets.find({"id": {"$in": aids}}, {"_id": 0}).to_list(5000)} if aids else {}
+    for r in rows:
+        a = assets.get(r.get("asset_id"))
+        r["asset_tag"] = a["asset_tag"] if a else ""
+        r["asset_cost"] = a.get("cost", 0) if a else 0
+        r["serial_number"] = a.get("serial_number", "") if a else ""
+    return rows
+
+@api.post("/alm/retirements")
+async def alm_retire_create(body: ALMRetirementIn, user: dict = Depends(get_current_user)):
+    asset = await db.alm_assets.find_one({"id": body.asset_id})
+    if not asset:
+        raise HTTPException(400, "Invalid asset_id")
+    cost = asset.get("cost", 0) or 0
+    gain_loss = (body.salvage_value or 0) - cost
+    payload = body.model_dump()
+    payload["gain_loss"] = gain_loss
+    doc = _alm_doc(payload, user)
+    await db.alm_retirements.insert_one(doc)
+    await db.alm_assets.update_one(
+        {"id": body.asset_id},
+        {"$set": {"status": "retired", "retired_at": body.retire_date}}
+    )
+    doc.pop("_id", None)
+    return doc
+
+@api.delete("/alm/retirements/{rid}")
+async def alm_retire_delete(rid: str, user: dict = Depends(get_current_user)):
+    await db.alm_retirements.delete_one({"id": rid})
+    return {"status": "deleted"}
+
+
+# ----- ALM Dashboard summary -----
+@api.get("/alm/summary")
+async def alm_summary(user: dict = Depends(get_current_user)):
+    return {
+        "products": await db.alm_products.count_documents({}),
+        "sites": await db.alm_sites.count_documents({}),
+        "locations": await db.alm_locations.count_documents({}),
+        "procurement_plans": await db.alm_procurement_plans.count_documents({}),
+        "receipts": await db.alm_receipts.count_documents({}),
+        "assets_total": await db.alm_assets.count_documents({}),
+        "assets_in_service": await db.alm_assets.count_documents({"status": "in_service"}),
+        "assets_in_stock": await db.alm_assets.count_documents({"status": "in_stock"}),
+        "assets_retired": await db.alm_assets.count_documents({"status": "retired"}),
+        "open_work_orders": await db.alm_maintenance.count_documents({"status": {"$in": ["open", "in_progress"]}}),
+    }
+
+
 # ---------- Startup ----------
 @app.on_event("startup")
 async def startup():

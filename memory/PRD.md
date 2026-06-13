@@ -16,6 +16,10 @@
 
 
 ## Implemented (Jun 2026 — fork)
+- **Asset Lifecycle Management (Feb 2026)** — New ALM module with 10 sub-screens accessible via a collapsible "Asset Lifecycle" group in the sidebar:
+  - Backend (`server.py` lines ~1412-1889): models + CRUD for `alm_products`, `alm_sites`, `alm_locations`, `alm_procurement_plans`, `alm_receipts`, `alm_assets`, `alm_movements`, `alm_capitalizations`, `alm_maintenance`, `alm_retirements`. Lifecycle automation: receipts auto-create tracked assets (one per serial / qty), capitalization flips `in_service` and stores cost, maintenance flips `under_maintenance` and the `/complete` action restores `in_service`, retirement flips `retired` and computes `gain_loss = salvage_value - cost`, movement updates `current_location_id` while **preserving** higher-priority statuses (`in_service` / `under_maintenance` / `retired`). `GET /api/alm/summary` returns 10 KPIs.
+  - Frontend (`/app/frontend/src/pages/alm/*Page.jsx`): 10 React pages mirroring the existing CRUD pattern (PageHeader + table + drawer form). Sidebar group toggle `alm-group-toggle`; nav testids `nav-alm-*`.
+  - Tested: 23/23 backend pytest, full UI flow regression (iteration_4.json). Existing modules unaffected.
 - **ERP AI Agents relocated to left sidebar** — removed the top dark `ErpAgentsBar`; 9 agents now a collapsible "ERP AI Agents" group in the sidebar (`AppLayout.jsx` + `ErpContext`).
 - **Per-User Oracle Fusion Profile** — Fernet-encrypted `user_oracle_profile` collection (key derived from JWT_SECRET). New `GET/POST /api/erp-agents/my-profile`. Run-agent now merges per-user defaults over tenant defaults and uses per-user Oracle credentials (falls back to .env). `ProfileSetupModal` + `AgentRunModal` (`/components/erp/`), `AuthContext`-driven auto-fetch via `ErpContext`, soft yellow dashboard banner, and auto-open-setup-then-resume on first agent click when profile empty.
 - **Bug fixed**: `llm_parse` referenced an undefined `d_text` var (tenant defaults never reached the LLM); now builds defaults text from merged user/tenant profile.

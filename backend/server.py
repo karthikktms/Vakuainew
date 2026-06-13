@@ -1748,11 +1748,12 @@ async def alm_movements_create(body: ALMMovementIn, user: dict = Depends(get_cur
     payload["from_location_id"] = from_loc
     doc = _alm_doc(payload, user)
     await db.alm_movements.insert_one(doc)
-    # Update asset's current location + status to in_transit briefly, then in_stock
-    await db.alm_assets.update_one(
-        {"id": body.asset_id},
-        {"$set": {"current_location_id": body.to_location_id, "status": "in_stock"}}
-    )
+    # Update asset location. Preserve in_service / under_maintenance / retired status;
+    # only flip in_transit/(empty) movements to in_stock at the destination.
+    update = {"current_location_id": body.to_location_id}
+    if asset.get("status") in (None, "in_transit"):
+        update["status"] = "in_stock"
+    await db.alm_assets.update_one({"id": body.asset_id}, {"$set": update})
     doc.pop("_id", None)
     return doc
 

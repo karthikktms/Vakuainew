@@ -471,6 +471,17 @@ def register(api: APIRouter, db, get_current_user, *,
         parsed = await llm_parse(agent_key, body.prompt, defaults, rag_text)
         if "error" in parsed:
             return {"status": "llm_error", "message": parsed["error"], "parsed": parsed}
+        return await _execute_with_payload(agent_key, cfg, body.prompt, parsed, user,
+                                            o_user, o_pass, tid, source="prompt")
+
+    async def _execute_with_payload(agent_key: str, cfg: dict, prompt: str,
+                                     parsed: dict, user: dict,
+                                     o_user: str, o_pass: str, tid: str,
+                                     source: str = "prompt") -> dict:
+        """Send a parsed Oracle payload to Fusion, persist the result + run insights + email.
+
+        Shared by ``run_agent`` (LLM-parsed) and ``replay_saved_query`` (cached payload).
+        """
         url = f"{oracle_base}{cfg['path']}"
         auth = (o_user, o_pass)
         headers = {"Content-Type": "application/vnd.oracle.adf.resourceitem+json", "Accept": "application/json"}
@@ -489,16 +500,13 @@ def register(api: APIRouter, db, get_current_user, *,
             except Exception:
                 data = {"raw": body_text}
 
-            # Tenant-scoped record (only persist successful Oracle calls into RAG store)
             oracle_record_id = _extract_oracle_id(data) if r.status_code < 400 else ""
             summary = _summarize_record(agent_key, parsed, oracle_record_id)
 
-            # Optional second-pass LLM analysis for select finance agents
             insights = None
             if r.status_code < 400 and agent_key in INSIGHT_AGENTS:
-                insights = await _llm_insights(agent_key, body.prompt, data)
+                insights = await _llm_insights(agent_key, prompt, data)
 
-            # Optional email send for Management Narrative when the LLM captured a recipient_email
             email_result = None
             if (
                 r.status_code < 400
@@ -508,7 +516,7 @@ def register(api: APIRouter, db, get_current_user, *,
                 and "@" in parsed["recipient_email"]
             ):
                 email_result = _send_narrative_email(
-                    parsed["recipient_email"], cfg["name"], body.prompt, insights, data
+                    parsed["recipient_email"], cfg["name"], prompt, insights, data
                 )
 
             await db.erp_records.insert_one({
@@ -517,7 +525,7 @@ def register(api: APIRouter, db, get_current_user, *,
                 "agent_key": agent_key,
                 "agent_name": cfg["name"],
                 "method": cfg["method"],
-                "prompt": body.prompt,
+                "prompt": prompt,
                 "parsed_payload": parsed,
                 "oracle_status": r.status_code,
                 "oracle_record_id": oracle_record_id,
@@ -525,6 +533,7 @@ def register(api: APIRouter, db, get_current_user, *,
                 "insights": insights,
                 "email_result": email_result,
                 "summary": summary,
+                "source": source,
                 "created_at": iso(now_utc()),
                 "created_by": user.get("email", ""),
             })
@@ -557,3 +566,79 @@ def register(api: APIRouter, db, get_current_user, *,
         if not res.deleted_count:
             raise HTTPException(404, "Record not found")
         return {"ok": True}
+
+    # ---------------- Saved Queries ----------------
+    @api.post("/erp-agents/saved-queries")
+    async def save_query(body: dict, user: dict = Depends(get_current_user)):
+        """Star a successful run as a saved query for one-click replay.
+
+        Expects ``{agent_key, label, prompt, parsed_payload}``. Tenant-scoped.
+        Replay later via POST /api/erp-agents/saved-queries/{id}/replay.
+        """
+        agent_key = body.get("agent_key")
+        if agent_key not in AGENT_MAP:
+            raise HTTPException(400, "Unknown agent_key")
+        label = (body.get("label") or "").strip()[:120]
+        prompt = (body.get("prompt") or "").strip()
+        parsed = body.get("parsed_payload")
+        if not label or not prompt or not isinstance(parsed, dict):
+            raise HTTPException(400, "label, prompt, and parsed_payload (object) are required")
+        doc = {
+            "id": new_id(),
+            "tenant_id": _tenant_id(user),
+            "agent_key": agent_key,
+            "agent_name": AGENT_MAP[agent_key]["name"],
+            "label": label,
+            "prompt": prompt,
+            "parsed_payload": parsed,
+            "run_count": 0,
+            "last_run_at": None,
+            "created_at": iso(now_utc()),
+            "created_by": user.get("email", ""),
+        }
+        await db.erp_saved_queries.insert_one(doc)
+        doc.pop("_id", None)
+        return doc
+
+    @api.get("/erp-agents/saved-queries")
+    async def list_saved_queries(agent_key: Optional[str] = None,
+                                 user: dict = Depends(get_current_user)):
+        q = {"tenant_id": _tenant_id(user)}
+        if agent_key:
+            if agent_key not in AGENT_MAP:
+                raise HTTPException(400, "Unknown agent_key")
+            q["agent_key"] = agent_key
+        return await db.erp_saved_queries.find(q, {"_id": 0}).sort("created_at", -1).limit(200).to_list(200)
+
+    @api.delete("/erp-agents/saved-queries/{sid}")
+    async def delete_saved_query(sid: str, user: dict = Depends(get_current_user)):
+        res = await db.erp_saved_queries.delete_one({"id": sid, "tenant_id": _tenant_id(user)})
+        if not res.deleted_count:
+            raise HTTPException(404, "Saved query not found")
+        return {"ok": True}
+
+    @api.post("/erp-agents/saved-queries/{sid}/replay")
+    async def replay_saved_query(sid: str, user: dict = Depends(get_current_user)):
+        """Replay a saved query using its cached parsed_payload (skips the LLM parse step)."""
+        tid = _tenant_id(user)
+        saved = await db.erp_saved_queries.find_one({"id": sid, "tenant_id": tid})
+        if not saved:
+            raise HTTPException(404, "Saved query not found")
+
+        profile = await db.user_oracle_profile.find_one({"user_id": user["id"]}) or {}
+        o_user = profile.get("oracle_username") or oracle_user
+        o_pass = dec_secret(profile.get("oracle_password", "")) or oracle_pass
+        if not oracle_base or not o_user:
+            return {"status": "unconfigured",
+                    "message": "Oracle Fusion credentials not configured."}
+
+        cfg = AGENT_MAP[saved["agent_key"]]
+        result = await _execute_with_payload(
+            saved["agent_key"], cfg, saved["prompt"], saved["parsed_payload"],
+            user, o_user, o_pass, tid, source=f"saved_query:{sid}",
+        )
+        await db.erp_saved_queries.update_one(
+            {"id": sid, "tenant_id": tid},
+            {"$set": {"last_run_at": iso(now_utc())}, "$inc": {"run_count": 1}},
+        )
+        return {**result, "saved_query_id": sid, "replayed": True}

@@ -110,6 +110,30 @@ AGENT_MAP = {
 
 DEFAULT_KEYS = ["procurement_bu", "business_unit", "legal_employer", "ledger_name", "default_currency", "default_country"]
 
+# Agents that get a post-Oracle LLM insight pass (turns raw JSON into a CFO-readable summary)
+INSIGHT_AGENTS = {"finance-anomaly", "finance-variance", "finance-narrative"}
+
+INSIGHT_BRIEFS = {
+    "finance-anomaly": (
+        "You are auditing GL journals for a CFO. From the Oracle response, identify anomalies: "
+        "manual journal sources, postings on weekends/holidays, single-line amounts above a "
+        "reasonable materiality threshold, reversals, and clusters by source/category. "
+        "Drill from GL to the implied subledger (AP/AR/FA) when a JournalSourceName makes it obvious."
+    ),
+    "finance-variance": (
+        "You are reviewing variances for a CFO. From the Oracle response (typically two scenarios or "
+        "two consecutive periods), compute the largest variances in absolute terms and as %, and "
+        "flag material movements (>10% or >$100K). Group by account family (4xxx revenue, 5xxx cost, etc.) "
+        "where possible."
+    ),
+    "finance-narrative": (
+        "You are drafting MIS commentary for an executive audience. From the Oracle response (recent "
+        "posted journals or balance scenarios), write a tight management narrative: what moved, why "
+        "(based on visible descriptions/categories), notable risks, and recommended actions. Keep it "
+        "factual and grounded in the data."
+    ),
+}
+
 
 class ErpAgentIn(BaseModel):
     prompt: str
@@ -251,6 +275,52 @@ def register(api: APIRouter, db, get_current_user, *,
         except Exception as e:
             return {"error": f"LLM parse failed: {e}"}
 
+    async def _llm_insights(agent_key: str, prompt: str, oracle_data) -> dict:
+        """Second-pass LLM call that turns raw Oracle JSON into a CFO-readable summary.
+
+        Returns ``{headline, bullets[], top_items[]}`` or ``{"skipped": "reason"}``.
+        """
+        if not emergent_key:
+            return {"skipped": "LLM key not configured"}
+        try:
+            from emergentintegrations.llm.chat import LlmChat, UserMessage
+            brief = INSIGHT_BRIEFS.get(agent_key, "Summarise the Oracle response for a CFO.")
+            sys_msg = (
+                f"{brief}\n\n"
+                "Respond with ONLY a valid JSON object — no prose, no code fences — matching this schema:\n"
+                "{\n"
+                '  "headline": "one short sentence summarising the key finding (<= 140 chars)",\n'
+                '  "bullets": ["3 to 6 short findings"],\n'
+                '  "top_items": [{"label": "human-readable label", "value": "amount, date, or %"}]\n'
+                "}\n"
+                "Use only data visible in the Oracle response. If the response is empty or has no items, "
+                "return a headline saying so and bullets=[] and top_items=[]."
+            )
+            # Trim huge responses
+            data_text = _json.dumps(oracle_data, default=str)[:8000]
+            user_text = (
+                f"USER REQUEST:\n{prompt}\n\n"
+                f"ORACLE RESPONSE (JSON, may be truncated):\n{data_text}"
+            )
+            chat = LlmChat(api_key=emergent_key, session_id=f"erp-ins-{agent_key}-{new_id()}",
+                           system_message=sys_msg).with_model("anthropic", "claude-sonnet-4-5-20250929")
+            reply = await chat.send_message(UserMessage(text=user_text))
+            m = _re.search(r"\{.*\}", reply, _re.S)
+            if not m:
+                return {"skipped": "LLM returned non-JSON", "raw": reply[:500]}
+            obj = _json.loads(m.group(0))
+            # Normalise shape
+            return {
+                "headline": str(obj.get("headline", ""))[:280],
+                "bullets": [str(b)[:240] for b in (obj.get("bullets") or [])][:8],
+                "top_items": [
+                    {"label": str(it.get("label", ""))[:160], "value": str(it.get("value", ""))[:80]}
+                    for it in (obj.get("top_items") or [])
+                ][:8],
+            }
+        except Exception as e:
+            return {"skipped": f"insights LLM failed: {e}"}
+
     @api.get("/erp-agents/catalog")
     async def agent_catalog(_: dict = Depends(get_current_user)):
         """List of all agents grouped by category. Used by the sidebar."""
@@ -345,6 +415,12 @@ def register(api: APIRouter, db, get_current_user, *,
             # Tenant-scoped record (only persist successful Oracle calls into RAG store)
             oracle_record_id = _extract_oracle_id(data) if r.status_code < 400 else ""
             summary = _summarize_record(agent_key, parsed, oracle_record_id)
+
+            # Optional second-pass LLM analysis for select finance agents
+            insights = None
+            if r.status_code < 400 and agent_key in INSIGHT_AGENTS:
+                insights = await _llm_insights(agent_key, body.prompt, data)
+
             await db.erp_records.insert_one({
                 "id": new_id(),
                 "tenant_id": tid,
@@ -356,12 +432,14 @@ def register(api: APIRouter, db, get_current_user, *,
                 "oracle_status": r.status_code,
                 "oracle_record_id": oracle_record_id,
                 "oracle_response_preview": body_text[:1000],
+                "insights": insights,
                 "summary": summary,
                 "created_at": iso(now_utc()),
                 "created_by": user.get("email", ""),
             })
             return {"status": "ok" if r.status_code < 400 else "oracle_error",
                     "http_status": r.status_code, "parsed_payload": parsed, "oracle_response": data,
+                    "insights": insights,
                     "summary": summary, "oracle_record_id": oracle_record_id}
         except Exception as e:
             return {"status": "network_error", "message": str(e), "parsed_payload": parsed}

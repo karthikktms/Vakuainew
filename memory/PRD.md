@@ -16,6 +16,7 @@
 
 
 ## Implemented (Jun 2026 — fork)
+- **AI Insights layer for Finance Efficiency agents (Feb 2026)** — Added a second-pass LLM call (Claude Sonnet 4.5) on top of the raw Oracle response for `finance-anomaly`, `finance-variance`, and `finance-narrative`. Returns a structured `insights: {headline, bullets[], top_items[]}` object that's also stored on the tenant-scoped `erp_records`. Frontend `AgentRunModal` renders the block prominently above the raw JSON (border-left + headline + bulleted findings + key items table). Verified via direct LLM smoke (fake journals → "$497K total, weekend posting, AP duplicate reversal requiring drill-down" + 6 bullets + 3 top items). Skipped state is rendered gracefully if the LLM call can't produce valid JSON.
 - **Finance Efficiency Agents (Feb 2026)** — New top-level sidebar group "Finance Efficiency" with **6 GL/subledger agents** that hit Oracle Fusion GL endpoints via the existing `/api/erp-agents/{key}/run` pipeline (LLM-parsed query → Fusion REST → tenant-scoped RAG store):
   - **Financial Account Overview** → `GET /fscmRestApi/.../ledgerBalances` (Trial Balance, COA, opening/activity/closing).
   - **Anomaly Intelligence** → `GET /fscmRestApi/.../journals` (outlier journals + drill to AP/AR/FA).

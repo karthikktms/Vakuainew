@@ -57,6 +57,35 @@ export default function AgentRunModal() {
             <div className="border border-gray-200 bg-gray-50 p-4" data-testid="agent-result">
               <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">Status: {result.status}{result.http_status ? ` · HTTP ${result.http_status}` : ""}</div>
               {result.message && <div className="text-sm mt-2 text-gray-700">{result.message}</div>}
+              {result.insights && result.insights.headline && (
+                <div className="mt-3 border-l-4 border-[#0020C2] bg-white p-3" data-testid="agent-insights">
+                  <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-[#0020C2] mb-1">AI Insights</div>
+                  <div className="text-sm font-semibold text-gray-900 mb-2">{result.insights.headline}</div>
+                  {result.insights.bullets?.length > 0 && (
+                    <ul className="text-xs text-gray-700 space-y-1 list-disc pl-5 mb-2">
+                      {result.insights.bullets.map((b, i) => <li key={i}>{b}</li>)}
+                    </ul>
+                  )}
+                  {result.insights.top_items?.length > 0 && (
+                    <div className="mt-2 border-t border-gray-100 pt-2">
+                      <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 mb-1">Top items</div>
+                      <ul className="text-xs space-y-1">
+                        {result.insights.top_items.map((it, i) => (
+                          <li key={i} className="flex justify-between gap-3 font-mono">
+                            <span className="truncate text-gray-800">{it.label}</span>
+                            <span className="text-gray-600 shrink-0">{it.value}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+              {result.insights && result.insights.skipped && (
+                <div className="mt-3 text-[11px] text-gray-500" data-testid="agent-insights-skipped">
+                  AI insights skipped: {result.insights.skipped}
+                </div>
+              )}
               {result.parsed_payload && (
                 <>
                   <div className="mt-3 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">LLM-parsed payload</div>

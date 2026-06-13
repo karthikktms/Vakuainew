@@ -33,6 +33,17 @@ export default function ProductMasterPage() {
 
   const remove = async (id) => { if (window.confirm("Delete this product?")) { await api.delete(`/alm/products/${id}`); load(); } };
 
+  const importCsv = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    const { data } = await api.post("/alm/products/import-csv", fd, { headers: { "Content-Type": "multipart/form-data" } });
+    alert(`Imported ${data.imported}, skipped ${data.skipped}${data.errors?.length ? `\nErrors:\n${data.errors.join("\n")}` : ""}`);
+    e.target.value = "";
+    load();
+  };
+
   return (
     <div>
       <PageHeader
@@ -41,9 +52,15 @@ export default function ProductMasterPage() {
         subtitle="Define products, classifications, manufacturer references and substitutes."
         testid="alm-products-title"
         actions={
-          <button onClick={() => setOpen(true)} data-testid="alm-product-new-btn" className="bg-[#0020C2] text-white px-4 py-2 text-xs font-bold uppercase tracking-wider hover:bg-[#001AA3] flex items-center gap-2">
-            <Plus size={14} weight="bold" /> New Product
-          </button>
+          <>
+            <label data-testid="alm-product-import-btn" className="border border-gray-300 px-4 py-2 text-xs font-bold uppercase tracking-wider hover:bg-gray-50 inline-flex items-center gap-2 cursor-pointer">
+              Import CSV
+              <input type="file" accept=".csv,text/csv" onChange={importCsv} className="hidden" data-testid="alm-product-import-input" />
+            </label>
+            <button onClick={() => setOpen(true)} data-testid="alm-product-new-btn" className="bg-[#0020C2] text-white px-4 py-2 text-xs font-bold uppercase tracking-wider hover:bg-[#001AA3] flex items-center gap-2">
+              <Plus size={14} weight="bold" /> New Product
+            </button>
+          </>
         }
       />
       <div className="p-8">

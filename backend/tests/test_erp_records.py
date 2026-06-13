@@ -20,9 +20,13 @@ def admin_token():
 
 @pytest.fixture(scope="module")
 def admin_id(admin_token):
+    """Tenant id used for sub-tenancy. Mirrors the server-side `_tenant_id` rule:
+    company-level when present, else user.id."""
     r = requests.get(urljoin(BASE + "/", "auth/me"),
                      headers={"Authorization": f"Bearer {admin_token}"})
-    return r.json()["id"]
+    u = r.json()
+    company = (u.get("company") or "").strip().lower()
+    return ("co:" + company) if company else u["id"]
 
 
 @pytest.fixture(autouse=True)

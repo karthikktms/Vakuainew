@@ -328,6 +328,17 @@ async def health():
 async def health_root():
     return {"status": "ok"}
 
+
+@api.get("/health/modules")
+async def health_modules():
+    """Lightweight introspection: list which route modules loaded successfully."""
+    return {
+        "status": "ok",
+        "modules": sorted([m for m in LOADED_MODULES]),
+        "count": len(LOADED_MODULES),
+        "server_lines": "see /app/backend/server.py",
+    }
+
 # Register modular routes
 from routes.alm import register as register_alm  # noqa: E402
 from routes.erp_agents import register as register_erp_agents  # noqa: E402
@@ -340,8 +351,18 @@ from routes.currencies_fx import register as register_currencies_fx  # noqa: E40
 from routes.treasury import register as register_treasury  # noqa: E402
 from routes.statements import register as register_statements  # noqa: E402
 
-register_alm(api, db, get_current_user)
-register_erp_agents(
+LOADED_MODULES: set[str] = set()
+
+def _safe_register(name: str, fn, *args, **kwargs):
+    try:
+        fn(*args, **kwargs)
+        LOADED_MODULES.add(name)
+    except Exception as e:
+        log.error("Route module %s failed to load: %s", name, e)
+
+_safe_register("alm", register_alm, api, db, get_current_user)
+_safe_register(
+    "erp_agents", register_erp_agents,
     api, db, get_current_user,
     jwt_secret=JWT_SECRET,
     emergent_key=os.environ.get("EMERGENT_LLM_KEY", ""),
@@ -350,27 +371,31 @@ register_erp_agents(
     oracle_pass=os.environ.get("ORACLE_FUSION_PASSWORD", ""),
     new_id=new_id, iso=iso, now_utc=now_utc,
 )
-register_mtm(
+_safe_register(
+    "mtm", register_mtm,
     api, db, get_current_user,
     get_latest_rate=get_latest_rate, post_transaction=post_transaction,
     new_id=new_id, iso=iso, now_utc=now_utc,
 )
-register_dashboard(
+_safe_register(
+    "dashboard", register_dashboard,
     api, db, get_current_user,
     get_latest_rate=get_latest_rate,
     compute_accrued_interest=compute_accrued_interest,
     collect_active_collateral=collect_active_collateral,
 )
-register_leads(api, db, get_current_user, new_id=new_id, iso=iso, now_utc=now_utc)
-register_users_approvals(api, db, get_current_user, iso=iso, now_utc=now_utc)
-register_trade_finance(api, db, get_current_user, new_id=new_id, iso=iso, now_utc=now_utc)
-register_currencies_fx(
+_safe_register("leads", register_leads, api, db, get_current_user, new_id=new_id, iso=iso, now_utc=now_utc)
+_safe_register("users_approvals", register_users_approvals, api, db, get_current_user, iso=iso, now_utc=now_utc)
+_safe_register("trade_finance", register_trade_finance, api, db, get_current_user, new_id=new_id, iso=iso, now_utc=now_utc)
+_safe_register(
+    "currencies_fx", register_currencies_fx,
     api, db, get_current_user,
     post_transaction=post_transaction,
     fx_api_key=FX_API_KEY,
     new_id=new_id, iso=iso, now_utc=now_utc,
 )
-register_treasury(
+_safe_register(
+    "treasury", register_treasury,
     api, db, get_current_user,
     post_transaction=post_transaction,
     compute_accrued_interest=compute_accrued_interest,
@@ -378,7 +403,8 @@ register_treasury(
     get_latest_rate=get_latest_rate,
     new_id=new_id, iso=iso, now_utc=now_utc,
 )
-register_statements(
+_safe_register(
+    "statements", register_statements,
     api, db, get_current_user,
     lean_app_token=LEAN_APP_TOKEN,
     lean_customer_id=LEAN_CUSTOMER_ID,

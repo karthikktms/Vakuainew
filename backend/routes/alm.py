@@ -2,16 +2,20 @@
 
 10 sub-modules: Product Master, Site Master, Location Master, Plan to Procure,
 Receiving Process, Asset Tracking, Movement of Items, Asset Capitalization,
-Asset Maintenance, Asset Retirement, plus an ALM dashboard summary.
+Asset Maintenance, Asset Retirement, plus an ALM dashboard summary, CSV import
+for masters, and a PDF export of the asset register.
 
 Wired in via ``register(api_router, db, get_current_user)`` from ``server.py``
 so we avoid circular imports while keeping a single Mongo client and auth dep.
 """
+import csv
+import io
 from datetime import datetime, timezone
 from typing import List, Literal, Optional
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 
@@ -494,3 +498,127 @@ def register(api: APIRouter, db, get_current_user) -> None:
             "assets_retired": await db.alm_assets.count_documents({"status": "retired"}),
             "open_work_orders": await db.alm_maintenance.count_documents({"status": {"$in": ["open", "in_progress"]}}),
         }
+
+    # ----- CSV import for masters (products / sites / locations) -----
+    async def _import_csv(coll, unique_field: str, allowed_fields: list, file: UploadFile, user: dict) -> dict:
+        content = (await file.read()).decode("utf-8", errors="ignore")
+        reader = csv.DictReader(io.StringIO(content))
+        imported, skipped, errors = 0, 0, []
+        for i, row in enumerate(reader, start=2):  # row 1 is header
+            data = {k.strip(): (v or "").strip() for k, v in row.items() if k}
+            if not data.get(unique_field):
+                errors.append(f"Row {i}: missing required '{unique_field}'")
+                continue
+            if await coll.find_one({unique_field: data[unique_field]}):
+                skipped += 1
+                continue
+            payload = {k: v for k, v in data.items() if k in allowed_fields}
+            doc = _doc(payload, user)
+            await coll.insert_one(doc)
+            imported += 1
+        return {"imported": imported, "skipped": skipped, "errors": errors[:20]}
+
+    @api.post("/alm/products/import-csv")
+    async def alm_products_import(file: UploadFile = File(...), user: dict = Depends(get_current_user)):
+        return await _import_csv(
+            db.alm_products, "code",
+            ["code", "name", "description", "classification", "category",
+             "manufacturer", "mfg_part_number", "oss_mapping", "uom"],
+            file, user,
+        )
+
+    @api.post("/alm/sites/import-csv")
+    async def alm_sites_import(file: UploadFile = File(...), user: dict = Depends(get_current_user)):
+        return await _import_csv(
+            db.alm_sites, "site_number",
+            ["site_number", "name", "address", "country",
+             "property_location", "asset_register_location", "hr_location", "inventory_location"],
+            file, user,
+        )
+
+    @api.post("/alm/locations/import-csv")
+    async def alm_locations_import(file: UploadFile = File(...), user: dict = Depends(get_current_user)):
+        return await _import_csv(
+            db.alm_locations, "code",
+            ["code", "name", "address", "hz_location", "location_type"],
+            file, user,
+        )
+
+    # ----- PDF export: Asset Register -----
+    @api.get("/alm/assets/export-pdf")
+    async def alm_assets_export_pdf(user: dict = Depends(get_current_user)):
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import landscape, A4
+        from reportlab.lib.styles import getSampleStyleSheet
+        from reportlab.lib.units import mm
+        from reportlab.platypus import (SimpleDocTemplate, Table, TableStyle,
+                                        Paragraph, Spacer)
+
+        # Build enriched asset rows (mirror the /alm/assets enrichment).
+        rows = await db.alm_assets.find({}, {"_id": 0}).sort("created_at", -1).to_list(5000)
+        pids = list({r.get("product_id") for r in rows if r.get("product_id")})
+        prods = {p["id"]: p for p in await db.alm_products.find({"id": {"$in": pids}}, {"_id": 0}).to_list(2000)} if pids else {}
+        lids = list({r.get("current_location_id") for r in rows if r.get("current_location_id")})
+        locs = {loc["id"]: loc for loc in await db.alm_locations.find({"id": {"$in": lids}}, {"_id": 0}).to_list(2000)} if lids else {}
+        sids = list({r.get("site_id") for r in rows if r.get("site_id")})
+        sites = {s["id"]: s for s in await db.alm_sites.find({"id": {"$in": sids}}, {"_id": 0}).to_list(2000)} if sids else {}
+
+        buf = io.BytesIO()
+        doc = SimpleDocTemplate(buf, pagesize=landscape(A4),
+                                leftMargin=15 * mm, rightMargin=15 * mm,
+                                topMargin=15 * mm, bottomMargin=15 * mm,
+                                title="Asset Register")
+        styles = getSampleStyleSheet()
+        story = [
+            Paragraph("<b>Asset Register</b>", styles["Title"]),
+            Paragraph(f"Generated {_now_iso()[:19].replace('T', ' ')} UTC · {len(rows)} assets · "
+                      f"by {user.get('email', '')}", styles["Normal"]),
+            Spacer(1, 6 * mm),
+        ]
+
+        header = ["Asset Tag", "Serial", "Product", "Location", "Site", "Project",
+                  "Status", "Cost", "Acquired"]
+        data = [header]
+        total_cost = 0.0
+        for r in rows:
+            p = prods.get(r.get("product_id"), {})
+            loc = locs.get(r.get("current_location_id"), {})
+            s = sites.get(r.get("site_id"), {})
+            cost = r.get("cost") or 0
+            total_cost += cost
+            data.append([
+                r.get("asset_tag", ""),
+                r.get("serial_number", "") or "—",
+                f"{p.get('code', '')} — {p.get('name', '')}".strip(" —"),
+                loc.get("name", "") or "—",
+                s.get("site_number", "") or "—",
+                r.get("project_code", "") or "—",
+                (r.get("status") or "").replace("_", " "),
+                f"{cost:,.2f}",
+                r.get("acquired_date", "") or "—",
+            ])
+        data.append(["", "", "", "", "", "", "TOTAL", f"{total_cost:,.2f}", ""])
+
+        table = Table(data, repeatRows=1, colWidths=[28*mm, 30*mm, 55*mm, 35*mm, 22*mm, 22*mm, 28*mm, 25*mm, 22*mm])
+        table.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0020C2")),
+            ("TEXTCOLOR",  (0, 0), (-1, 0), colors.white),
+            ("FONTNAME",   (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE",   (0, 0), (-1, -1), 8),
+            ("ALIGN",      (7, 1), (7, -1), "RIGHT"),
+            ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#F3F4F6")),
+            ("FONTNAME",   (0, -1), (-1, -1), "Helvetica-Bold"),
+            ("GRID",       (0, 0), (-1, -1), 0.25, colors.HexColor("#D1D5DB")),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -2), [colors.white, colors.HexColor("#F9FAFB")]),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ]))
+        story.append(table)
+        doc.build(story)
+        buf.seek(0)
+        filename = f"asset-register-{_now_iso()[:10]}.pdf"
+        return StreamingResponse(
+            buf,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+

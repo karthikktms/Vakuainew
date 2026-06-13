@@ -16,6 +16,7 @@ import ReconciliationPage from "@/pages/ReconciliationPage";
 import ApprovalsPage from "@/pages/ApprovalsPage";
 import BankGuaranteePage from "@/pages/BankGuaranteePage";
 import LetterOfCreditPage from "@/pages/LetterOfCreditPage";
+import AlmDashboardPage from "@/pages/alm/AlmDashboardPage";
 import ProductMasterPage from "@/pages/alm/ProductMasterPage";
 import SiteMasterPage from "@/pages/alm/SiteMasterPage";
 import LocationMasterPage from "@/pages/alm/LocationMasterPage";
@@ -74,6 +75,7 @@ export default function App() {
             <Route path="/approvals" element={<Protected><ApprovalsPage /></Protected>} />
             <Route path="/bank-guarantees" element={<Protected><BankGuaranteePage /></Protected>} />
             <Route path="/letters-of-credit" element={<Protected><LetterOfCreditPage /></Protected>} />
+            <Route path="/alm/dashboard" element={<Protected><AlmDashboardPage /></Protected>} />
             <Route path="/alm/products" element={<Protected><ProductMasterPage /></Protected>} />
             <Route path="/alm/sites" element={<Protected><SiteMasterPage /></Protected>} />
             <Route path="/alm/locations" element={<Protected><LocationMasterPage /></Protected>} />

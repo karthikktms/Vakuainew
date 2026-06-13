@@ -36,6 +36,17 @@ export default function LocationMasterPage() {
 
   const remove = async (id) => { if (window.confirm("Delete this location?")) { await api.delete(`/alm/locations/${id}`); load(); } };
 
+  const importCsv = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    const { data } = await api.post("/alm/locations/import-csv", fd, { headers: { "Content-Type": "multipart/form-data" } });
+    alert(`Imported ${data.imported}, skipped ${data.skipped}${data.errors?.length ? `\nErrors:\n${data.errors.join("\n")}` : ""}`);
+    e.target.value = "";
+    load();
+  };
+
   const siteName = (sid) => sites.find(s => s.id === sid)?.site_number || "";
 
   return (
@@ -46,9 +57,15 @@ export default function LocationMasterPage() {
         subtitle="Inventory, project, office and fixed-asset locations — each mapped to a Site."
         testid="alm-locations-title"
         actions={
-          <button onClick={() => setOpen(true)} data-testid="alm-location-new-btn" className="bg-[#0020C2] text-white px-4 py-2 text-xs font-bold uppercase tracking-wider hover:bg-[#001AA3] flex items-center gap-2">
-            <Plus size={14} weight="bold" /> New Location
-          </button>
+          <>
+            <label data-testid="alm-location-import-btn" className="border border-gray-300 px-4 py-2 text-xs font-bold uppercase tracking-wider hover:bg-gray-50 inline-flex items-center gap-2 cursor-pointer">
+              Import CSV
+              <input type="file" accept=".csv,text/csv" onChange={importCsv} className="hidden" data-testid="alm-location-import-input" />
+            </label>
+            <button onClick={() => setOpen(true)} data-testid="alm-location-new-btn" className="bg-[#0020C2] text-white px-4 py-2 text-xs font-bold uppercase tracking-wider hover:bg-[#001AA3] flex items-center gap-2">
+              <Plus size={14} weight="bold" /> New Location
+            </button>
+          </>
         }
       />
       <div className="p-8">

@@ -113,6 +113,18 @@ def register(api: APIRouter, db, get_current_user, *,
         except Exception:
             return ""
 
+    def _tenant_id(user: dict) -> str:
+        """Sub-tenancy key.
+
+        Prefer a company-level tenant_id so all users belonging to the same
+        company share the RAG context. Fall back to the user's id for single-user
+        accounts or when no company is set on the profile.
+        """
+        company = (user.get("company") or "").strip().lower()
+        if company:
+            return "co:" + company
+        return user["id"]
+
     def _summarize_record(agent_key: str, parsed: dict, oracle_record_id: str = "") -> str:
         """Compact one-line summary of a parsed Oracle payload, used as RAG context."""
         name = AGENT_MAP.get(agent_key, {}).get("name", agent_key)
@@ -241,8 +253,9 @@ def register(api: APIRouter, db, get_current_user, *,
             return {"status": "unconfigured", "message": "Oracle Fusion credentials not configured. Set up your Oracle profile or backend/.env."}
 
         cfg = AGENT_MAP[agent_key]
-        # Pull tenant-scoped RAG context (sub-tenancy: tenant_id = user.id)
-        rag_text = await _rag_context(user["id"], agent_key)
+        # Pull tenant-scoped RAG context (sub-tenancy: company-level if available, else user.id)
+        tid = _tenant_id(user)
+        rag_text = await _rag_context(tid, agent_key)
         parsed = await llm_parse(agent_key, body.prompt, defaults, rag_text)
         if "error" in parsed:
             return {"status": "llm_error", "message": parsed["error"], "parsed": parsed}
@@ -269,7 +282,7 @@ def register(api: APIRouter, db, get_current_user, *,
             summary = _summarize_record(agent_key, parsed, oracle_record_id)
             await db.erp_records.insert_one({
                 "id": new_id(),
-                "tenant_id": user["id"],
+                "tenant_id": tid,
                 "agent_key": agent_key,
                 "agent_name": cfg["name"],
                 "method": cfg["method"],
@@ -291,12 +304,12 @@ def register(api: APIRouter, db, get_current_user, *,
     @api.get("/erp-agents/records")
     async def list_records(agent_key: Optional[str] = None, limit: int = 50,
                            user: dict = Depends(get_current_user)):
-        """List ERP records for the current tenant (sub-tenancy: tenant_id = user.id).
+        """List ERP records for the current tenant (company-level if set on the user, else user.id).
 
         Returns the data captured from prior agent runs — used for history UIs and
         as the source for the RAG context injected on subsequent runs.
         """
-        q = {"tenant_id": user["id"]}
+        q = {"tenant_id": _tenant_id(user)}
         if agent_key:
             if agent_key not in AGENT_MAP:
                 raise HTTPException(400, "Unknown agent_key")
@@ -305,7 +318,7 @@ def register(api: APIRouter, db, get_current_user, *,
 
     @api.delete("/erp-agents/records/{rid}")
     async def delete_record(rid: str, user: dict = Depends(get_current_user)):
-        res = await db.erp_records.delete_one({"id": rid, "tenant_id": user["id"]})
+        res = await db.erp_records.delete_one({"id": rid, "tenant_id": _tenant_id(user)})
         if not res.deleted_count:
             raise HTTPException(404, "Record not found")
         return {"ok": True}

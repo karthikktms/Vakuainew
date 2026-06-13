@@ -30,6 +30,7 @@ const NAV = [
 ];
 
 const ALM_NAV = [
+  { to: "/alm/dashboard", label: "ALM Dashboard", icon: ChartLine, testid: "nav-alm-dashboard" },
   { to: "/alm/products", label: "Product Master", icon: Cube, testid: "nav-alm-products" },
   { to: "/alm/sites", label: "Site Master", icon: Buildings, testid: "nav-alm-sites" },
   { to: "/alm/locations", label: "Location Master", icon: MapPin, testid: "nav-alm-locations" },

@@ -24,6 +24,17 @@ export default function SiteMasterPage() {
 
   const remove = async (id) => { if (window.confirm("Delete this site?")) { await api.delete(`/alm/sites/${id}`); load(); } };
 
+  const importCsv = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    const { data } = await api.post("/alm/sites/import-csv", fd, { headers: { "Content-Type": "multipart/form-data" } });
+    alert(`Imported ${data.imported}, skipped ${data.skipped}${data.errors?.length ? `\nErrors:\n${data.errors.join("\n")}` : ""}`);
+    e.target.value = "";
+    load();
+  };
+
   return (
     <div>
       <PageHeader
@@ -32,9 +43,15 @@ export default function SiteMasterPage() {
         subtitle="Sites consolidate property, asset register, HR and inventory locations under a unique site number."
         testid="alm-sites-title"
         actions={
-          <button onClick={() => setOpen(true)} data-testid="alm-site-new-btn" className="bg-[#0020C2] text-white px-4 py-2 text-xs font-bold uppercase tracking-wider hover:bg-[#001AA3] flex items-center gap-2">
-            <Plus size={14} weight="bold" /> New Site
-          </button>
+          <>
+            <label data-testid="alm-site-import-btn" className="border border-gray-300 px-4 py-2 text-xs font-bold uppercase tracking-wider hover:bg-gray-50 inline-flex items-center gap-2 cursor-pointer">
+              Import CSV
+              <input type="file" accept=".csv,text/csv" onChange={importCsv} className="hidden" data-testid="alm-site-import-input" />
+            </label>
+            <button onClick={() => setOpen(true)} data-testid="alm-site-new-btn" className="bg-[#0020C2] text-white px-4 py-2 text-xs font-bold uppercase tracking-wider hover:bg-[#001AA3] flex items-center gap-2">
+              <Plus size={14} weight="bold" /> New Site
+            </button>
+          </>
         }
       />
       <div className="p-8">

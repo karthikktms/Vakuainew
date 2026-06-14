@@ -105,7 +105,8 @@ def test_run_uses_custom_url(admin_token):
                   headers=_h(admin_token))
 
     r = requests.post(f"{BASE}/erp-agents/finance-account-overview/run",
-                      json={"prompt": "Pull Apr-26 trial balance for Vision Operations"},
+                      json={"prompt": "Pull Apr-26 trial balance for Vision Operations",
+                            "force_run": True},
                       headers=_h(admin_token))
     assert r.status_code == 200
     body = r.json()

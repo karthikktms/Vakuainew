@@ -16,6 +16,22 @@
 
 
 ## Implemented (Jun 2026 — fork)
+- **Interactive Agent Wizard (Phase 1: A + B) (Feb 2026)** — Turned every ERP agent into a guided form with Oracle-validated dropdowns + conversational gap-filling. Free-text prompt is now optional; the wizard fields are the source of truth.
+  - **Backend** (`routes/erp_agents.py`):
+    - **`LOOKUP_CATALOG`** — 16 Oracle lookup endpoints declared (suppliers, BUs, ledgers, currencies, payment_terms, customers, bank_accounts, departments, jobs, asset_categories/books/locations/assets, gl_periods, legal_employers, procurement_bus). Each spec carries `path, q, id, label, sub, cache='long'|'short', create_agent?`.
+    - **`AGENT_FIELDS`** — Structured field schemas for ALL 23 agents (8 fields for invoice-create, full schemas for all 17 core + all 6 finance_efficiency agents). Each field declares `name, label, type, required, lookup?, default?, placeholder?`.
+    - **`GET /api/erp-agents/agent-fields/{agent_key}`** — Returns the schema + per-user recent values + tenant defaults pre-seeded.
+    - **`GET /api/erp-agents/lookups/{lookup_key}?q=&limit=`** — Searchable Oracle proxy with **hybrid caching**: long=24h (BUs, Ledgers, Currencies, Payment Terms, Jobs, GL Periods, …); short=60s (Suppliers, Customers, Bank Accounts, Assets). Falls back to **stale cache** when Oracle is unreachable; returns shaped rows `[{value, label, sub}]`.
+    - **`GET /api/erp-agents/recent-values/{field_name}`** — Last 5 values used by this user per field (auto-populated on every run).
+    - **`POST /api/erp-agents/{agent_key}/run`** now accepts `field_values` and `force_run`. Required-field gap detection returns `status: needs_input` + `missing_fields[]` instead of a 400/LLM-error blob. `force_run=true` keeps the legacy LLM-only path for back-compat (used by saved-query replay + tests).
+    - Wizard-supplied values are merged into the LLM prompt as "Structured field values" + persisted as `user_recent_values` for next time.
+  - **Frontend**:
+    - **`WizardFields.jsx`** — New component. Renders structured fields above the textarea. Lookup fields use a searchable combobox (`MagnifyingGlass` icon, 200ms debounce, dropdown shows label + sub, recent-value chips shown when input is empty, "+ Create new" link when the lookup has a `create_agent`). Plain fields render as text/number/date inputs (or textarea for journal lines). Missing required fields render with `border-[#DC2626] bg-red-50`. Tenant defaults auto-fill on first load (BU, Ledger, Currency, Country, etc.).
+    - **`AgentRunModal`** — Embeds `WizardFields`, manages `fieldValues` + `missingFields` state. Sends `field_values` with every run. Renders a red banner listing missing fields when status is `needs_input`. "Create new" link closes this modal and launches the linked create_agent (e.g. Supplier → supplier-create).
+  - **Tests** — 10 new pytest in `tests/test_wizard.py`: schema returned for invoice-create, schemas exist for all 23 agents, no-fields submit returns needs_input, partial submit returns only the remaining missing, full submit persists recent values, unknown lookup 404, currencies lookup returns rows-or-status, recent-values endpoint, force_run bypasses needs_input, unknown agent 404. **All 10 PASS** · **25/25** across the 3 affected suites · **103/105** full backend (1 pre-existing email-case false negative; the second was an unrelated finance-account-overview test that was missing `force_run` and is now fixed).
+  - Live-verified: opened Invoice Creation as admin — wizard shows 8 fields, BU+Currency auto-filled from tenant defaults, "ABC Corp" appeared as a recent chip under Supplier from earlier test runs, clicking Run with empty required fields shows the red banner listing 4 missing fields.
+
+
 - **Tenant rename — Treasury Corp → Vakuai + email re-key (Feb 2026)** — Renamed the seeded company and admin emails across the codebase + live DB without losing data:
   - `.env`: `ADMIN_EMAIL=admin@digitrans.partners`, added `PRODUCT_ADMIN_EMAIL=product@digitrans.partners`.
   - `server.py`: seed names → "Vakuai Admin" / "Vakuai Product Admin", company → "Vakuai", default email fallbacks updated.

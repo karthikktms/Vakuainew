@@ -1,7 +1,8 @@
 import React from "react";
 import api from "@/lib/api";
-import { X, Gear, Star, Trash, Lightning, Calendar, ToggleLeft, ToggleRight } from "@phosphor-icons/react";
-import { useErp, AGENTS } from "@/context/ErpContext";
+import { X, Gear, Star, Trash, Lightning, Calendar, ToggleLeft, ToggleRight, WarningCircle } from "@phosphor-icons/react";
+import { useErp } from "@/context/ErpContext";
+import WizardFields from "@/components/erp/WizardFields";
 
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -25,17 +26,19 @@ function describeSchedule(s) {
 }
 
 export default function AgentRunModal() {
-  const { openAgent, setOpenAgent, setSetupOpen, profile } = useErp();
+  const { openAgent, setOpenAgent, setSetupOpen, profile, agents, launchAgent } = useErp();
   const [prompt, setPrompt] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [result, setResult] = React.useState(null);
   const [saved, setSaved] = React.useState([]);
   const [schedules, setSchedules] = React.useState([]);
   const [savedBusy, setSavedBusy] = React.useState(false);
-  const [openSchedFor, setOpenSchedFor] = React.useState(null); // saved_query_id with the form open
+  const [openSchedFor, setOpenSchedFor] = React.useState(null);
   const [schedForm, setSchedForm] = React.useState({ cadence: "monthly", day_of_week: 0, day_of_month: 1, hour_utc: 8 });
+  const [fieldValues, setFieldValues] = React.useState({});
+  const [missingFields, setMissingFields] = React.useState([]);
 
-  const agent = AGENTS.find((a) => a.key === openAgent);
+  const agent = agents.find((a) => a.key === openAgent);
 
   const loadSaved = React.useCallback(async (key) => {
     if (!key) return;
@@ -51,22 +54,34 @@ export default function AgentRunModal() {
 
   React.useEffect(() => {
     setPrompt(""); setResult(null); setOpenSchedFor(null);
+    setFieldValues({}); setMissingFields([]);
     if (openAgent) loadSaved(openAgent);
   }, [openAgent, loadSaved]);
 
   if (!openAgent) return null;
 
-  const close = () => { setOpenAgent(null); setPrompt(""); setResult(null); };
+  const close = () => { setOpenAgent(null); setPrompt(""); setResult(null); setFieldValues({}); setMissingFields([]); };
 
   const run = async () => {
-    if (!prompt.trim()) return;
-    setBusy(true); setResult(null);
+    setBusy(true); setResult(null); setMissingFields([]);
     try {
-      const { data } = await api.post(`/erp-agents/${openAgent}/run`, { prompt });
-      setResult(data);
+      const { data } = await api.post(`/erp-agents/${openAgent}/run`, {
+        prompt, field_values: fieldValues,
+      });
+      if (data?.status === "needs_input") {
+        setMissingFields(data.missing_fields || []);
+        setResult(data);
+      } else {
+        setResult(data);
+      }
     } catch (e) {
       setResult({ status: "error", message: e?.response?.data?.detail || e.message });
     } finally { setBusy(false); }
+  };
+
+  const onCreateNew = (createAgentKey) => {
+    close();
+    setTimeout(() => launchAgent(createAgentKey), 100);
   };
 
   const saveCurrentRun = async () => {
@@ -298,8 +313,18 @@ export default function AgentRunModal() {
               </div>
             </div>
           )}
+          {/* === Guided wizard (per-agent structured fields) === */}
+          <WizardFields
+            agentKey={openAgent}
+            values={fieldValues}
+            onChange={setFieldValues}
+            missingFields={missingFields}
+            onCreateNew={onCreateNew}
+          />
           <div className="flex items-center justify-between">
-            <label className="text-xs font-bold uppercase tracking-wider text-gray-600 block">Natural-language command</label>
+            <label className="text-xs font-bold uppercase tracking-wider text-gray-600 block">
+              Natural-language command <span className="text-gray-400 normal-case font-normal">(optional — the wizard fields above are the source of truth)</span>
+            </label>
             <button onClick={() => { close(); setSetupOpen(true); }} data-testid="agent-open-profile"
               className="text-[11px] font-semibold text-gray-500 hover:text-[#0020C2] flex items-center gap-1">
               <Gear size={13} weight="bold" /> {profile?.oracle_username || "Set up profile"}
@@ -324,6 +349,15 @@ export default function AgentRunModal() {
               </button>
             )}
           </div>
+          {missingFields.length > 0 && (
+            <div data-testid="wizard-missing-banner" className="border border-[#DC2626] bg-red-50 px-3 py-2.5 text-xs text-[#DC2626] flex items-start gap-2">
+              <WarningCircle size={14} weight="fill" className="mt-0.5 shrink-0" />
+              <div>
+                <div className="font-bold">Fill the highlighted field{missingFields.length > 1 ? "s" : ""} above to continue.</div>
+                <div className="text-[11px] mt-0.5 font-mono">{missingFields.join(" · ")}</div>
+              </div>
+            </div>
+          )}
           {result && (
             <div className="border border-gray-200 bg-gray-50 p-4" data-testid="agent-result">
               <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">

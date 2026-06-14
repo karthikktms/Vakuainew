@@ -114,6 +114,215 @@ DEFAULT_KEYS = ["procurement_bu", "business_unit", "legal_employer", "ledger_nam
 # Agents that get a post-Oracle LLM insight pass (turns raw JSON into a CFO-readable summary)
 INSIGHT_AGENTS = {"finance-anomaly", "finance-variance", "finance-narrative"}
 
+# ============ LOOKUP CATALOG ============
+# Each lookup describes how to fetch a list of validated values from Oracle Fusion REST.
+#   path   : Oracle REST resource path
+#   q      : the field name to LIKE-search when the user types
+#   id     : the field whose value we send back in payloads
+#   label  : the human-readable field shown in the dropdown
+#   sub    : optional secondary line (e.g. country, number)
+#   cache  : "long" (24h Mongo cache, for slow-moving lists) or "short" (60s) or "none" (always live)
+LOOKUP_CATALOG: dict[str, dict] = {
+    "suppliers":         {"path": "/fscmRestApi/resources/11.13.18.05/suppliers",          "q": "Supplier",       "id": "SupplierNumber",     "label": "Supplier",         "sub": "SupplierNumber",  "cache": "short",  "create_agent": "supplier-create"},
+    "business_units":    {"path": "/fscmRestApi/resources/11.13.18.05/businessUnitsLOV",   "q": "BusinessUnitName","id": "BusinessUnitName",  "label": "BusinessUnitName", "sub": "SetIdName",       "cache": "long"},
+    "procurement_bus":   {"path": "/fscmRestApi/resources/11.13.18.05/procurementBusinessUnitsLOV","q":"BUName",   "id":"BUName",              "label":"BUName",            "sub":None,                "cache":"long"},
+    "ledgers":           {"path": "/fscmRestApi/resources/11.13.18.05/ledgersLOV",         "q": "Name",           "id": "Name",               "label": "Name",             "sub": "CurrencyCode",    "cache": "long"},
+    "currencies":        {"path": "/fscmRestApi/resources/11.13.18.05/currenciesLOV",      "q": "CurrencyCode",   "id": "CurrencyCode",       "label": "CurrencyCode",     "sub": "Name",            "cache": "long"},
+    "payment_terms":     {"path": "/fscmRestApi/resources/11.13.18.05/paymentTermsLOV",    "q": "Name",           "id": "Name",               "label": "Name",             "sub": "Description",     "cache": "long"},
+    "customers":         {"path": "/fscmRestApi/resources/11.13.18.05/customers",          "q": "PartyName",      "id": "AccountNumber",      "label": "PartyName",        "sub": "AccountNumber",   "cache": "short", "create_agent": "customer-create"},
+    "bank_accounts":     {"path": "/fscmRestApi/resources/11.13.18.05/cashBankAccounts",   "q": "BankAccountName","id": "BankAccountName",    "label": "BankAccountName",  "sub": "CurrencyCode",    "cache": "long"},
+    "legal_employers":   {"path": "/fscmRestApi/resources/11.13.18.05/legalEmployersLOV",  "q": "Name",           "id": "Name",               "label": "Name",             "sub": "Country",         "cache": "long"},
+    "departments":       {"path": "/fscmRestApi/resources/11.13.18.05/departmentsLOV",     "q": "Name",           "id": "Name",               "label": "Name",             "sub": "BusinessUnitName","cache": "long"},
+    "jobs":              {"path": "/hcmRestApi/resources/11.13.18.05/jobs",                "q": "JobName",        "id": "JobName",            "label": "JobName",          "sub": "JobCode",         "cache": "long"},
+    "asset_categories":  {"path": "/fscmRestApi/resources/11.13.18.05/fixedAssetCategoriesLOV","q":"CategoryName","id": "CategoryName",       "label": "CategoryName",     "sub": "BookTypeCode",    "cache": "long"},
+    "asset_books":       {"path": "/fscmRestApi/resources/11.13.18.05/fixedAssetBooksLOV", "q": "BookTypeCode",   "id": "BookTypeCode",       "label": "BookTypeCode",     "sub": "Currency",        "cache": "long"},
+    "asset_locations":   {"path": "/fscmRestApi/resources/11.13.18.05/fixedAssetLocationsLOV","q":"LocationCombination","id":"LocationCombination","label":"LocationCombination","sub":None,           "cache":"long"},
+    "assets":            {"path": "/fscmRestApi/resources/11.13.18.05/fixedAssets",        "q": "AssetNumber",    "id": "AssetNumber",        "label": "Description",      "sub": "AssetNumber",     "cache": "short"},
+    "gl_periods":        {"path": "/fscmRestApi/resources/11.13.18.05/accountingPeriods",  "q": "PeriodName",     "id": "PeriodName",         "label": "PeriodName",       "sub": "PeriodStatus",    "cache": "long"},
+}
+
+
+# ============ AGENT FIELD SCHEMAS ============
+# Each agent declares the structured fields the wizard collects. Field shape:
+#   {name, label, type, required, lookup?, default?, placeholder?}
+# When ``lookup`` is set, the wizard renders a searchable Oracle-backed dropdown.
+# When ``type=='date'`` it renders a date picker; ``'number'`` a numeric input; default 'text'.
+def _f(name, label, **kw):
+    return {"name": name, "label": label, **kw}
+
+
+AGENT_FIELDS: dict[str, list[dict]] = {
+    "invoice-create": [
+        _f("supplier",       "Supplier",            lookup="suppliers",     required=True),
+        _f("business_unit",  "Business Unit",       lookup="business_units",required=True),
+        _f("currency",       "Currency",            lookup="currencies",    required=True, default="USD"),
+        _f("invoice_amount", "Invoice Amount",      type="number",          required=True),
+        _f("invoice_number", "Invoice Number",      type="text",            required=True),
+        _f("invoice_date",   "Invoice Date",        type="date",            required=True),
+        _f("payment_terms",  "Payment Terms",       lookup="payment_terms", required=False),
+        _f("description",    "Description",         type="text",            required=False),
+    ],
+    "supplier-create": [
+        _f("supplier_name",  "Supplier Name",       type="text",            required=True),
+        _f("country",        "Country",             type="text",            required=True, default="US"),
+        _f("city",           "City",                type="text",            required=True),
+        _f("address_line1",  "Address Line 1",      type="text",            required=True),
+        _f("procurement_bu", "Procurement BU",      lookup="procurement_bus",required=True),
+        _f("supplier_type",  "Supplier Type",       type="text",            default="Supplier"),
+    ],
+    "invoice-ageing": [
+        _f("business_unit",  "Business Unit",       lookup="business_units",required=False),
+        _f("days_overdue",   "Days Overdue (>)",    type="number",          default="30"),
+        _f("currency",       "Currency Filter",     lookup="currencies",    required=False),
+    ],
+    "supplier-ageing": [
+        _f("business_unit",  "Business Unit",       lookup="business_units",required=False),
+        _f("top_n",          "Top N suppliers",     type="number",          default="20"),
+    ],
+    "journal-create": [
+        _f("ledger_name",    "Ledger",              lookup="ledgers",       required=True),
+        _f("accounting_date","Accounting Date",     type="date",            required=True),
+        _f("batch_name",     "Batch Name",          type="text",            required=True),
+        _f("description",    "Description",         type="text",            required=True),
+        _f("source",         "Journal Source",      type="text",            default="Manual"),
+        _f("category",       "Journal Category",    type="text",            default="Adjustment"),
+        _f("lines_json",     "Journal Lines (JSON array of debit/credit lines)", type="textarea", required=True,
+           placeholder='[{"AccountCombination":"01-000-1110-0000-000","DR":1000,"CR":0,"Currency":"USD"},{"AccountCombination":"01-000-4000-0000-000","DR":0,"CR":1000,"Currency":"USD"}]'),
+    ],
+    "receipt-create": [
+        _f("customer",       "Customer",            lookup="customers",     required=True),
+        _f("business_unit",  "Business Unit",       lookup="business_units",required=True),
+        _f("currency",       "Currency",            lookup="currencies",    required=True, default="USD"),
+        _f("receipt_amount", "Receipt Amount",      type="number",          required=True),
+        _f("receipt_number", "Receipt Number",      type="text",            required=True),
+        _f("receipt_date",   "Receipt Date",        type="date",            required=True),
+        _f("receipt_method", "Receipt Method",      type="text",            default="Manual"),
+    ],
+    "customer-create": [
+        _f("organization_name","Customer Name",     type="text",            required=True),
+        _f("country",        "Country",             type="text",            required=True, default="US"),
+        _f("city",           "City",                type="text",            required=True),
+        _f("address_line1",  "Address Line 1",      type="text",            required=True),
+        _f("billing_currency","Billing Currency",   lookup="currencies",    default="USD"),
+    ],
+    "get-hr": [
+        _f("resource",       "Resource",            type="text",            required=True, default="workers",
+           placeholder="workers, jobs, recruitingJobApplications"),
+        _f("business_unit",  "Business Unit",       lookup="business_units",required=False),
+        _f("department",     "Department",          lookup="departments",   required=False),
+    ],
+    "create-hr": [
+        _f("first_name",     "First Name",          type="text",            required=True),
+        _f("last_name",      "Last Name",           type="text",            required=True),
+        _f("legal_employer", "Legal Employer",      lookup="legal_employers",required=True),
+        _f("business_unit",  "Business Unit",       lookup="business_units",required=True),
+        _f("department",     "Department",          lookup="departments",   required=True),
+        _f("job",            "Job",                 lookup="jobs",          required=True),
+        _f("start_date",     "Start Date",          type="date",            required=True),
+    ],
+    "purchase-req-create": [
+        _f("business_unit",  "Requisitioning BU",   lookup="business_units",required=True),
+        _f("preparer_email", "Preparer Email",      type="text",            required=True),
+        _f("description",    "Justification",       type="text",            required=True),
+        _f("item_description","Item Description",   type="text",            required=True),
+        _f("quantity",       "Quantity",            type="number",          required=True),
+        _f("price",          "Unit Price",          type="number",          required=True),
+        _f("currency",       "Currency",            lookup="currencies",    default="USD"),
+        _f("delivery_date",  "Requested Delivery",  type="date",            required=True),
+        _f("category",       "Category Name",       type="text",            required=True),
+    ],
+    "purchase-order-create": [
+        _f("procurement_bu", "Procurement BU",      lookup="procurement_bus",required=True),
+        _f("supplier",       "Supplier",            lookup="suppliers",     required=True),
+        _f("currency",       "Currency",            lookup="currencies",    default="USD"),
+        _f("item_description","Item Description",   type="text",            required=True),
+        _f("quantity",       "Quantity",            type="number",          required=True),
+        _f("price",          "Unit Price",          type="number",          required=True),
+        _f("buyer_email",    "Buyer Email",         type="text",            required=True),
+        _f("category",       "Category Name",       type="text",            required=True),
+    ],
+    "rfp-create": [
+        _f("procurement_bu", "Procurement BU",      lookup="procurement_bus",required=True),
+        _f("title",          "Title",               type="text",            required=True),
+        _f("synopsis",       "Synopsis",            type="text",            required=True),
+        _f("open_date",      "Open Date",           type="date",            required=True),
+        _f("close_date",     "Close Date",          type="date",            required=True),
+        _f("invited_suppliers","Invited Suppliers (comma-separated names)", type="text", required=True),
+        _f("item_description","Item / Service Description", type="text",    required=True),
+        _f("quantity",       "Quantity",            type="number",          required=True),
+    ],
+    "bank-transfer": [
+        _f("source_account", "From Bank Account",   lookup="bank_accounts", required=True),
+        _f("dest_account",   "To Bank Account",     lookup="bank_accounts", required=True),
+        _f("transfer_amount","Transfer Amount",     type="number",          required=True),
+        _f("currency",       "Currency",            lookup="currencies",    default="USD"),
+        _f("transfer_date",  "Transfer Date",       type="date",            required=True),
+        _f("description",    "Description",         type="text",            required=True),
+    ],
+    "bank-balance": [
+        _f("bank_account",   "Bank Account",        lookup="bank_accounts", required=True),
+        _f("statements_limit","Number of statements",type="number",         default="10"),
+    ],
+    "asset-addition": [
+        _f("asset_category", "Asset Category",      lookup="asset_categories",required=True),
+        _f("description",    "Description",         type="text",            required=True),
+        _f("cost",           "Cost",                type="number",          required=True),
+        _f("currency",       "Currency",            lookup="currencies",    default="USD"),
+        _f("date_in_service","Date In Service",     type="date",            required=True),
+        _f("book_type",      "Asset Book",          lookup="asset_books",   required=True),
+        _f("location",       "Location",            lookup="asset_locations",required=True),
+        _f("units",          "Units",               type="number",          default="1"),
+    ],
+    "asset-transfer": [
+        _f("asset_number",   "Asset",               lookup="assets",        required=True),
+        _f("book_type",      "Asset Book",          lookup="asset_books",   required=True),
+        _f("transaction_date","Transaction Date",   type="date",            required=True),
+        _f("new_location",   "New Location",        lookup="asset_locations",required=True),
+        _f("units",          "Units to Transfer",   type="number",          required=True),
+    ],
+    "asset-reconcile": [
+        _f("asset_number",   "Asset",               lookup="assets",        required=True),
+        _f("book_type",      "Asset Book",          lookup="asset_books",   required=True),
+        _f("transaction_date","Count Date",         type="date",            required=True),
+        _f("counted_units",  "Counted Units",       type="number",          required=True),
+        _f("location",       "Counted Location",    lookup="asset_locations",required=True),
+    ],
+    "finance-account-overview": [
+        _f("ledger_name",    "Ledger",              lookup="ledgers",       required=True),
+        _f("period",         "Accounting Period",   lookup="gl_periods",    required=True),
+        _f("account_pattern","Account Filter (e.g. 4% for revenue)", type="text", required=False),
+    ],
+    "finance-anomaly": [
+        _f("ledger_name",    "Ledger",              lookup="ledgers",       required=True),
+        _f("period_start",   "Period Start",        type="date",            required=True),
+        _f("period_end",     "Period End",          type="date",            required=True),
+        _f("threshold",      "Amount Threshold",    type="number",          default="100000"),
+    ],
+    "finance-variance": [
+        _f("ledger_name",    "Ledger",              lookup="ledgers",       required=True),
+        _f("period_current", "Current Period",      lookup="gl_periods",    required=True),
+        _f("period_prior",   "Prior Period",        lookup="gl_periods",    required=True),
+        _f("scenario",       "Scenario",            type="text",            default="Actual",
+           placeholder="Actual, Budget, or 'Actual,Budget'"),
+        _f("variance_pct",   "Variance Threshold (%)",type="number",        default="10"),
+    ],
+    "finance-future-insight": [
+        _f("ledger_name",    "Ledger",              lookup="ledgers",       required=True),
+        _f("account_pattern","Account Pattern (e.g. 4% for revenue)", type="text", required=True, default="4%"),
+        _f("history_periods","# of historical periods to use", type="number", default="6"),
+    ],
+    "finance-narrative": [
+        _f("ledger_name",    "Ledger",              lookup="ledgers",       required=True),
+        _f("period_start",   "Period Start",        type="date",            required=True),
+        _f("period_end",     "Period End",          type="date",            required=True),
+        _f("recipient_email","Email Recipient (optional)", type="text",     required=False),
+    ],
+    "finance-monthend": [
+        _f("ledger_name",    "Ledger",              lookup="ledgers",       required=True),
+        _f("period",         "Period",              lookup="gl_periods",    required=True),
+    ],
+}
+
 INSIGHT_BRIEFS = {
     "finance-anomaly": (
         "You are auditing GL journals for a CFO. From the Oracle response, identify anomalies: "
@@ -139,6 +348,8 @@ INSIGHT_BRIEFS = {
 class ErpAgentIn(BaseModel):
     prompt: str
     resource: Optional[str] = None
+    field_values: Optional[dict] = None     # Wizard-collected structured values
+    force_run: Optional[bool] = False        # Skip needs_input check (LLM-only fallback)
 
 
 class OracleDefaultsIn(BaseModel):
@@ -823,6 +1034,156 @@ def register(api: APIRouter, db, get_current_user, *,
             raise HTTPException(404, "No override for that user + agent")
         return {"ok": True}
 
+    # ---------------- Wizard: lookups, agent field schemas, recent values ----------------
+    async def _lookup_from_oracle(lookup_key: str, q: str, limit: int,
+                                   o_user: str, o_pass: str, o_base: str) -> tuple[list[dict], str]:
+        """Hit Oracle Fusion for a lookup. Returns (rows, status). status ∈
+        {'ok', 'auth_error', 'network_error', 'oracle_error'}."""
+        spec = LOOKUP_CATALOG.get(lookup_key)
+        if not spec:
+            return [], "oracle_error"
+        url = f"{o_base}{spec['path']}"
+        params: dict = {"limit": limit, "onlyData": "true"}
+        if q:
+            params["q"] = f"{spec['q']} LIKE '%{q}%'"
+        try:
+            async with httpx.AsyncClient(timeout=15, verify=False) as cx:
+                r = await cx.get(url, auth=(o_user, o_pass), params=params,
+                                 headers={"Accept": "application/json"})
+            if r.status_code == 401 or r.status_code == 403:
+                return [], "auth_error"
+            if r.status_code >= 400:
+                return [], "oracle_error"
+            data = r.json()
+            items = data.get("items") if isinstance(data, dict) else None
+            return (items or [])[:limit], "ok"
+        except (httpx.ConnectError, httpx.TimeoutException):
+            return [], "network_error"
+        except Exception:
+            return [], "oracle_error"
+
+    async def _lookup_values(lookup_key: str, q: str, limit: int, tid: str,
+                              o_user: str, o_pass: str, o_base: str) -> dict:
+        """Return ``{rows, source, status}`` where rows is shaped for the UI:
+        ``[{value, label, sub}, …]``. Hybrid caching:
+          - cache='long'  → 24h Mongo cache (per tenant)
+          - cache='short' → 60s Mongo cache (per tenant + q)
+        Falls back to cache if Oracle is unreachable.
+        """
+        spec = LOOKUP_CATALOG.get(lookup_key)
+        if not spec:
+            raise HTTPException(404, f"Unknown lookup: {lookup_key}")
+        ttl_seconds = 86400 if spec["cache"] == "long" else 60
+        cache_key = f"{lookup_key}:{tid}:{q.lower()}"
+        now = datetime.now(timezone.utc)
+        cached = await db.lookup_cache.find_one({"key": cache_key})
+        if cached:
+            fetched = cached.get("fetched_at")
+            # Mongo BSON datetimes come back naive; coerce to UTC for the diff
+            if hasattr(fetched, "tzinfo") and fetched.tzinfo is None:
+                fetched = fetched.replace(tzinfo=timezone.utc)
+            if fetched and (now - fetched).total_seconds() < ttl_seconds:
+                return {"rows": cached["rows"], "source": "cache", "status": "ok"}
+
+        items, status = await _lookup_from_oracle(lookup_key, q, limit, o_user, o_pass, o_base)
+        rows = [{
+            "value": (it.get(spec["id"]) if it.get(spec["id"]) is not None else it.get(spec["label"])),
+            "label": str(it.get(spec["label"], "")),
+            "sub":   str(it.get(spec["sub"], "")) if spec.get("sub") else "",
+        } for it in items if it.get(spec["label"]) is not None]
+        if status == "ok":
+            await db.lookup_cache.update_one(
+                {"key": cache_key},
+                {"$set": {"key": cache_key, "lookup_key": lookup_key, "tenant_id": tid,
+                          "q": q, "rows": rows, "fetched_at": now}},
+                upsert=True,
+            )
+            return {"rows": rows, "source": "oracle", "status": "ok"}
+
+        # Fallback to stale cache if Oracle is down
+        if cached:
+            return {"rows": cached["rows"], "source": "stale_cache", "status": status}
+        return {"rows": [], "source": "none", "status": status}
+
+    async def _record_recent_value(user_id: str, field_name: str, value, label: str = ""):
+        """Append a value to the user's recent list (max 5, most-recent first)."""
+        if value in (None, ""):
+            return
+        doc = await db.user_recent_values.find_one({"user_id": user_id, "field_name": field_name})
+        items = (doc or {}).get("items", [])
+        items = [i for i in items if i.get("value") != value]
+        items.insert(0, {"value": value, "label": label or str(value),
+                          "used_at": iso(now_utc())})
+        items = items[:5]
+        await db.user_recent_values.update_one(
+            {"user_id": user_id, "field_name": field_name},
+            {"$set": {"user_id": user_id, "field_name": field_name, "items": items}},
+            upsert=True,
+        )
+
+    @api.get("/erp-agents/agent-fields/{agent_key}")
+    async def get_agent_fields(agent_key: str, user: dict = Depends(get_current_user)):
+        """Return the wizard field schema for an agent plus user-defaults + recent values."""
+        tid = _tenant_id(user)
+        cfg = await _resolve_agent_cfg(tid, agent_key)
+        if not cfg:
+            raise HTTPException(404, "Unknown agent")
+        fields = AGENT_FIELDS.get(agent_key, [])
+        # Per-user recent values for any field that appears
+        recent_docs = await db.user_recent_values.find(
+            {"user_id": user["id"], "field_name": {"$in": [f["name"] for f in fields]}},
+            {"_id": 0},
+        ).to_list(50)
+        recent_map = {d["field_name"]: d["items"][:5] for d in recent_docs}
+        # Tenant default seeds (BU, Ledger, Currency, etc.)
+        profile = await db.user_oracle_profile.find_one({"user_id": user["id"]}) or {}
+        tenant = await db.oracle_settings.find_one({"_id": "default"}) or {}
+        default_for = {
+            "business_unit":  profile.get("business_unit") or tenant.get("business_unit") or "",
+            "procurement_bu": profile.get("procurement_bu") or tenant.get("procurement_bu") or "",
+            "legal_employer": profile.get("legal_employer") or tenant.get("legal_employer") or "",
+            "ledger_name":    profile.get("ledger_name") or tenant.get("ledger_name") or "",
+            "currency":       profile.get("default_currency") or tenant.get("default_currency") or "USD",
+            "country":        profile.get("default_country") or tenant.get("default_country") or "US",
+        }
+        enriched = []
+        for f in fields:
+            seed = default_for.get(f["name"])  # Match on field NAME
+            enriched.append({
+                **f,
+                "recent": recent_map.get(f["name"], []),
+                "tenant_default": seed or f.get("default", ""),
+            })
+        return {
+            "agent_key": agent_key, "agent_name": cfg["name"],
+            "fields": enriched,
+            "lookup_specs": {k: {"create_agent": v.get("create_agent")} for k, v in LOOKUP_CATALOG.items()},
+        }
+
+    @api.get("/erp-agents/lookups/{lookup_key}")
+    async def lookup_values_endpoint(lookup_key: str, q: str = "", limit: int = 20,
+                                      user: dict = Depends(get_current_user)):
+        """Searchable Oracle-backed dropdown source. Falls back to stale cache when
+        Oracle is unreachable."""
+        if lookup_key not in LOOKUP_CATALOG:
+            raise HTTPException(404, f"Unknown lookup: {lookup_key}")
+        tid = _tenant_id(user)
+        profile = await db.user_oracle_profile.find_one({"user_id": user["id"]}) or {}
+        o_user = profile.get("oracle_username") or oracle_user
+        o_pass = dec_secret(profile.get("oracle_password", "")) or oracle_pass
+        o_base = profile.get("oracle_base_url") or oracle_base
+        if not o_base or not o_user:
+            return {"rows": [], "source": "unconfigured", "status": "unconfigured",
+                    "message": "Set up your Oracle profile to enable live lookups."}
+        return await _lookup_values(lookup_key, q.strip(), min(limit, 50), tid, o_user, o_pass, o_base)
+
+    @api.get("/erp-agents/recent-values/{field_name}")
+    async def get_recent_values(field_name: str, user: dict = Depends(get_current_user)):
+        doc = await db.user_recent_values.find_one(
+            {"user_id": user["id"], "field_name": field_name}, {"_id": 0},
+        )
+        return {"items": (doc or {}).get("items", [])[:5]}
+
     @api.post("/erp-agents/{agent_key}/run")
     async def run_agent(agent_key: str, body: ErpAgentIn, user: dict = Depends(get_current_user)):
         tid = _tenant_id(user)
@@ -831,7 +1192,6 @@ def register(api: APIRouter, db, get_current_user, *,
             raise HTTPException(404, f"Unknown agent: {agent_key}")
         if not cfg["enabled"] and user.get("role") != "product_admin":
             raise HTTPException(403, "This agent is disabled for your tenant.")
-        # Per-user disable check
         if user.get("role") != "product_admin":
             disabled = await _user_disabled_keys(user["id"])
             if agent_key in disabled:
@@ -847,11 +1207,43 @@ def register(api: APIRouter, db, get_current_user, *,
         if not o_base or not o_user:
             return {"status": "unconfigured", "message": "Oracle Fusion credentials not configured. Set up your Oracle profile or backend/.env."}
 
+        # ============ Wizard: structured field collection ============
+        schema = AGENT_FIELDS.get(agent_key, [])
+        field_values = body.field_values or {}
+        if schema and not body.force_run:
+            # Missing required fields → ask the user for them
+            missing = []
+            for f in schema:
+                v = field_values.get(f["name"], "")
+                if f.get("required") and (v in (None, "")):
+                    missing.append(f["name"])
+            if missing:
+                return {
+                    "status": "needs_input",
+                    "agent_key": agent_key,
+                    "agent_name": cfg["name"],
+                    "missing_fields": missing,
+                    "field_values": field_values,
+                    "message": f"Please provide {len(missing)} more field(s) to run this agent.",
+                }
+
+        # If the wizard supplied structured values, persist them as 'recent' for next time.
+        for name, val in field_values.items():
+            await _record_recent_value(user["id"], name, val)
+
+        # Build the LLM prompt: original free-text + structured values (helps the LLM produce
+        # a precise Oracle payload).
+        merged_prompt = body.prompt or ""
+        if field_values:
+            extra = "\n".join(f"  - {k}: {v}" for k, v in field_values.items() if v not in (None, ""))
+            if extra:
+                merged_prompt = (merged_prompt + "\n\nStructured field values:\n" + extra).strip()
+
         rag_text = await _rag_context(tid, agent_key)
-        parsed = await llm_parse(cfg, body.prompt, defaults, rag_text)
+        parsed = await llm_parse(cfg, merged_prompt, defaults, rag_text)
         if "error" in parsed:
             return {"status": "llm_error", "message": parsed["error"], "parsed": parsed}
-        return await _execute_with_payload(agent_key, cfg, body.prompt, parsed, user,
+        return await _execute_with_payload(agent_key, cfg, merged_prompt, parsed, user,
                                             o_user, o_pass, tid, o_base=o_base, source="prompt")
 
     async def _execute_with_payload(agent_key: str, cfg: dict, prompt: str,

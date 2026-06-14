@@ -226,13 +226,13 @@ export default function HomePage() {
           <p className="text-[#555] mt-4 max-w-2xl">Transparent pricing: a one-time onboarding fee, a monthly subscription tier, and usage-based consumption. Here's what real customer profiles pay.</p>
           <div className="grid md:grid-cols-3 gap-6 mt-12 items-stretch">
             {[
-              { tag: "Customer A", seg: "UAE SME", stack: "Oracle Fusion Financials only", tier: "Starter",
+              { tag: "Customer A", seg: "SME", stack: "Oracle Fusion Financials only", tier: "Starter",
                 rows: [["One-time onboarding", "$2,500"], ["Monthly subscription (Starter)", "$499"], ["Consumption (800 queries)", "$45"]],
                 formula: "$2,500 + ($544 × 12)", total: "$9,028", highlight: false },
-              { tag: "Customer B", seg: "Mid-market GCC company", stack: "Oracle HCM + Financials", tier: "Growth",
+              { tag: "Customer B", seg: "Mid-Market company", stack: "Oracle HCM + Financials", tier: "Growth",
                 rows: [["One-time onboarding", "$7,500"], ["Monthly subscription (Growth)", "$1,499"], ["Consumption (4,000 queries/mo)", "$305"]],
                 formula: "$7,500 + ($1,804 × 12)", total: "$29,148", highlight: true },
-              { tag: "Customer C", seg: "Large UAE conglomerate", stack: "Oracle + SAP", tier: "Enterprise",
+              { tag: "Customer C", seg: "Large conglomerate", stack: "Oracle + SAP", tier: "Enterprise",
                 rows: [["One-time onboarding", "$20,000"], ["Monthly subscription (Enterprise)", "$7,500"], ["Consumption (20,000 queries/mo)", "$360"]],
                 formula: "$20,000 + ($7,860 × 12)", total: "$114,320", highlight: false },
             ].map((p) => (

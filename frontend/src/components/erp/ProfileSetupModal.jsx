@@ -23,6 +23,7 @@ export default function ProfileSetupModal() {
     if (setupOpen) {
       setForm({
         oracle_username: profile?.oracle_username || "",
+        oracle_base_url: profile?.oracle_base_url || "",
         procurement_bu: profile?.procurement_bu || "",
         business_unit: profile?.business_unit || "",
         legal_employer: profile?.legal_employer || "",

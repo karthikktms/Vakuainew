@@ -153,6 +153,7 @@ class OracleDefaultsIn(BaseModel):
 class UserOracleProfileIn(BaseModel):
     oracle_username: Optional[str] = ""
     oracle_password: Optional[str] = ""
+    oracle_base_url: Optional[str] = ""
     procurement_bu: Optional[str] = ""
     business_unit: Optional[str] = ""
     legal_employer: Optional[str] = ""
@@ -476,6 +477,9 @@ def register(api: APIRouter, db, get_current_user, *,
         has_password = bool(p.get("oracle_password"))
         out = {k: p.get(k, "") for k in DEFAULT_KEYS}
         out["oracle_username"] = p.get("oracle_username", "")
+        out["oracle_base_url"] = p.get("oracle_base_url", "")
+        # Effective URL = user override or server-wide env fallback (so users see what's live)
+        out["effective_base_url"] = p.get("oracle_base_url") or oracle_base
         out["has_password"] = has_password
         out["configured"] = bool(p.get("oracle_username") and (p.get("procurement_bu") or p.get("ledger_name") or p.get("business_unit")))
         return out
@@ -485,6 +489,9 @@ def register(api: APIRouter, db, get_current_user, *,
         existing = await db.user_oracle_profile.find_one({"user_id": user["id"]}) or {}
         doc = {k: getattr(body, k) or "" for k in DEFAULT_KEYS}
         doc["oracle_username"] = body.oracle_username or ""
+        # Normalise base URL: trim, strip trailing slash, allow blank → fall back to env
+        url = (body.oracle_base_url or "").strip().rstrip("/")
+        doc["oracle_base_url"] = url
         if body.oracle_password:
             doc["oracle_password"] = enc_secret(body.oracle_password)
         elif existing.get("oracle_password"):
@@ -494,7 +501,9 @@ def register(api: APIRouter, db, get_current_user, *,
         doc["user_id"] = user["id"]
         doc["updated_at"] = iso(now_utc())
         await db.user_oracle_profile.update_one({"user_id": user["id"]}, {"$set": doc}, upsert=True)
-        return {"ok": True, "configured": bool(doc["oracle_username"] and (doc["procurement_bu"] or doc["ledger_name"] or doc["business_unit"]))}
+        return {"ok": True,
+                "configured": bool(doc["oracle_username"] and (doc["procurement_bu"] or doc["ledger_name"] or doc["business_unit"])),
+                "effective_base_url": url or oracle_base}
 
     @api.post("/erp-agents/{agent_key}/run")
     async def run_agent(agent_key: str, body: ErpAgentIn, user: dict = Depends(get_current_user)):
@@ -506,7 +515,8 @@ def register(api: APIRouter, db, get_current_user, *,
 
         o_user = profile.get("oracle_username") or oracle_user
         o_pass = dec_secret(profile.get("oracle_password", "")) or oracle_pass
-        if not oracle_base or not o_user:
+        o_base = profile.get("oracle_base_url") or oracle_base
+        if not o_base or not o_user:
             return {"status": "unconfigured", "message": "Oracle Fusion credentials not configured. Set up your Oracle profile or backend/.env."}
 
         cfg = AGENT_MAP[agent_key]
@@ -517,17 +527,19 @@ def register(api: APIRouter, db, get_current_user, *,
         if "error" in parsed:
             return {"status": "llm_error", "message": parsed["error"], "parsed": parsed}
         return await _execute_with_payload(agent_key, cfg, body.prompt, parsed, user,
-                                            o_user, o_pass, tid, source="prompt")
+                                            o_user, o_pass, tid, o_base=o_base, source="prompt")
 
     async def _execute_with_payload(agent_key: str, cfg: dict, prompt: str,
                                      parsed: dict, user: dict,
                                      o_user: str, o_pass: str, tid: str,
-                                     source: str = "prompt") -> dict:
+                                     o_base: str = "", source: str = "prompt") -> dict:
         """Send a parsed Oracle payload to Fusion, persist the result + run insights + email.
 
         Shared by ``run_agent`` (LLM-parsed) and ``replay_saved_query`` (cached payload).
+        ``o_base`` is the effective Fusion base URL (per-user override or env fallback).
         """
-        url = f"{oracle_base}{cfg['path']}"
+        base_url = o_base or oracle_base
+        url = f"{base_url}{cfg['path']}"
         auth = (o_user, o_pass)
         headers = {"Content-Type": "application/vnd.oracle.adf.resourceitem+json", "Accept": "application/json"}
         try:
@@ -673,14 +685,15 @@ def register(api: APIRouter, db, get_current_user, *,
         profile = await db.user_oracle_profile.find_one({"user_id": user["id"]}) or {}
         o_user = profile.get("oracle_username") or oracle_user
         o_pass = dec_secret(profile.get("oracle_password", "")) or oracle_pass
-        if not oracle_base or not o_user:
+        o_base = profile.get("oracle_base_url") or oracle_base
+        if not o_base or not o_user:
             return {"status": "unconfigured",
                     "message": "Oracle Fusion credentials not configured."}
 
         cfg = AGENT_MAP[saved["agent_key"]]
         result = await _execute_with_payload(
             saved["agent_key"], cfg, saved["prompt"], saved["parsed_payload"],
-            user, o_user, o_pass, tid, source=f"saved_query:{sid}",
+            user, o_user, o_pass, tid, o_base=o_base, source=f"saved_query:{sid}",
         )
         await db.erp_saved_queries.update_one(
             {"id": sid, "tenant_id": tid},
@@ -774,13 +787,14 @@ def register(api: APIRouter, db, get_current_user, *,
         profile = await db.user_oracle_profile.find_one({"user_id": owner["id"]}) or {}
         o_user = profile.get("oracle_username") or oracle_user
         o_pass = dec_secret(profile.get("oracle_password", "")) or oracle_pass
+        o_base = profile.get("oracle_base_url") or oracle_base
         status = "unconfigured"
-        if oracle_base and o_user:
+        if o_base and o_user:
             cfg = AGENT_MAP.get(saved["agent_key"])
             if cfg:
                 result = await _execute_with_payload(
                     saved["agent_key"], cfg, saved["prompt"], saved["parsed_payload"],
-                    owner, o_user, o_pass, s["tenant_id"], source=f"schedule:{s['id']}",
+                    owner, o_user, o_pass, s["tenant_id"], o_base=o_base, source=f"schedule:{s['id']}",
                 )
                 status = result.get("status", "unknown")
                 await db.erp_saved_queries.update_one(

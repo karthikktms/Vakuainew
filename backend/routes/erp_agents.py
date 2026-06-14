@@ -170,6 +170,33 @@ class TestConnectionIn(BaseModel):
     oracle_password: Optional[str] = ""
 
 
+class TenantAgentConfigIn(BaseModel):
+    """Body for upserting a tenant-level agent override (or creating a custom agent).
+
+    For baked-in agents, blank fields mean "keep the baked-in default". For custom
+    agents, ``method``/``oracle_path``/``display_name`` are required.
+    """
+    method: Optional[Literal["GET", "POST"]] = None
+    oracle_path: Optional[str] = ""
+    display_name: Optional[str] = ""
+    required_hint: Optional[str] = ""
+    category: Optional[str] = ""
+    hint: Optional[str] = ""        # Prompt placeholder shown in the agent run modal
+    enabled: Optional[bool] = True
+
+
+class CustomAgentIn(TenantAgentConfigIn):
+    """Body for creating a brand-new tenant-scoped custom agent."""
+    agent_key: str
+    method: Literal["GET", "POST"]
+    oracle_path: str
+    display_name: str
+
+
+class UserAgentOverrideIn(BaseModel):
+    enabled: bool
+
+
 class ScheduleIn(BaseModel):
     saved_query_id: str
     cadence: Literal["daily", "weekly", "monthly"]
@@ -254,6 +281,52 @@ def register(api: APIRouter, db, get_current_user, *,
             return "co:" + company
         return user["id"]
 
+    def _require_product_admin(user: dict) -> None:
+        if user.get("role") != "product_admin":
+            raise HTTPException(403, "Only product_admin can configure the agent catalog")
+
+    async def _resolve_agent_cfg(tenant_id: str, agent_key: str) -> Optional[dict]:
+        """Return the merged effective config for an agent in a given tenant.
+
+        Precedence: tenant override (collection ``tenant_agent_config``) > baked-in
+        ``AGENT_MAP`` default. Returns ``None`` if neither knows about this key.
+        Output shape always includes: ``method, path, name, required, category,
+        hint, enabled, is_custom``.
+        """
+        override = await db.tenant_agent_config.find_one(
+            {"tenant_id": tenant_id, "agent_key": agent_key}, {"_id": 0},
+        )
+        base = AGENT_MAP.get(agent_key)
+        if not base and not override:
+            return None
+        merged = {
+            "agent_key": agent_key,
+            "method": (override or {}).get("method") or (base or {}).get("method", "GET"),
+            "path": (override or {}).get("oracle_path") or (base or {}).get("path", ""),
+            "name": (override or {}).get("display_name") or (base or {}).get("name", agent_key),
+            "required": (override or {}).get("required_hint") or (base or {}).get("required", ""),
+            "category": (override or {}).get("category") or (base or {}).get("category", "core"),
+            "hint": (override or {}).get("hint", "") or (base or {}).get("hint", ""),
+            "enabled": True if (override or {}).get("enabled", True) else False,
+            "is_custom": bool(override and override.get("is_custom")),
+            "overridden": bool(override),
+        }
+        return merged
+
+    async def _user_disabled_keys(user_id: str) -> set:
+        rows = await db.user_agent_overrides.find(
+            {"user_id": user_id, "enabled": False}, {"_id": 0, "agent_key": 1},
+        ).to_list(500)
+        return {r["agent_key"] for r in rows}
+
+    async def _all_agent_keys_for_tenant(tenant_id: str) -> list[str]:
+        """Union of baked-in + tenant-custom agent keys (de-duped, stable order)."""
+        custom_rows = await db.tenant_agent_config.find(
+            {"tenant_id": tenant_id, "is_custom": True}, {"_id": 0, "agent_key": 1},
+        ).to_list(500)
+        custom_keys = [r["agent_key"] for r in custom_rows]
+        return list(AGENT_MAP.keys()) + [k for k in custom_keys if k not in AGENT_MAP]
+
     def _summarize_record(agent_key: str, parsed: dict, oracle_record_id: str = "") -> str:
         """Compact one-line summary of a parsed Oracle payload, used as RAG context."""
         name = AGENT_MAP.get(agent_key, {}).get("name", agent_key)
@@ -296,13 +369,14 @@ def register(api: APIRouter, db, get_current_user, *,
         rows.reverse()  # chronological oldest → newest for the LLM
         return "\n".join(f"- [{(r.get('created_at') or '')[:10]}] {r['summary']}" for r in rows)
 
-    async def llm_parse(agent_key: str, prompt: str, defaults: dict, rag_text: str) -> dict:
+    async def llm_parse(cfg: dict, prompt: str, defaults: dict, rag_text: str) -> dict:
         if not emergent_key:
             return {"error": "LLM key not configured"}
         try:
             from emergentintegrations.llm.chat import LlmChat, UserMessage
-            agent_name = AGENT_MAP[agent_key]["name"]
-            required = AGENT_MAP[agent_key].get("required", "")
+            agent_name = cfg["name"]
+            required = cfg.get("required", "")
+            agent_key = cfg["agent_key"]
             d_text = _defaults_text(defaults)
             sys_msg = (
                 f"You are an Oracle Fusion Cloud ERP adapter for the '{agent_name}' agent. "
@@ -453,17 +527,34 @@ def register(api: APIRouter, db, get_current_user, *,
                     "message": f"SendGrid send failed: {e}", "recipient": recipient}
 
     @api.get("/erp-agents/catalog")
-    async def agent_catalog(_: dict = Depends(get_current_user)):
-        """List of all agents grouped by category. Used by the sidebar."""
+    async def agent_catalog(user: dict = Depends(get_current_user)):
+        """List of agents the *current user* can see, grouped by category.
+
+        Respects (1) per-tenant overrides + custom agents, (2) per-tenant
+        ``enabled`` flag, and (3) per-user disable overrides. ``product_admin``
+        users see every agent regardless of enabled state (so they can manage
+        disabled ones from the setup screen).
+        """
+        tid = _tenant_id(user)
+        is_pa = user.get("role") == "product_admin"
+        disabled_for_user = set() if is_pa else await _user_disabled_keys(user["id"])
+        keys = await _all_agent_keys_for_tenant(tid)
         out: dict[str, list] = {"core": [], "finance_efficiency": []}
-        for key, cfg in AGENT_MAP.items():
-            cat = cfg.get("category", "core")
+        for k in keys:
+            cfg = await _resolve_agent_cfg(tid, k)
+            if not cfg:
+                continue
+            if not is_pa and (not cfg["enabled"] or k in disabled_for_user):
+                continue
+            cat = cfg["category"]
             out.setdefault(cat, []).append({
-                "key": key,
+                "key": k,
                 "name": cfg["name"],
                 "method": cfg["method"],
                 "category": cat,
-                "purpose": cfg.get("purpose", ""),
+                "hint": cfg["hint"],
+                "purpose": (AGENT_MAP.get(k) or {}).get("purpose", ""),
+                "is_custom": cfg["is_custom"],
             })
         return out
 
@@ -575,10 +666,177 @@ def register(api: APIRouter, db, get_current_user, *,
                     "message": f"Connection test failed: {e}",
                     "base_url": base_url, "probe_path": probe_path}
 
+    # ---------------- Tenant Agent Setup (product_admin only) ----------------
+    @api.get("/erp-agents/tenant-config")
+    async def get_tenant_config(user: dict = Depends(get_current_user)):
+        """List every agent in this tenant — baked-in + custom — with effective config.
+
+        Visible to ``product_admin`` only. Each row shows ``effective`` (the values
+        actually used at runtime) and ``override`` (the tenant override doc, if any),
+        so the UI can show "Reset to default" for overridden rows.
+        """
+        _require_product_admin(user)
+        tid = _tenant_id(user)
+        keys = await _all_agent_keys_for_tenant(tid)
+        overrides = {r["agent_key"]: r for r in await db.tenant_agent_config.find(
+            {"tenant_id": tid}, {"_id": 0},
+        ).to_list(500)}
+        out = []
+        for k in keys:
+            cfg = await _resolve_agent_cfg(tid, k)
+            if not cfg:
+                continue
+            base = AGENT_MAP.get(k) or {}
+            out.append({
+                "agent_key": k,
+                "effective": cfg,
+                "override": overrides.get(k),
+                "baked_in_default": {
+                    "method": base.get("method", ""),
+                    "oracle_path": base.get("path", ""),
+                    "display_name": base.get("name", ""),
+                    "required_hint": base.get("required", ""),
+                    "category": base.get("category", "core"),
+                } if base else None,
+            })
+        return out
+
+    @api.put("/erp-agents/tenant-config/{agent_key}")
+    async def upsert_tenant_config(agent_key: str, body: TenantAgentConfigIn,
+                                    user: dict = Depends(get_current_user)):
+        """Upsert a tenant-level override for a baked-in agent. ``product_admin`` only.
+
+        Custom agents are created via ``POST /erp-agents/tenant-config`` instead.
+        """
+        _require_product_admin(user)
+        if agent_key not in AGENT_MAP:
+            raise HTTPException(404, "Unknown baked-in agent_key — use POST /erp-agents/tenant-config to create a custom agent.")
+        tid = _tenant_id(user)
+        doc = body.model_dump(exclude_unset=False)
+        doc.update({
+            "tenant_id": tid, "agent_key": agent_key,
+            "is_custom": False, "updated_at": iso(now_utc()),
+            "updated_by": user.get("email", ""),
+        })
+        await db.tenant_agent_config.update_one(
+            {"tenant_id": tid, "agent_key": agent_key},
+            {"$set": doc, "$setOnInsert": {"id": new_id(), "created_at": iso(now_utc())}},
+            upsert=True,
+        )
+        return {"ok": True, "effective": await _resolve_agent_cfg(tid, agent_key)}
+
+    @api.post("/erp-agents/tenant-config")
+    async def create_custom_agent(body: CustomAgentIn, user: dict = Depends(get_current_user)):
+        """Create a brand-new tenant-scoped custom agent. ``product_admin`` only.
+
+        ``agent_key`` must not collide with a baked-in key or an existing custom one
+        in this tenant.
+        """
+        _require_product_admin(user)
+        ak = body.agent_key.strip()
+        if not ak or not _re.match(r"^[a-z0-9][a-z0-9-]{2,40}$", ak):
+            raise HTTPException(400, "agent_key must be 3-40 chars, lowercase letters/digits/hyphens, starting with letter or digit.")
+        if ak in AGENT_MAP:
+            raise HTTPException(409, "agent_key collides with a baked-in agent.")
+        tid = _tenant_id(user)
+        if await db.tenant_agent_config.find_one({"tenant_id": tid, "agent_key": ak}):
+            raise HTTPException(409, "agent_key already exists for this tenant.")
+        doc = body.model_dump()
+        doc.update({
+            "id": new_id(), "tenant_id": tid, "agent_key": ak,
+            "is_custom": True, "category": doc.get("category") or "core",
+            "created_at": iso(now_utc()), "updated_at": iso(now_utc()),
+            "created_by": user.get("email", ""),
+        })
+        await db.tenant_agent_config.insert_one(doc)
+        return {"ok": True, "effective": await _resolve_agent_cfg(tid, ak)}
+
+    @api.delete("/erp-agents/tenant-config/{agent_key}")
+    async def delete_tenant_config(agent_key: str, user: dict = Depends(get_current_user)):
+        """Remove a tenant override. For baked-in agents this reverts to defaults;
+        for custom agents it deletes the agent entirely."""
+        _require_product_admin(user)
+        tid = _tenant_id(user)
+        res = await db.tenant_agent_config.delete_one({"tenant_id": tid, "agent_key": agent_key})
+        if not res.deleted_count:
+            raise HTTPException(404, "No tenant override for that agent_key")
+        return {"ok": True}
+
+    # ---------------- Per-user agent visibility (product_admin only) ----------------
+    @api.get("/erp-agents/admin/users")
+    async def list_tenant_users(user: dict = Depends(get_current_user)):
+        """List every user in the product_admin's tenant + their Oracle profile state
+        + their per-user agent overrides. ``product_admin`` only."""
+        _require_product_admin(user)
+        tid = _tenant_id(user)
+        # Match by company-level tenant_id: all users whose company normalises to the same tenant_id
+        users = await db.users.find({}, {"_id": 0, "password_hash": 0}).to_list(1000)
+        same_tenant = []
+        for u in users:
+            comp = (u.get("company") or "").strip().lower()
+            u_tid = "co:" + comp if comp else u["id"]
+            if u_tid != tid:
+                continue
+            profile = await db.user_oracle_profile.find_one({"user_id": u["id"]}, {"_id": 0}) or {}
+            overrides = await db.user_agent_overrides.find(
+                {"user_id": u["id"]}, {"_id": 0, "agent_key": 1, "enabled": 1},
+            ).to_list(500)
+            same_tenant.append({
+                "id": u["id"], "email": u["email"], "name": u.get("name", ""),
+                "company": u.get("company", ""), "role": u.get("role", "user"),
+                "tenant_id": u_tid,
+                "oracle_profile_configured": bool(profile.get("oracle_username")),
+                "oracle_base_url": profile.get("oracle_base_url", ""),
+                "agent_overrides": overrides,
+            })
+        return same_tenant
+
+    @api.put("/erp-agents/admin/users/{user_id}/agent-overrides/{agent_key}")
+    async def set_user_agent_override(user_id: str, agent_key: str, body: UserAgentOverrideIn,
+                                       user: dict = Depends(get_current_user)):
+        _require_product_admin(user)
+        target = await db.users.find_one({"id": user_id}, {"_id": 0})
+        if not target:
+            raise HTTPException(404, "User not found")
+        tid = _tenant_id(user)
+        tcomp = (target.get("company") or "").strip().lower()
+        t_tid = "co:" + tcomp if tcomp else target["id"]
+        if t_tid != tid:
+            raise HTTPException(403, "User is not in your tenant")
+        cfg = await _resolve_agent_cfg(tid, agent_key)
+        if not cfg:
+            raise HTTPException(400, "Unknown agent_key")
+        await db.user_agent_overrides.update_one(
+            {"user_id": user_id, "agent_key": agent_key},
+            {"$set": {"enabled": bool(body.enabled), "updated_at": iso(now_utc()),
+                      "updated_by": user.get("email", "")}},
+            upsert=True,
+        )
+        return {"ok": True, "enabled": bool(body.enabled)}
+
+    @api.delete("/erp-agents/admin/users/{user_id}/agent-overrides/{agent_key}")
+    async def clear_user_agent_override(user_id: str, agent_key: str,
+                                         user: dict = Depends(get_current_user)):
+        _require_product_admin(user)
+        res = await db.user_agent_overrides.delete_one({"user_id": user_id, "agent_key": agent_key})
+        if not res.deleted_count:
+            raise HTTPException(404, "No override for that user + agent")
+        return {"ok": True}
+
     @api.post("/erp-agents/{agent_key}/run")
     async def run_agent(agent_key: str, body: ErpAgentIn, user: dict = Depends(get_current_user)):
-        if agent_key not in AGENT_MAP:
+        tid = _tenant_id(user)
+        cfg = await _resolve_agent_cfg(tid, agent_key)
+        if not cfg:
             raise HTTPException(404, f"Unknown agent: {agent_key}")
+        if not cfg["enabled"] and user.get("role") != "product_admin":
+            raise HTTPException(403, "This agent is disabled for your tenant.")
+        # Per-user disable check
+        if user.get("role") != "product_admin":
+            disabled = await _user_disabled_keys(user["id"])
+            if agent_key in disabled:
+                raise HTTPException(403, "This agent is disabled for your user account.")
+
         tenant = await db.oracle_settings.find_one({"_id": "default"}) or {}
         profile = await db.user_oracle_profile.find_one({"user_id": user["id"]}) or {}
         defaults = {k: (profile.get(k) or tenant.get(k) or "") for k in DEFAULT_KEYS}
@@ -589,11 +847,8 @@ def register(api: APIRouter, db, get_current_user, *,
         if not o_base or not o_user:
             return {"status": "unconfigured", "message": "Oracle Fusion credentials not configured. Set up your Oracle profile or backend/.env."}
 
-        cfg = AGENT_MAP[agent_key]
-        # Pull tenant-scoped RAG context (sub-tenancy: company-level if available, else user.id)
-        tid = _tenant_id(user)
         rag_text = await _rag_context(tid, agent_key)
-        parsed = await llm_parse(agent_key, body.prompt, defaults, rag_text)
+        parsed = await llm_parse(cfg, body.prompt, defaults, rag_text)
         if "error" in parsed:
             return {"status": "llm_error", "message": parsed["error"], "parsed": parsed}
         return await _execute_with_payload(agent_key, cfg, body.prompt, parsed, user,
@@ -682,7 +937,9 @@ def register(api: APIRouter, db, get_current_user, *,
         """
         q = {"tenant_id": _tenant_id(user)}
         if agent_key:
-            if agent_key not in AGENT_MAP:
+            tid = _tenant_id(user)
+            cfg = await _resolve_agent_cfg(tid, agent_key)
+            if not cfg:
                 raise HTTPException(400, "Unknown agent_key")
             q["agent_key"] = agent_key
         return await db.erp_records.find(q, {"_id": 0}).sort("created_at", -1).limit(min(limit, 500)).to_list(min(limit, 500))
@@ -703,7 +960,9 @@ def register(api: APIRouter, db, get_current_user, *,
         Replay later via POST /api/erp-agents/saved-queries/{id}/replay.
         """
         agent_key = body.get("agent_key")
-        if agent_key not in AGENT_MAP:
+        tid = _tenant_id(user)
+        cfg = await _resolve_agent_cfg(tid, agent_key) if agent_key else None
+        if not cfg:
             raise HTTPException(400, "Unknown agent_key")
         label = (body.get("label") or "").strip()[:120]
         prompt = (body.get("prompt") or "").strip()
@@ -712,9 +971,9 @@ def register(api: APIRouter, db, get_current_user, *,
             raise HTTPException(400, "label, prompt, and parsed_payload (object) are required")
         doc = {
             "id": new_id(),
-            "tenant_id": _tenant_id(user),
+            "tenant_id": tid,
             "agent_key": agent_key,
-            "agent_name": AGENT_MAP[agent_key]["name"],
+            "agent_name": cfg["name"],
             "label": label,
             "prompt": prompt,
             "parsed_payload": parsed,
@@ -732,7 +991,8 @@ def register(api: APIRouter, db, get_current_user, *,
                                  user: dict = Depends(get_current_user)):
         q = {"tenant_id": _tenant_id(user)}
         if agent_key:
-            if agent_key not in AGENT_MAP:
+            cfg = await _resolve_agent_cfg(q["tenant_id"], agent_key)
+            if not cfg:
                 raise HTTPException(400, "Unknown agent_key")
             q["agent_key"] = agent_key
         return await db.erp_saved_queries.find(q, {"_id": 0}).sort("created_at", -1).limit(200).to_list(200)
@@ -760,7 +1020,9 @@ def register(api: APIRouter, db, get_current_user, *,
             return {"status": "unconfigured",
                     "message": "Oracle Fusion credentials not configured."}
 
-        cfg = AGENT_MAP[saved["agent_key"]]
+        cfg = await _resolve_agent_cfg(tid, saved["agent_key"])
+        if not cfg:
+            raise HTTPException(400, "Saved query references an unknown agent.")
         result = await _execute_with_payload(
             saved["agent_key"], cfg, saved["prompt"], saved["parsed_payload"],
             user, o_user, o_pass, tid, o_base=o_base, source=f"saved_query:{sid}",
@@ -860,7 +1122,7 @@ def register(api: APIRouter, db, get_current_user, *,
         o_base = profile.get("oracle_base_url") or oracle_base
         status = "unconfigured"
         if o_base and o_user:
-            cfg = AGENT_MAP.get(saved["agent_key"])
+            cfg = await _resolve_agent_cfg(s["tenant_id"], saved["agent_key"])
             if cfg:
                 result = await _execute_with_payload(
                     saved["agent_key"], cfg, saved["prompt"], saved["parsed_payload"],

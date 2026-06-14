@@ -17,7 +17,7 @@ from pydantic import BaseModel, EmailStr
 
 class RoleUpdateIn(BaseModel):
     email: EmailStr
-    role: Literal["admin", "maker", "checker", "user"]
+    role: Literal["admin", "maker", "checker", "user", "product_admin"]
 
 
 def register(api: APIRouter, db, get_current_user, *, iso, now_utc) -> None:

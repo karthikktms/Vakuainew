@@ -17,6 +17,8 @@ import ApprovalsPage from "@/pages/ApprovalsPage";
 import BankGuaranteePage from "@/pages/BankGuaranteePage";
 import LetterOfCreditPage from "@/pages/LetterOfCreditPage";
 import AutomationsPage from "@/pages/AutomationsPage";
+import AgentSetupPage from "@/pages/admin/AgentSetupPage";
+import UsersAccessPage from "@/pages/admin/UsersAccessPage";
 import AlmDashboardPage from "@/pages/alm/AlmDashboardPage";
 import ProductMasterPage from "@/pages/alm/ProductMasterPage";
 import SiteMasterPage from "@/pages/alm/SiteMasterPage";
@@ -77,6 +79,8 @@ export default function App() {
             <Route path="/bank-guarantees" element={<Protected><BankGuaranteePage /></Protected>} />
             <Route path="/letters-of-credit" element={<Protected><LetterOfCreditPage /></Protected>} />
             <Route path="/automations" element={<Protected><AutomationsPage /></Protected>} />
+            <Route path="/admin/agent-setup" element={<Protected><AgentSetupPage /></Protected>} />
+            <Route path="/admin/users" element={<Protected><UsersAccessPage /></Protected>} />
             <Route path="/alm/dashboard" element={<Protected><AlmDashboardPage /></Protected>} />
             <Route path="/alm/products" element={<Protected><ProductMasterPage /></Protected>} />
             <Route path="/alm/sites" element={<Protected><SiteMasterPage /></Protected>} />

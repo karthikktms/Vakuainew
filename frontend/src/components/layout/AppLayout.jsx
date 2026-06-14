@@ -1,7 +1,7 @@
 import React from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
-import { useErp, AGENTS } from "@/context/ErpContext";
+import { useErp } from "@/context/ErpContext";
 import {
   ChartLine, Vault, HandCoins, ListBullets, CurrencyCircleDollar,
   Bank, ArrowsClockwise, SignOut, ShieldCheck,
@@ -12,6 +12,7 @@ import {
   Wallet, Package, MapPin, ListChecks,
   Cube, Buildings, Truck, ClipboardText as ClipboardIcon,
   Wrench, ArrowsOut, Coins, Archive,
+  Gear,
 } from "@phosphor-icons/react";
 import ProfileSetupModal from "@/components/erp/ProfileSetupModal";
 import AgentRunModal from "@/components/erp/AgentRunModal";
@@ -72,19 +73,21 @@ const AGENT_ICONS = {
 
 export default function AppLayout({ children }) {
   const { user, logout } = useAuth();
-  const { launchAgent } = useErp();
+  const { launchAgent, agents } = useErp();
   const nav = useNavigate();
   const [erpOpen, setErpOpen] = React.useState(true);
   const [finOpen, setFinOpen] = React.useState(true);
   const [almOpen, setAlmOpen] = React.useState(true);
   const [treasuryOpen, setTreasuryOpen] = React.useState(true);
+  const [adminOpen, setAdminOpen] = React.useState(true);
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   const closeMobile = () => setMobileOpen(false);
 
-  // Split agents by category for sidebar grouping
-  const coreAgents = AGENTS.filter((a) => (a.category || "core") === "core");
-  const financeAgents = AGENTS.filter((a) => a.category === "finance_efficiency");
+  // Dynamic agent catalog (filtered server-side per tenant/user)
+  const coreAgents = agents.filter((a) => a.category === "core");
+  const financeAgents = agents.filter((a) => a.category === "finance_efficiency");
+  const isProductAdmin = user?.role === "product_admin";
 
   const navItemClass = ({ isActive }) =>
     `flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-colors ${
@@ -127,6 +130,36 @@ export default function AppLayout({ children }) {
             </button>
           </div>
           <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
+            {/* 0) Admin Console group — product_admin only */}
+            {isProductAdmin && (
+              <div className="pb-3 mb-2 border-b border-gray-200">
+                <button
+                  onClick={() => setAdminOpen((o) => !o)}
+                  data-testid="admin-group-toggle"
+                  className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-[#0020C2] hover:text-gray-900"
+                >
+                  <span className="flex items-center gap-2">
+                    <Gear size={14} weight="fill" className="text-[#0020C2]" /> Admin Console
+                  </span>
+                  <CaretDown size={12} weight="bold" className={`transition-transform ${adminOpen ? "" : "-rotate-90"}`} />
+                </button>
+                {adminOpen && (
+                  <div className="mt-1 space-y-0.5" data-testid="admin-group">
+                    <NavLink to="/admin/agent-setup" data-testid="nav-admin-agent-setup"
+                      className={navItemClass} onClick={closeMobile}>
+                      <Sparkle size={16} weight="bold" />
+                      <span>Agent Setup</span>
+                    </NavLink>
+                    <NavLink to="/admin/users" data-testid="nav-admin-users"
+                      className={navItemClass} onClick={closeMobile}>
+                      <Users size={16} weight="bold" />
+                      <span>Users & Access</span>
+                    </NavLink>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* 1) ERP AI Agents group (first) */}
             <div>
               <button

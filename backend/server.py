@@ -280,6 +280,25 @@ async def _init_db():
     except Exception as e:
         log.warning("Admin seed skipped: %s", e)
 
+    # Seed product_admin (tenant-level master who configures the ERP agent catalog)
+    try:
+        product_email = os.environ.get("PRODUCT_ADMIN_EMAIL", "product@treasury.com")
+        product_password = os.environ.get("PRODUCT_ADMIN_PASSWORD", "product123")
+        existing = await db.users.find_one({"email": product_email})
+        if not existing:
+            await db.users.insert_one({
+                "id": new_id(),
+                "email": product_email,
+                "name": "Product Admin",
+                "company": "Treasury Corp",
+                "role": "product_admin",
+                "password_hash": hash_password(product_password),
+                "created_at": iso(now_utc()),
+            })
+            log.info("Seeded product_admin: %s", product_email)
+    except Exception as e:
+        log.warning("Product admin seed skipped: %s", e)
+
     # Seed currencies
     try:
         for c in DEFAULT_CURRENCIES:

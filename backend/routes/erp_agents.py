@@ -501,6 +501,18 @@ class UserMenusIn(BaseModel):
     menus: list[str]
 
 
+class UserRoleIn(BaseModel):
+    role: Literal["product_admin", "admin", "maker", "checker", "user"]
+
+
+class InviteUserIn(BaseModel):
+    email: str
+    name: str
+    password: str
+    role: Literal["product_admin", "admin", "maker", "checker", "user"] = "user"
+    company: Optional[str] = ""
+
+
 class LlmChoiceIn(BaseModel):
     provider: Literal["anthropic", "openai", "google"]
     id: str
@@ -1096,32 +1108,30 @@ def register(api: APIRouter, db, get_current_user, *,
     # ---------------- Per-user agent visibility (product_admin only) ----------------
     @api.get("/erp-agents/admin/users")
     async def list_tenant_users(user: dict = Depends(get_current_user)):
-        """List every user in the product_admin's tenant + their Oracle profile state
-        + their per-user agent overrides. ``product_admin`` only."""
+        """List every user in the system (product_admin is the SaaS owner and
+        manages all tenants). Includes Oracle profile state, per-user agent
+        overrides, and allowed_menus. ``product_admin`` only."""
         _require_product_admin(user)
-        tid = _tenant_id(user)
-        # Match by company-level tenant_id: all users whose company normalises to the same tenant_id
-        users = await db.users.find({}, {"_id": 0, "password_hash": 0}).to_list(1000)
-        same_tenant = []
+        users = await db.users.find({}, {"_id": 0, "password_hash": 0}).sort("created_at", -1).to_list(5000)
+        out = []
         for u in users:
             comp = (u.get("company") or "").strip().lower()
             u_tid = "co:" + comp if comp else u["id"]
-            if u_tid != tid:
-                continue
             profile = await db.user_oracle_profile.find_one({"user_id": u["id"]}, {"_id": 0}) or {}
             overrides = await db.user_agent_overrides.find(
                 {"user_id": u["id"]}, {"_id": 0, "agent_key": 1, "enabled": 1},
             ).to_list(500)
-            same_tenant.append({
+            out.append({
                 "id": u["id"], "email": u["email"], "name": u.get("name", ""),
                 "company": u.get("company", ""), "role": u.get("role", "user"),
                 "tenant_id": u_tid,
+                "created_at": u.get("created_at"),
                 "oracle_profile_configured": bool(profile.get("oracle_username")),
                 "oracle_base_url": profile.get("oracle_base_url", ""),
                 "agent_overrides": overrides,
                 "allowed_menus": u.get("allowed_menus") or default_menus_for_role(u.get("role", "user")),
             })
-        return same_tenant
+        return out
 
     @api.put("/erp-agents/admin/users/{user_id}/agent-overrides/{agent_key}")
     async def set_user_agent_override(user_id: str, agent_key: str, body: UserAgentOverrideIn,
@@ -1130,12 +1140,12 @@ def register(api: APIRouter, db, get_current_user, *,
         target = await db.users.find_one({"id": user_id}, {"_id": 0})
         if not target:
             raise HTTPException(404, "User not found")
-        tid = _tenant_id(user)
+        # Resolve agent config using the target's tenant so the visibility check
+        # uses *their* catalog (not the product admin's). product_admin manages
+        # all tenants — no cross-tenant guard.
         tcomp = (target.get("company") or "").strip().lower()
         t_tid = "co:" + tcomp if tcomp else target["id"]
-        if t_tid != tid:
-            raise HTTPException(403, "User is not in your tenant")
-        cfg = await _resolve_agent_cfg(tid, agent_key)
+        cfg = await _resolve_agent_cfg(t_tid, agent_key)
         if not cfg:
             raise HTTPException(400, "Unknown agent_key")
         await db.user_agent_overrides.update_one(
@@ -1177,11 +1187,6 @@ def register(api: APIRouter, db, get_current_user, *,
         target = await db.users.find_one({"id": user_id}, {"_id": 0})
         if not target:
             raise HTTPException(404, "User not found")
-        tid = _tenant_id(user)
-        tcomp = (target.get("company") or "").strip().lower()
-        t_tid = "co:" + tcomp if tcomp else target["id"]
-        if t_tid != tid:
-            raise HTTPException(403, "User is not in your tenant")
         clean = [m for m in body.menus if m in ALL_MENU_KEYS]
         # If target is a product_admin we never strip the admin console from them;
         # they always retain access to the configuration surface that defines this list.
@@ -1193,6 +1198,81 @@ def register(api: APIRouter, db, get_current_user, *,
                       "menus_updated_by": user.get("email", "")}},
         )
         return {"ok": True, "allowed_menus": clean}
+
+    # ---------------- Role + Invite (product_admin only) ----------------
+    @api.put("/erp-agents/admin/users/{user_id}/role")
+    async def set_user_role(user_id: str, body: UserRoleIn,
+                             user: dict = Depends(get_current_user)):
+        """Update a user's role. ``product_admin`` only.
+
+        When promoting to ``product_admin`` we also ensure the admin menu is
+        included in their allowed_menus so they don't lock themselves out.
+        When demoting from ``product_admin`` we strip the admin menu (unless
+        they kept it explicitly via the menu setter)."""
+        _require_product_admin(user)
+        target = await db.users.find_one({"id": user_id}, {"_id": 0})
+        if not target:
+            raise HTTPException(404, "User not found")
+        if target["id"] == user["id"] and body.role != "product_admin":
+            raise HTTPException(400, "Cannot demote yourself")
+        new_role = body.role
+        update = {"role": new_role, "role_updated_at": iso(now_utc()),
+                  "role_updated_by": user.get("email", "")}
+        # Keep allowed_menus consistent with role defaults if not already set
+        # appropriately (admin menu visibility).
+        current_menus = target.get("allowed_menus") or default_menus_for_role(target.get("role", "user"))
+        if new_role == "product_admin" and "admin" not in current_menus:
+            update["allowed_menus"] = current_menus + ["admin"]
+        elif new_role != "product_admin" and "admin" in current_menus:
+            update["allowed_menus"] = [m for m in current_menus if m != "admin"]
+        await db.users.update_one({"id": user_id}, {"$set": update})
+        return {"ok": True, "role": new_role}
+
+    @api.post("/erp-agents/admin/users")
+    async def invite_user(body: InviteUserIn, user: dict = Depends(get_current_user)):
+        """Create a new user with role, company, and an initial password.
+        ``product_admin`` only. Returns the created user (without password hash).
+        The product_admin shares the initial password with the invitee manually
+        — no email is sent."""
+        _require_product_admin(user)
+        email = body.email.lower().strip()
+        if not email or "@" not in email:
+            raise HTTPException(400, "Invalid email")
+        if await db.users.find_one({"email": email}):
+            raise HTTPException(400, "Email already registered")
+        from server import hash_password  # local import to avoid circulars at module load
+        role = body.role
+        menus = default_menus_for_role(role)
+        new_user = {
+            "id": new_id(),
+            "email": email,
+            "name": body.name.strip(),
+            "company": (body.company or "").strip(),
+            "role": role,
+            "allowed_menus": menus,
+            "password_hash": hash_password(body.password),
+            "created_at": iso(now_utc()),
+            "created_by": user.get("email", ""),
+        }
+        await db.users.insert_one(new_user)
+        new_user.pop("password_hash", None)
+        new_user.pop("_id", None)
+        return {"ok": True, "user": new_user}
+
+    @api.delete("/erp-agents/admin/users/{user_id}")
+    async def delete_user(user_id: str, user: dict = Depends(get_current_user)):
+        """Delete a user. ``product_admin`` only. Cannot delete yourself."""
+        _require_product_admin(user)
+        if user_id == user["id"]:
+            raise HTTPException(400, "Cannot delete yourself")
+        target = await db.users.find_one({"id": user_id}, {"_id": 0, "email": 1})
+        if not target:
+            raise HTTPException(404, "User not found")
+        await db.users.delete_one({"id": user_id})
+        # Best-effort cleanup of related data
+        await db.user_agent_overrides.delete_many({"user_id": user_id})
+        await db.user_oracle_profile.delete_many({"user_id": user_id})
+        return {"ok": True, "deleted": target.get("email")}
 
     # ---------------- LLM Settings (product + tenant, product_admin only) ----------------
     async def _resolve_llm_choice(tid: str, purpose: str) -> dict:

@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import api from "@/lib/api";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { CheckCircle, Prohibit, ShieldCheck, X, ArrowCounterClockwise, SquaresFour } from "@phosphor-icons/react";
+import {
+  CheckCircle, Prohibit, ShieldCheck, X, ArrowCounterClockwise,
+  SquaresFour, UserPlus, Trash, MagnifyingGlass,
+} from "@phosphor-icons/react";
 
 const ROLE_COLOR = {
   product_admin: "border-[#0020C2] bg-blue-50 text-[#0020C2]",
@@ -10,14 +13,114 @@ const ROLE_COLOR = {
   checker: "border-teal-300 bg-teal-50 text-teal-700",
   user: "border-gray-300 bg-gray-50 text-gray-700",
 };
+const ROLES = ["product_admin", "admin", "maker", "checker", "user"];
 
+// ----- Inline role picker -----------------------------------------------------
+const RolePicker = ({ user, onChanged }) => {
+  const [busy, setBusy] = useState(false);
+  const change = async (e) => {
+    const next = e.target.value;
+    if (next === user.role) return;
+    setBusy(true);
+    try {
+      await api.put(`/erp-agents/admin/users/${user.id}/role`, { role: next });
+      await onChanged();
+    } finally { setBusy(false); }
+  };
+  return (
+    <select
+      value={user.role}
+      disabled={busy}
+      onChange={change}
+      data-testid={`user-role-${user.id}`}
+      className={`text-[10px] font-bold tracking-wider uppercase border px-2 py-1 bg-white cursor-pointer ${ROLE_COLOR[user.role] || ROLE_COLOR.user}`}
+    >
+      {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
+    </select>
+  );
+};
+
+// ----- Invite-user modal ------------------------------------------------------
+const InviteModal = ({ onClose, onInvited }) => {
+  const [form, setForm] = useState({ email: "", name: "", password: "", role: "user", company: "" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true); setErr("");
+    try {
+      await api.post("/erp-agents/admin/users", form);
+      await onInvited();
+      onClose();
+    } catch (e2) {
+      setErr(e2?.response?.data?.detail || "Invite failed");
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="fixed inset-0 bg-black/60 z-[70] flex items-center justify-center p-6" onClick={onClose}>
+      <form onSubmit={submit} onClick={(e) => e.stopPropagation()}
+        className="bg-white text-gray-900 max-w-md w-full border border-gray-300"
+        data-testid="invite-user-modal">
+        <div className="p-5 border-b border-gray-200 flex items-start justify-between">
+          <div>
+            <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-[#0020C2] flex items-center gap-1.5">
+              <UserPlus size={12} weight="fill" /> Invite User
+            </div>
+            <h3 className="text-xl font-black tracking-tight mt-1">Add new user</h3>
+            <div className="text-[11px] text-gray-500 mt-0.5">Share the initial password with them — no email is sent.</div>
+          </div>
+          <button type="button" onClick={onClose}><X size={18} /></button>
+        </div>
+        <div className="p-5 space-y-3">
+          {["email", "name", "password", "company"].map((k) => (
+            <div key={k}>
+              <label className="text-[10px] tracking-[0.18em] uppercase font-bold text-gray-500">{k}</label>
+              <input
+                required={k !== "company"}
+                type={k === "password" ? "password" : k === "email" ? "email" : "text"}
+                value={form[k]}
+                onChange={(e) => setForm({ ...form, [k]: e.target.value })}
+                data-testid={`invite-${k}`}
+                className="mt-1 w-full border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:border-[#0020C2]"
+              />
+            </div>
+          ))}
+          <div>
+            <label className="text-[10px] tracking-[0.18em] uppercase font-bold text-gray-500">Role</label>
+            <select
+              value={form.role}
+              onChange={(e) => setForm({ ...form, role: e.target.value })}
+              data-testid="invite-role"
+              className="mt-1 w-full border border-gray-300 px-3 py-2 text-sm bg-white"
+            >
+              {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
+            </select>
+          </div>
+          {err && <div className="text-[12px] text-[#DC2626] font-semibold" data-testid="invite-error">{err}</div>}
+        </div>
+        <div className="p-5 border-t border-gray-200 flex items-center justify-end gap-2">
+          <button type="button" onClick={onClose}
+            className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider border border-gray-300">
+            Cancel
+          </button>
+          <button type="submit" disabled={busy}
+            data-testid="invite-submit"
+            className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider bg-[#0020C2] text-white">
+            {busy ? "Inviting…" : "Invite user"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};
+
+// ----- Per-user overrides drawer ----------------------------------------------
 const UserOverrideDrawer = ({ user, catalog, menuCatalog, onClose, onSaved }) => {
   const overrides = (user.agent_overrides || []).reduce((m, o) => { m[o.agent_key] = o.enabled; return m; }, {});
   const [busy, setBusy] = useState("");
   const [menus, setMenus] = useState(user.allowed_menus || []);
   const [savingMenus, setSavingMenus] = useState(false);
 
-  // Re-sync local menu state when the parent refetches.
   useEffect(() => { setMenus(user.allowed_menus || []); }, [user]);
 
   const set = async (agent_key, enabled) => {
@@ -58,13 +161,12 @@ const UserOverrideDrawer = ({ user, catalog, menuCatalog, onClose, onSaved }) =>
               <ShieldCheck size={12} weight="fill" /> Per-User Access
             </div>
             <h3 className="text-2xl font-black tracking-tight mt-1">{user.name || user.email}</h3>
-            <div className="text-xs text-gray-500 font-mono mt-1">{user.email} · {user.role}</div>
+            <div className="text-xs text-gray-500 font-mono mt-1">{user.email} · {user.role} · {user.company || "no-company"}</div>
           </div>
           <button onClick={onClose} data-testid="user-overrides-close"><X size={18} /></button>
         </div>
 
         <div className="p-6 space-y-6">
-          {/* Main Menu Access -------------------------------------------------- */}
           <div data-testid="user-menus-section">
             <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 mb-2 flex items-center gap-1.5">
               <SquaresFour size={12} weight="fill" /> Main Menu Access
@@ -104,7 +206,6 @@ const UserOverrideDrawer = ({ user, catalog, menuCatalog, onClose, onSaved }) =>
             </div>
           </div>
 
-          {/* Per-Agent Overrides ---------------------------------------------- */}
           <div>
             <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 mb-2 flex items-center gap-1.5">
               <Sparkle /> Per-Agent Overrides
@@ -156,7 +257,6 @@ const UserOverrideDrawer = ({ user, catalog, menuCatalog, onClose, onSaved }) =>
   );
 };
 
-// Tiny inline icon to avoid importing Sparkle here when not strictly needed.
 const Sparkle = () => (
   <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" className="text-[#0020C2]"><path d="M8 0l1.6 4.4L14 6 9.6 7.6 8 12 6.4 7.6 2 6l4.4-1.6L8 0z"/></svg>
 );
@@ -167,6 +267,8 @@ export default function UsersAccessPage() {
   const [menuCatalog, setMenuCatalog] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedUser, setSelectedUser] = useState(null);
+  const [showInvite, setShowInvite] = useState(false);
+  const [search, setSearch] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -184,11 +286,6 @@ export default function UsersAccessPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  const onSaved = async () => {
-    await load();
-  };
-
-  // Keep selectedUser fresh after reload
   useEffect(() => {
     if (selectedUser) {
       const fresh = users.find((u) => u.id === selectedUser.id);
@@ -196,15 +293,52 @@ export default function UsersAccessPage() {
     }
   }, [users, selectedUser]);
 
+  const onDelete = async (u) => {
+    if (!window.confirm(`Delete ${u.email}? This removes their Oracle profile and per-user overrides too.`)) return;
+    await api.delete(`/erp-agents/admin/users/${u.id}`);
+    await load();
+  };
+
+  const q = search.trim().toLowerCase();
+  const filtered = q
+    ? users.filter((u) =>
+        (u.email || "").toLowerCase().includes(q) ||
+        (u.name || "").toLowerCase().includes(q) ||
+        (u.company || "").toLowerCase().includes(q) ||
+        (u.role || "").toLowerCase().includes(q))
+    : users;
+
   return (
     <div>
       <PageHeader
         eyebrow="Admin Console"
         title="Users & Access"
-        subtitle="Everyone in your tenant, their Oracle profile, their main-menu visibility, and which ERP agents each user can run. Per-user toggles override tenant defaults."
+        subtitle="Every user across all tenants. Manage role, main-menu visibility, and per-agent overrides from one place."
         testid="users-access-title"
       />
       <div className="p-8">
+        <div className="flex items-center justify-between mb-4 gap-3">
+          <div className="relative flex-1 max-w-md">
+            <MagnifyingGlass size={14} weight="bold" className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input
+              data-testid="users-search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by email, name, company, role…"
+              className="w-full border border-gray-300 pl-9 pr-3 py-2 text-sm focus:outline-none focus:border-[#0020C2]"
+            />
+          </div>
+          <div className="text-[11px] text-gray-500" data-testid="users-count">
+            {filtered.length} of {users.length} users
+          </div>
+          <button
+            onClick={() => setShowInvite(true)}
+            data-testid="invite-user-btn"
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-[11px] font-bold uppercase tracking-wider bg-[#0020C2] text-white">
+            <UserPlus size={12} weight="bold" /> Invite User
+          </button>
+        </div>
+
         <div className="border border-gray-200 bg-white overflow-x-auto">
           <table className="w-full text-sm" data-testid="users-access-table">
             <thead className="bg-gray-50">
@@ -215,15 +349,11 @@ export default function UsersAccessPage() {
               </tr>
             </thead>
             <tbody>
-              {users.map((u) => (
+              {filtered.map((u) => (
                 <tr key={u.id} className="border-b border-gray-100 hover:bg-gray-50" data-testid={`user-row-${u.id}`}>
                   <td className="px-4 py-3 font-mono text-xs">{u.email}</td>
                   <td className="px-4 py-3 font-medium">{u.name || "—"}</td>
-                  <td className="px-4 py-3">
-                    <span className={`inline-block px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase border ${ROLE_COLOR[u.role] || ROLE_COLOR.user}`}>
-                      {u.role}
-                    </span>
-                  </td>
+                  <td className="px-4 py-3"><RolePicker user={u} onChanged={load} /></td>
                   <td className="px-4 py-3 text-gray-700">{u.company || "—"}</td>
                   <td className="px-4 py-3">
                     {u.oracle_profile_configured ? (
@@ -235,28 +365,33 @@ export default function UsersAccessPage() {
                         <Prohibit size={11} weight="fill" /> Not set
                       </span>
                     )}
-                    {u.oracle_base_url && <div className="text-[10px] font-mono text-gray-500 truncate max-w-xs mt-0.5">{u.oracle_base_url}</div>}
                   </td>
                   <td className="px-4 py-3 font-mono text-xs" data-testid={`user-menus-cell-${u.id}`}>
-                    {(u.allowed_menus || []).length}/{menuCatalog.length}
-                    <span className="text-gray-400"> visible</span>
+                    {(u.allowed_menus || []).length}/{menuCatalog.length} <span className="text-gray-400">visible</span>
                   </td>
                   <td className="px-4 py-3 font-mono text-xs">
                     {(u.agent_overrides || []).length === 0
                       ? <span className="text-gray-400">none</span>
-                      : `${u.agent_overrides.filter((o) => !o.enabled).length} disabled · ${u.agent_overrides.filter((o) => o.enabled).length} enabled`}
+                      : `${u.agent_overrides.filter((o) => !o.enabled).length} off · ${u.agent_overrides.filter((o) => o.enabled).length} on`}
                   </td>
                   <td className="px-4 py-3">
-                    <button onClick={() => setSelectedUser(u)} data-testid={`user-manage-${u.id}`}
-                      className="text-[11px] font-bold uppercase tracking-wider text-[#0020C2] hover:underline">
-                      Manage access →
-                    </button>
+                    <div className="flex items-center gap-3">
+                      <button onClick={() => setSelectedUser(u)} data-testid={`user-manage-${u.id}`}
+                        className="text-[11px] font-bold uppercase tracking-wider text-[#0020C2] hover:underline">
+                        Manage →
+                      </button>
+                      <button onClick={() => onDelete(u)} data-testid={`user-delete-${u.id}`}
+                        title="Delete user"
+                        className="text-gray-400 hover:text-[#DC2626]">
+                        <Trash size={14} weight="bold" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
-              {users.length === 0 && (
+              {filtered.length === 0 && (
                 <tr><td colSpan={8} className="px-4 py-10 text-center text-sm text-gray-500">
-                  {loading ? "Loading…" : "No users in your tenant yet."}
+                  {loading ? "Loading…" : (q ? "No users match your search." : "No users yet.")}
                 </td></tr>
               )}
             </tbody>
@@ -265,8 +400,9 @@ export default function UsersAccessPage() {
       </div>
       {selectedUser && (
         <UserOverrideDrawer user={selectedUser} catalog={catalog} menuCatalog={menuCatalog}
-          onClose={() => setSelectedUser(null)} onSaved={onSaved} />
+          onClose={() => setSelectedUser(null)} onSaved={load} />
       )}
+      {showInvite && <InviteModal onClose={() => setShowInvite(false)} onInvited={load} />}
     </div>
   );
 }

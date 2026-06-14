@@ -16,10 +16,25 @@
 
 
 ## Implemented (Jun 2026 — fork)
-- **Main Menu Access Control per user (Feb 2026)** — Product admins can now control which top-level sidebar groups each user in their tenant sees, in addition to per-agent overrides.
-  - **Backend** (`/app/backend/routes/erp_agents.py`): new `MENU_CATALOG` constant (5 groups: admin, erp_agents, finance_efficiency, telecom, treasury) + `default_menus_for_role(role)` helper. Two new endpoints, both `product_admin`-only: `GET /api/erp-agents/menu-catalog` returns the catalog + role-aware defaults; `PUT /api/erp-agents/admin/users/{user_id}/menus` body `{menus:[...]}` replaces a user's allowed list (with unknown-key filter + tenant guard + product_admin always retains `admin`). `/erp-agents/admin/users` now includes `allowed_menus` per user. Migration in `_init_db` backfills the field on legacy users; auth/register & seeds set role-appropriate defaults.
-  - **Frontend** — `UsersAccessPage.jsx` drawer now opens with a "Main Menu Access" section showing 5 toggles (Admin Console disabled for non-product_admin users) above the existing "Per-Agent Overrides". Table now shows a "Main Menus" column with `X/5 visible`. `AppLayout.jsx` reads `user.allowed_menus` and gates each sidebar group with `canSee(key)` (defaults to all if field absent, for legacy safety).
-  - **Tests**: `/app/backend/tests/test_user_menus.py` (6 pytest cases, all passing).
+- **Main Menu Access Control + Invite/Role Management (Feb 2026)** — Product admins can now control which top-level sidebar groups each user sees, change their role inline, and invite/delete users from one place. Tenant filter on the user list was dropped so product_admin sees **all users across all tenants** (they are the SaaS owner).
+  - **Backend** (`/app/backend/routes/erp_agents.py`):
+    - `MENU_CATALOG` constant (5 groups: admin, erp_agents, finance_efficiency, telecom, treasury) + `default_menus_for_role(role)` helper.
+    - `GET /api/erp-agents/menu-catalog` — catalog + role-aware defaults.
+    - `GET /api/erp-agents/admin/users` — returns **all** users (sorted by created_at desc) with allowed_menus + Oracle profile + overrides.
+    - `PUT /api/erp-agents/admin/users/{id}/menus` — replace allowed menus, filters unknown keys, product_admin always retains `admin`.
+    - `PUT /api/erp-agents/admin/users/{id}/role` — change role; auto-adds `admin` menu when promoting to product_admin and strips it when demoting; blocks self-demote.
+    - `POST /api/erp-agents/admin/users` — invite user with email/name/password/role/company; rejects duplicates; persists role-default menus.
+    - `DELETE /api/erp-agents/admin/users/{id}` — delete user + cascade their `user_agent_overrides` and `user_oracle_profile`; blocks self-delete.
+    - Tenant cross-checks on agent-override + menu setters removed (product_admin owns all tenants).
+    - `_init_db` backfills `allowed_menus` on legacy users; seeds + register set role-appropriate defaults.
+  - **Frontend** (`UsersAccessPage.jsx`):
+    - Live search by email/name/company/role + "X of Y users" counter.
+    - Inline **role picker** (color-coded select) per row.
+    - **"Invite User"** button → modal (email/name/password/company/role) with inline error handling.
+    - **Trash icon** per row with confirm-then-delete.
+    - Drawer retains the existing "Main Menu Access" + "Per-Agent Overrides" sections.
+    - `AppLayout.jsx` gates each sidebar group via `canSee(key)` with permissive fallback for legacy users.
+  - **Tests**: `/app/backend/tests/test_user_menus.py` — 8 pytest cases (catalog, role guards, cross-tenant listing, invite→role→demote→delete flow, self-delete block, admin-role-cannot-invite). All passing.
 
 - **Telecom Solution menu + 4 new sub-pages (Feb 2026)** — Renamed the "Asset Lifecycle" sidebar group to "Telecom Solution" (Broadcast antenna icon) with 2 sub-sections: **AI Insights** (4 new pages) + **Asset Lifecycle (ALM)** (the existing 12 links).
   - **Backend** — new `/app/backend/routes/telecom.py` with 4 mock GET endpoints returning realistic GCC-telco demo data:

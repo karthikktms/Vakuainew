@@ -134,6 +134,29 @@ ALLOWED_UPLOAD_MIME = {
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
 
+# ============ LLM CATALOG ============
+# Models available via the Emergent LLM key. ``id`` is the exact string passed to
+# ``LlmChat.with_model(provider, id)``; ``label`` is what shows in the dropdown.
+LLM_CATALOG: list[dict] = [
+    {"provider": "anthropic", "id": "claude-sonnet-4-5-20250929", "label": "Claude Sonnet 4.5", "tier": "balanced"},
+    {"provider": "anthropic", "id": "claude-opus-4-5",            "label": "Claude Opus 4.5",   "tier": "premium"},
+    {"provider": "anthropic", "id": "claude-haiku-4-5",           "label": "Claude Haiku 4.5",  "tier": "fast"},
+    {"provider": "openai",    "id": "gpt-5.2",                    "label": "GPT-5.2",           "tier": "premium"},
+    {"provider": "openai",    "id": "gpt-4o",                     "label": "GPT-4o",            "tier": "balanced"},
+    {"provider": "openai",    "id": "gpt-4o-mini",                "label": "GPT-4o-mini",       "tier": "fast"},
+    {"provider": "google",    "id": "gemini-3-pro",               "label": "Gemini 3 Pro",      "tier": "premium"},
+    {"provider": "google",    "id": "gemini-3-flash",             "label": "Gemini 3 Flash",    "tier": "fast"},
+]
+LLM_CATALOG_INDEX = {f"{m['provider']}/{m['id']}": m for m in LLM_CATALOG}
+
+# Hard-coded fallbacks if the admin never configures the product defaults
+LLM_DEFAULTS = {
+    "parse":    {"provider": "anthropic", "id": "claude-sonnet-4-5-20250929"},
+    "suggest":  {"provider": "openai",    "id": "gpt-4o-mini"},
+    "insights": {"provider": "anthropic", "id": "claude-sonnet-4-5-20250929"},
+}
+LLM_PURPOSES = ("parse", "suggest", "insights")
+
 # ============ LOOKUP CATALOG ============
 # Each lookup describes how to fetch a list of validated values from Oracle Fusion REST.
 #   path   : Oracle REST resource path
@@ -452,6 +475,26 @@ class UserAgentOverrideIn(BaseModel):
     enabled: bool
 
 
+class LlmChoiceIn(BaseModel):
+    provider: Literal["anthropic", "openai", "google"]
+    id: str
+
+
+class LlmProductSettingsIn(BaseModel):
+    parse:    Optional[LlmChoiceIn] = None
+    suggest:  Optional[LlmChoiceIn] = None
+    insights: Optional[LlmChoiceIn] = None
+    whitelist: Optional[list[str]] = None  # ["anthropic/claude-sonnet-4-5-20250929", ...] — empty/None ⇒ everything allowed
+
+
+class LlmTenantSettingsIn(BaseModel):
+    parse:    Optional[LlmChoiceIn] = None
+    suggest:  Optional[LlmChoiceIn] = None
+    insights: Optional[LlmChoiceIn] = None
+    byok_provider: Optional[Literal["anthropic", "openai", "google", ""]] = ""
+    byok_api_key:  Optional[str] = ""    # Fernet-encrypted at rest
+
+
 class ScheduleIn(BaseModel):
     saved_query_id: str
     cadence: Literal["daily", "weekly", "monthly"]
@@ -624,8 +667,11 @@ def register(api: APIRouter, db, get_current_user, *,
         rows.reverse()  # chronological oldest → newest for the LLM
         return "\n".join(f"- [{(r.get('created_at') or '')[:10]}] {r['summary']}" for r in rows)
 
-    async def llm_parse(cfg: dict, prompt: str, defaults: dict, rag_text: str) -> dict:
+    async def llm_parse(cfg: dict, prompt: str, defaults: dict, rag_text: str, tid: str = "") -> dict:
         if not emergent_key:
+            return {"error": "LLM key not configured"}
+        choice = await _resolve_llm_choice(tid, "parse")
+        if not choice.get("api_key"):
             return {"error": "LLM key not configured"}
         try:
             from emergentintegrations.llm.chat import LlmChat, UserMessage
@@ -652,19 +698,23 @@ def register(api: APIRouter, db, get_current_user, *,
                 "4. Dates MUST be ISO YYYY-MM-DD. Amounts MUST be numbers, not strings.\n"
                 "5. When prior records exist, increment numbering (e.g. if last InvoiceNumber was INV-0007, use INV-0008)."
             )
-            chat = LlmChat(api_key=emergent_key, session_id=f"erp-{agent_key}-{new_id()}", system_message=sys_msg).with_model("anthropic", "claude-sonnet-4-5-20250929")
+            chat = LlmChat(api_key=choice["api_key"], session_id=f"erp-{agent_key}-{new_id()}",
+                            system_message=sys_msg).with_model(choice["provider"], choice["id"])
             reply = await chat.send_message(UserMessage(text=prompt))
             m = _re.search(r"\{.*\}", reply, _re.S)
             return _json.loads(m.group(0)) if m else {"raw": reply}
         except Exception as e:
             return {"error": f"LLM parse failed: {e}"}
 
-    async def _llm_insights(agent_key: str, prompt: str, oracle_data) -> dict:
+    async def _llm_insights(agent_key: str, prompt: str, oracle_data, tid: str = "") -> dict:
         """Second-pass LLM call that turns raw Oracle JSON into a CFO-readable summary.
 
         Returns ``{headline, bullets[], top_items[]}`` or ``{"skipped": "reason"}``.
         """
         if not emergent_key:
+            return {"skipped": "LLM key not configured"}
+        choice = await _resolve_llm_choice(tid, "insights")
+        if not choice.get("api_key"):
             return {"skipped": "LLM key not configured"}
         try:
             from emergentintegrations.llm.chat import LlmChat, UserMessage
@@ -686,8 +736,8 @@ def register(api: APIRouter, db, get_current_user, *,
                 f"USER REQUEST:\n{prompt}\n\n"
                 f"ORACLE RESPONSE (JSON, may be truncated):\n{data_text}"
             )
-            chat = LlmChat(api_key=emergent_key, session_id=f"erp-ins-{agent_key}-{new_id()}",
-                           system_message=sys_msg).with_model("anthropic", "claude-sonnet-4-5-20250929")
+            chat = LlmChat(api_key=choice["api_key"], session_id=f"erp-ins-{agent_key}-{new_id()}",
+                           system_message=sys_msg).with_model(choice["provider"], choice["id"])
             reply = await chat.send_message(UserMessage(text=user_text))
             m = _re.search(r"\{.*\}", reply, _re.S)
             if not m:
@@ -1078,6 +1128,125 @@ def register(api: APIRouter, db, get_current_user, *,
             raise HTTPException(404, "No override for that user + agent")
         return {"ok": True}
 
+    # ---------------- LLM Settings (product + tenant, product_admin only) ----------------
+    async def _resolve_llm_choice(tid: str, purpose: str) -> dict:
+        """Return ``{provider, id, label, api_key}`` for the given purpose.
+
+        Precedence: tenant override > product default > hard-coded LLM_DEFAULTS.
+        ``api_key`` is the tenant's BYOK key (Fernet-decrypted) if set, otherwise
+        the Emergent universal key. Never raises — always returns *something*
+        usable.
+        """
+        if purpose not in LLM_PURPOSES:
+            purpose = "parse"
+        tenant = await db.llm_settings.find_one({"_id": f"tenant:{tid}"})
+        product = await db.llm_settings.find_one({"_id": "product"})
+
+        choice = (tenant or {}).get(purpose) or (product or {}).get(purpose) or LLM_DEFAULTS[purpose]
+        provider, model_id = choice.get("provider"), choice.get("id")
+        # Whitelist guard: if product has a whitelist set, and the picked model isn't in it, fall back to defaults
+        wl = (product or {}).get("whitelist") or []
+        if wl and f"{provider}/{model_id}" not in wl:
+            d = LLM_DEFAULTS[purpose]
+            provider, model_id = d["provider"], d["id"]
+
+        # BYOK
+        api_key = emergent_key
+        if tenant and tenant.get("byok_provider") == provider and tenant.get("byok_api_key"):
+            api_key = dec_secret(tenant["byok_api_key"]) or emergent_key
+
+        label = (LLM_CATALOG_INDEX.get(f"{provider}/{model_id}") or {}).get("label", model_id)
+        return {"provider": provider, "id": model_id, "label": label, "api_key": api_key}
+
+    @api.get("/erp-agents/llm-settings")
+    async def get_llm_settings(user: dict = Depends(get_current_user)):
+        """Returns product defaults + every tenant override + the model catalog.
+
+        ``product_admin`` only. Tenant overrides carry a ``byok_set`` flag (the
+        encrypted key itself is never returned).
+        """
+        _require_product_admin(user)
+        product = await db.llm_settings.find_one({"_id": "product"}) or {}
+        tenants = []
+        async for t in db.llm_settings.find({"_id": {"$regex": "^tenant:"}}):
+            tenants.append({
+                "tenant_id": t["_id"].split(":", 1)[1],
+                "parse":    t.get("parse"),
+                "suggest":  t.get("suggest"),
+                "insights": t.get("insights"),
+                "byok_provider": t.get("byok_provider", ""),
+                "byok_set":      bool(t.get("byok_api_key")),
+                "updated_at":    t.get("updated_at"),
+            })
+        return {
+            "catalog": LLM_CATALOG,
+            "defaults": LLM_DEFAULTS,
+            "product": {
+                "parse":    product.get("parse")    or LLM_DEFAULTS["parse"],
+                "suggest":  product.get("suggest")  or LLM_DEFAULTS["suggest"],
+                "insights": product.get("insights") or LLM_DEFAULTS["insights"],
+                "whitelist": product.get("whitelist") or [],
+            },
+            "tenants": tenants,
+        }
+
+    @api.put("/erp-agents/llm-settings/product")
+    async def set_product_llm(body: LlmProductSettingsIn,
+                                user: dict = Depends(get_current_user)):
+        _require_product_admin(user)
+        # Validate every provided model exists in the catalog
+        for purpose in LLM_PURPOSES:
+            choice = getattr(body, purpose)
+            if choice and f"{choice.provider}/{choice.id}" not in LLM_CATALOG_INDEX:
+                raise HTTPException(400, f"Unknown model for {purpose}: {choice.provider}/{choice.id}")
+        if body.whitelist:
+            for item in body.whitelist:
+                if item not in LLM_CATALOG_INDEX:
+                    raise HTTPException(400, f"Unknown whitelist entry: {item}")
+        update: dict = {"updated_at": iso(now_utc()), "updated_by": user.get("email", "")}
+        for purpose in LLM_PURPOSES:
+            c = getattr(body, purpose)
+            if c:
+                update[purpose] = {"provider": c.provider, "id": c.id}
+        if body.whitelist is not None:
+            update["whitelist"] = body.whitelist
+        await db.llm_settings.update_one({"_id": "product"}, {"$set": update}, upsert=True)
+        return {"ok": True}
+
+    @api.put("/erp-agents/llm-settings/tenant/{tenant_id}")
+    async def set_tenant_llm(tenant_id: str, body: LlmTenantSettingsIn,
+                              user: dict = Depends(get_current_user)):
+        _require_product_admin(user)
+        for purpose in LLM_PURPOSES:
+            choice = getattr(body, purpose)
+            if choice and f"{choice.provider}/{choice.id}" not in LLM_CATALOG_INDEX:
+                raise HTTPException(400, f"Unknown model for {purpose}: {choice.provider}/{choice.id}")
+        update: dict = {"updated_at": iso(now_utc()), "updated_by": user.get("email", "")}
+        for purpose in LLM_PURPOSES:
+            c = getattr(body, purpose)
+            if c:
+                update[purpose] = {"provider": c.provider, "id": c.id}
+        if body.byok_provider is not None:
+            update["byok_provider"] = body.byok_provider
+        if body.byok_api_key:
+            # Encrypt at rest (reuse the Oracle Fernet helper)
+            update["byok_api_key"] = enc_secret(body.byok_api_key)
+        elif body.byok_api_key == "":
+            # Empty string explicitly clears the stored key
+            update["byok_api_key"] = ""
+        await db.llm_settings.update_one(
+            {"_id": f"tenant:{tenant_id}"}, {"$set": update}, upsert=True,
+        )
+        return {"ok": True}
+
+    @api.delete("/erp-agents/llm-settings/tenant/{tenant_id}")
+    async def clear_tenant_llm(tenant_id: str, user: dict = Depends(get_current_user)):
+        _require_product_admin(user)
+        res = await db.llm_settings.delete_one({"_id": f"tenant:{tenant_id}"})
+        if not res.deleted_count:
+            raise HTTPException(404, "No tenant override")
+        return {"ok": True}
+
     # ---------------- Wizard: lookups, agent field schemas, recent values ----------------
     async def _lookup_from_oracle(lookup_key: str, q: str, limit: int,
                                    o_user: str, o_pass: str, o_base: str) -> tuple[list[dict], str]:
@@ -1289,6 +1458,9 @@ def register(api: APIRouter, db, get_current_user, *,
         # Build a compact "schema hint" for the LLM
         if not emergent_key:
             return {"suggestions": [], "message": ""}
+        choice = await _resolve_llm_choice(tid, "suggest")
+        if not choice.get("api_key"):
+            return {"suggestions": [], "message": ""}
 
         from emergentintegrations.llm.chat import LlmChat, UserMessage
         field_list = "\n".join(
@@ -1297,13 +1469,13 @@ def register(api: APIRouter, db, get_current_user, *,
         )
         try:
             session_id = f"suggest-{user['id']}-{agent_key}"
-            chat = LlmChat(api_key=emergent_key, session_id=session_id,
+            chat = LlmChat(api_key=choice["api_key"], session_id=session_id,
                            system_message=(
                                "You extract structured field values from a user's free-text prompt for an Oracle Fusion ERP wizard. "
                                "Output ONLY a JSON object: {\"suggestions\": [{\"field\": \"<name>\", \"value\": \"<value>\"}, ...]}. "
                                "Skip fields you can't confidently extract. Dates MUST be YYYY-MM-DD. Numbers MUST be plain digits. "
                                "Don't invent values — only extract what the user actually wrote."
-                           )).with_model("openai", "gpt-4o-mini")
+                           )).with_model(choice["provider"], choice["id"])
             user_msg = (
                 f"Agent: {cfg['name']}\n"
                 f"Empty fields:\n{field_list}\n\n"
@@ -1541,7 +1713,7 @@ def register(api: APIRouter, db, get_current_user, *,
                 merged_prompt = (merged_prompt + "\n\nStructured field values:\n" + extra).strip()
 
         rag_text = await _rag_context(tid, agent_key)
-        parsed = await llm_parse(cfg, merged_prompt, defaults, rag_text)
+        parsed = await llm_parse(cfg, merged_prompt, defaults, rag_text, tid=tid)
         if "error" in parsed:
             return {"status": "llm_error", "message": parsed["error"], "parsed": parsed}
         # Pass any uploaded attachments through to the Oracle child-attachment step.
@@ -1645,7 +1817,7 @@ def register(api: APIRouter, db, get_current_user, *,
 
             insights = None
             if r.status_code < 400 and agent_key in INSIGHT_AGENTS:
-                insights = await _llm_insights(agent_key, prompt, data)
+                insights = await _llm_insights(agent_key, prompt, data, tid=tid)
 
             email_result = None
             if (

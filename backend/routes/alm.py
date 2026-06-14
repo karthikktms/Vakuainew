@@ -86,6 +86,14 @@ class ALMReceiptIn(BaseModel):
     notes: Optional[str] = ""
 
 
+class GeoPoint(BaseModel):
+    latitude: float
+    longitude: float
+    accuracy_m: Optional[float] = None    # GPS accuracy in metres
+    captured_at: Optional[str] = ""        # ISO datetime — when this fix was taken
+    source: Optional[Literal["manual", "device_gps", "import", "survey"]] = "manual"
+
+
 class ALMAssetIn(BaseModel):
     asset_tag: str
     serial_number: Optional[str] = ""
@@ -97,6 +105,24 @@ class ALMAssetIn(BaseModel):
     acquired_date: Optional[str] = ""
     cost: Optional[float] = 0.0
     notes: Optional[str] = ""
+    # ---- Geo / linear extensions (telecom + facilities) ----
+    asset_form: Optional[Literal["point", "linear"]] = "point"
+    coords: Optional[GeoPoint] = None              # for point assets (tower, cabinet, generator)
+    start_coords: Optional[GeoPoint] = None        # for linear assets (fiber, pipeline, cable trench)
+    end_coords: Optional[GeoPoint] = None
+    route_coords: Optional[list[GeoPoint]] = None  # polyline waypoints — if omitted we'll draw start→end
+    length_m: Optional[float] = None               # measured length in metres (linear only)
+    span_label: Optional[str] = ""                  # e.g. "Burj Khalifa MDF → Etisalat Junction"
+
+
+class ALMAssetGeoIn(BaseModel):
+    """Lightweight body for the dedicated GPS update endpoint — used by mobile
+    technicians who only need to push a fresh fix to an existing asset."""
+    coords: Optional[GeoPoint] = None
+    start_coords: Optional[GeoPoint] = None
+    end_coords: Optional[GeoPoint] = None
+    route_coords: Optional[list[GeoPoint]] = None
+    length_m: Optional[float] = None
 
 
 class ALMMovementIn(BaseModel):
@@ -338,6 +364,73 @@ def register(api: APIRouter, db, get_current_user) -> None:
     async def alm_assets_delete(aid: str, user: dict = Depends(get_current_user)):
         await db.alm_assets.delete_one({"id": aid})
         return {"status": "deleted"}
+
+    # ----- Asset geo (live GPS update + map list) -----
+    @api.put("/alm/assets/{aid}/geo")
+    async def alm_assets_set_geo(aid: str, body: ALMAssetGeoIn,
+                                   user: dict = Depends(get_current_user)):
+        """Push a fresh GPS fix to an existing asset. Used by mobile techs.
+
+        - For ``asset_form='point'`` assets, only ``coords`` is needed
+        - For ``asset_form='linear'`` assets, ``start_coords`` + ``end_coords``
+          (and optionally a ``route_coords`` polyline) are needed
+        Writes a row into ``alm_geo_history`` so we keep an audit trail of every
+        fix (useful for telecom field-survey traceability).
+        """
+        existing = await db.alm_assets.find_one({"id": aid}, {"_id": 0})
+        if not existing:
+            raise HTTPException(404, "Asset not found")
+        update: dict = {}
+        payload = body.model_dump(exclude_none=True)
+        for k in ("coords", "start_coords", "end_coords", "route_coords", "length_m"):
+            if k in payload:
+                update[k] = payload[k]
+        if not update:
+            raise HTTPException(400, "No geo fields provided")
+        update["geo_updated_at"] = datetime.now(timezone.utc).isoformat()
+        update["geo_updated_by"] = user.get("email", "")
+        await db.alm_assets.update_one({"id": aid}, {"$set": update})
+        # Audit trail
+        await db.alm_geo_history.insert_one({
+            "id": _new_id(), "asset_id": aid, "snapshot": update,
+            "captured_by": user.get("email", ""),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+        return {"ok": True, "asset_id": aid, **update}
+
+    @api.get("/alm/assets/{aid}/geo-history")
+    async def alm_assets_geo_history(aid: str, user: dict = Depends(get_current_user)):
+        rows = await db.alm_geo_history.find({"asset_id": aid}, {"_id": 0}).sort("created_at", -1).to_list(200)
+        return rows
+
+    @api.get("/alm/assets-map")
+    async def alm_assets_map(user: dict = Depends(get_current_user)):
+        """Return every asset that has geo data, in a shape ready for a map view.
+
+        Filters out assets with no coords/start_coords so the front-end doesn't
+        render pins at (0,0).
+        """
+        rows = await db.alm_assets.find({}, {"_id": 0}).to_list(5000)
+        out = []
+        for a in rows:
+            form = a.get("asset_form") or "point"
+            has_point  = form == "point" and isinstance(a.get("coords"), dict) and a["coords"].get("latitude") is not None
+            has_linear = form == "linear" and isinstance(a.get("start_coords"), dict) and isinstance(a.get("end_coords"), dict)
+            if not (has_point or has_linear):
+                continue
+            out.append({
+                "id": a["id"], "asset_tag": a.get("asset_tag", ""),
+                "status": a.get("status"),
+                "asset_form": form, "span_label": a.get("span_label", ""),
+                "coords": a.get("coords"),
+                "start_coords": a.get("start_coords"),
+                "end_coords": a.get("end_coords"),
+                "route_coords": a.get("route_coords"),
+                "length_m": a.get("length_m"),
+                "site_id": a.get("site_id"),
+                "geo_updated_at": a.get("geo_updated_at", ""),
+            })
+        return out
 
     # ----- Movement -----
     @api.get("/alm/movements")

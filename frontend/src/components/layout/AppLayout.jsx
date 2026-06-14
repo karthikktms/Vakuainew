@@ -13,6 +13,8 @@ import {
   Cube, Buildings, Truck, ClipboardText as ClipboardIcon,
   Wrench, ArrowsOut, Coins, Archive,
   Gear,
+  Brain,
+  MapTrifold,
 } from "@phosphor-icons/react";
 import ProfileSetupModal from "@/components/erp/ProfileSetupModal";
 import AgentRunModal from "@/components/erp/AgentRunModal";
@@ -32,6 +34,7 @@ const NAV = [
 
 const ALM_NAV = [
   { to: "/alm/dashboard", label: "ALM Dashboard", icon: ChartLine, testid: "nav-alm-dashboard" },
+  { to: "/alm/map", label: "Live Asset Map", icon: MapTrifold, testid: "nav-alm-map" },
   { to: "/alm/products", label: "Product Master", icon: Cube, testid: "nav-alm-products" },
   { to: "/alm/sites", label: "Site Master", icon: Buildings, testid: "nav-alm-sites" },
   { to: "/alm/locations", label: "Location Master", icon: MapPin, testid: "nav-alm-locations" },
@@ -155,6 +158,11 @@ export default function AppLayout({ children }) {
                       className={navItemClass} onClick={closeMobile}>
                       <Users size={16} weight="bold" />
                       <span>Users & Access</span>
+                    </NavLink>
+                    <NavLink to="/admin/llm-settings" data-testid="nav-admin-llm-settings"
+                      className={navItemClass} onClick={closeMobile}>
+                      <Brain size={16} weight="bold" />
+                      <span>LLM Settings</span>
                     </NavLink>
                   </div>
                 )}

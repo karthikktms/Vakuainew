@@ -16,6 +16,32 @@
 
 
 ## Implemented (Jun 2026 — fork)
+- **ALM Geo · Live GPS + Linear Assets for Telecom (Feb 2026)** — Extended the Asset Lifecycle Management suite to track real-world location.
+  - **Backend** (`routes/alm.py`):
+    - New `GeoPoint` Pydantic model (`latitude, longitude, accuracy_m, captured_at, source ∈ {manual|device_gps|import|survey}`).
+    - `ALMAssetIn` extended with `asset_form: 'point'|'linear'` + `coords` (for point assets like towers/cabinets/generators) + `start_coords/end_coords/route_coords/length_m/span_label` (for linear assets like fiber spans/cable trenches/pipelines/water mains).
+    - **3 new endpoints**: `PUT /api/alm/assets/{id}/geo` (push a fresh fix — used by mobile techs; writes an audit row in `alm_geo_history`), `GET /api/alm/assets/{id}/geo-history`, `GET /api/alm/assets-map` (returns only geo-tagged assets, shaped for a map renderer).
+  - **Frontend**: new page `/alm/map` (**Live Asset Map** sidebar entry under Asset Lifecycle). Uses `react-leaflet` + OpenStreetMap tiles. Point assets render as blue pins (towers); linear assets render as gold polylines (fiber spans, etc.) with start/end markers. Click any pin to see asset_tag/status/coords + a "Push fresh fix" button that calls `navigator.geolocation.getCurrentPosition` and PUTs the result. Filter buttons (All / Pins / Spans) + Refresh. Right-side list of every geo-tagged asset with km length for linear ones.
+  - **Tests** — 6 new pytest in `tests/test_alm_geo.py`: point asset stored with coords, linear asset stored with start/end/length, PUT geo writes audit history, empty body 400, unknown asset 404, `/assets-map` filters out non-geo-tagged. **6/6 PASS**.
+  - **Live-verified**: created TWR-001 (point, Dubai) + FIBER-SPAN-007 ("Burj Khalifa MDF → Etisalat Junction", 3.85 km) → opened `/alm/map` → Leaflet rendered both assets correctly on the Dubai map.
+  - **Dependencies**: added `leaflet@1.9.4` + `react-leaflet@5.0.0` via yarn.
+
+
+- **LLM Settings · Product + Tenant + BYOK + Whitelist (Feb 2026)** — Replaced the 3 hard-coded LLM picks with a fully configurable system.
+  - **Backend** (`routes/erp_agents.py`):
+    - `LLM_CATALOG` — 8 models across 3 providers: Claude Sonnet 4.5 / Opus 4.5 / Haiku 4.5, GPT-5.2 / 4o / 4o-mini, Gemini 3 Pro / 3 Flash, each tagged with `tier: premium|balanced|fast`.
+    - `LLM_DEFAULTS` — built-in fallback (Sonnet for parse + insights, GPT-4o-mini for suggest).
+    - New collection `llm_settings` — `_id="product"` holds product defaults + whitelist; `_id="tenant:{tid}"` holds per-tenant overrides + optional BYOK provider + Fernet-encrypted BYOK key.
+    - `_resolve_llm_choice(tid, purpose)` — tenant > product > built-in fallback. Whitelist forces fallback if the picked model is blocked. BYOK key (Fernet-decrypted) replaces the Emergent universal key when set.
+    - `llm_parse`, `suggest_fields`, `_llm_insights` all rewired — each calls `_resolve_llm_choice(tid, purpose)` and passes the resolved `provider/id/api_key` into `LlmChat`. No more hard-coded models.
+    - **4 new endpoints** (product_admin only): `GET /llm-settings` (catalog + product + every tenant), `PUT /llm-settings/product`, `PUT /llm-settings/tenant/{tid}`, `DELETE /llm-settings/tenant/{tid}`. Unknown models/whitelist entries return 400.
+  - **Frontend**:
+    - New page `/admin/llm-settings` (sidebar item visible only to product_admin). 3-column "Product Defaults" grid for parse/suggest/insights with full description text. Whitelist chip row underneath (empty = allow all, chips tier-coloured). Below: Tenant Overrides table with [+ Override] flow and a drawer that includes BYOK provider + encrypted password input.
+    - Added Brain icon import; new `nav-admin-llm-settings` testid.
+  - **Tests** — 9 new pytest in `tests/test_llm_settings.py`: regular admin gets 403, defaults+catalog returned, product save round-trips, unknown model rejected with 400, unknown whitelist entry rejected, tenant override persists (BYOK key stored encrypted, never returned), delete works, nonexistent delete 404, whitelist behaviour. **9/9 PASS · 55/55** across all wizard+admin suites.
+  - Live-verified: logged in as `product@digitrans.partners`, opened `/admin/llm-settings`, saw 3 product purpose dropdowns + 8 whitelist chips, created a tenant override flow (drawer shows 3 dropdowns + BYOK provider+password input). All testids present.
+
+
 - **Layer C · Inline Autosuggest (Feb 2026)** — Wizard plan complete. While the user types in the natural-language prompt, the LLM extracts candidate values for every empty wizard field and shows them as one-click chips.
   - **Backend**: new `POST /api/erp-agents/{agent_key}/suggest` — read-only LLM call (gpt-4o-mini via Emergent key) that takes `{prompt, field_values}` and returns `{suggestions: [{field, label, value, validated, type, lookup}]}`. Skips fields the user already filled. Each suggestion is post-validated: lookup fields via Oracle exact-match (`ok` / `not_found` / `unverified`), date/number fields via format check (`ok` / `invalid`), free-text via `ok`. Short prompts (< 8 chars) and unknown agents return empty arrays. Pure read — never touches `erp_records`.
   - **Frontend** (`AgentRunModal`): debounced (600ms) `useEffect` on `prompt` fires `/suggest` whenever the user types in the textarea. Suggestion chips render in a blue panel directly under the prompt — colour-coded (green=ok, amber=unverified, red=not_found/invalid). Each chip shows `LABEL: value` + an icon. Click a chip → that field auto-populates in the wizard and the chip disappears. **APPLY ALL** button applies every non-invalid suggestion at once.

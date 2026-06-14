@@ -747,81 +747,88 @@ def register(api: APIRouter, db, get_current_user, *,
         )
         return {"ok": True, "enabled": new_enabled}
 
-    async def _run_due_schedules_impl() -> dict:
-        """Find every enabled schedule whose ``next_run_at`` is in the past and replay it.
+    async def _run_one_schedule(s: dict, now: datetime) -> dict:
+        """Execute a single schedule doc and advance its bookkeeping fields.
 
-        Each schedule's saved query is replayed under the owner user (Oracle credentials
-        from that user's profile), then ``last_run_at`` / ``next_run_at`` / ``run_count``
-        are advanced. Safe to call repeatedly — no double-fire because next_run_at is
-        bumped before the next tick.
+        Returns ``{schedule_id, status, next_run_at?}``. Idempotent at the
+        schedule level — even if called twice, ``next_run_at`` is recomputed
+        from "now", so subsequent ticks won't double-fire.
         """
+        saved = await db.erp_saved_queries.find_one(
+            {"id": s["saved_query_id"], "tenant_id": s["tenant_id"]}, {"_id": 0},
+        )
+        if not saved:
+            await db.erp_schedules.update_one(
+                {"id": s["id"]},
+                {"$set": {"last_status": "saved_query_missing", "last_run_at": iso(now)}},
+            )
+            return {"schedule_id": s["id"], "status": "saved_query_missing"}
+        owner = await db.users.find_one({"id": s["owner_user_id"]}, {"_id": 0})
+        if not owner:
+            await db.erp_schedules.update_one(
+                {"id": s["id"]},
+                {"$set": {"last_status": "owner_missing", "last_run_at": iso(now)}},
+            )
+            return {"schedule_id": s["id"], "status": "owner_missing"}
+
+        profile = await db.user_oracle_profile.find_one({"user_id": owner["id"]}) or {}
+        o_user = profile.get("oracle_username") or oracle_user
+        o_pass = dec_secret(profile.get("oracle_password", "")) or oracle_pass
+        status = "unconfigured"
+        if oracle_base and o_user:
+            cfg = AGENT_MAP.get(saved["agent_key"])
+            if cfg:
+                result = await _execute_with_payload(
+                    saved["agent_key"], cfg, saved["prompt"], saved["parsed_payload"],
+                    owner, o_user, o_pass, s["tenant_id"], source=f"schedule:{s['id']}",
+                )
+                status = result.get("status", "unknown")
+                await db.erp_saved_queries.update_one(
+                    {"id": s["saved_query_id"], "tenant_id": s["tenant_id"]},
+                    {"$set": {"last_run_at": iso(now)}, "$inc": {"run_count": 1}},
+                )
+            else:
+                status = "unknown_agent"
+
+        nxt = _next_run(s["cadence"], s.get("day_of_week", 0),
+                        s.get("day_of_month", 1), s.get("hour_utc", 8), from_dt=now)
+        await db.erp_schedules.update_one(
+            {"id": s["id"]},
+            {
+                "$set": {"last_run_at": iso(now), "last_status": status, "next_run_at": iso(nxt)},
+                "$inc": {"run_count": 1},
+            },
+        )
+        return {"schedule_id": s["id"], "status": status, "next_run_at": iso(nxt)}
+
+    async def _run_due_schedules_impl() -> dict:
+        """Find every enabled schedule whose ``next_run_at`` is in the past and replay it."""
         now = datetime.now(timezone.utc)
         cutoff = iso(now)
         due = await db.erp_schedules.find(
             {"enabled": True, "next_run_at": {"$lte": cutoff}},
             {"_id": 0},
         ).limit(50).to_list(50)
-        ran = []
-        for s in due:
-            saved = await db.erp_saved_queries.find_one(
-                {"id": s["saved_query_id"], "tenant_id": s["tenant_id"]}, {"_id": 0},
-            )
-            if not saved:
-                await db.erp_schedules.update_one(
-                    {"id": s["id"]},
-                    {"$set": {"last_status": "saved_query_missing",
-                              "last_run_at": iso(now)}},
-                )
-                ran.append({"schedule_id": s["id"], "status": "saved_query_missing"})
-                continue
-            owner = await db.users.find_one({"id": s["owner_user_id"]}, {"_id": 0})
-            if not owner:
-                await db.erp_schedules.update_one(
-                    {"id": s["id"]},
-                    {"$set": {"last_status": "owner_missing", "last_run_at": iso(now)}},
-                )
-                ran.append({"schedule_id": s["id"], "status": "owner_missing"})
-                continue
-
-            profile = await db.user_oracle_profile.find_one({"user_id": owner["id"]}) or {}
-            o_user = profile.get("oracle_username") or oracle_user
-            o_pass = dec_secret(profile.get("oracle_password", "")) or oracle_pass
-            status = "unconfigured"
-            if oracle_base and o_user:
-                cfg = AGENT_MAP.get(saved["agent_key"])
-                if cfg:
-                    result = await _execute_with_payload(
-                        saved["agent_key"], cfg, saved["prompt"], saved["parsed_payload"],
-                        owner, o_user, o_pass, s["tenant_id"], source=f"schedule:{s['id']}",
-                    )
-                    status = result.get("status", "unknown")
-                    await db.erp_saved_queries.update_one(
-                        {"id": s["saved_query_id"], "tenant_id": s["tenant_id"]},
-                        {"$set": {"last_run_at": iso(now)}, "$inc": {"run_count": 1}},
-                    )
-                else:
-                    status = "unknown_agent"
-
-            nxt = _next_run(s["cadence"], s.get("day_of_week", 0),
-                            s.get("day_of_month", 1), s.get("hour_utc", 8), from_dt=now)
-            await db.erp_schedules.update_one(
-                {"id": s["id"]},
-                {
-                    "$set": {
-                        "last_run_at": iso(now),
-                        "last_status": status,
-                        "next_run_at": iso(nxt),
-                    },
-                    "$inc": {"run_count": 1},
-                },
-            )
-            ran.append({"schedule_id": s["id"], "status": status, "next_run_at": iso(nxt)})
+        ran = [await _run_one_schedule(s, now) for s in due]
         return {"scanned_at": iso(now), "due_count": len(due), "ran": ran}
 
     @api.post("/erp-agents/schedules/run-due")
     async def run_due_schedules(_: dict = Depends(get_current_user)):
         """HTTP-callable trigger for the same tick the background task runs every 60s."""
         return await _run_due_schedules_impl()
+
+    @api.post("/erp-agents/schedules/{sid}/run-now")
+    async def run_schedule_now(sid: str, user: dict = Depends(get_current_user)):
+        """Replay one specific schedule immediately, regardless of ``next_run_at``.
+
+        Tenant-scoped: 404 if the schedule isn't owned by the caller's tenant.
+        """
+        s = await db.erp_schedules.find_one(
+            {"id": sid, "tenant_id": _tenant_id(user)}, {"_id": 0},
+        )
+        if not s:
+            raise HTTPException(404, "Schedule not found")
+        return await _run_one_schedule(s, datetime.now(timezone.utc))
 
     return _run_due_schedules_impl
 

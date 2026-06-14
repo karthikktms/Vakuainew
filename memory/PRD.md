@@ -16,6 +16,7 @@
 
 
 ## Implemented (Jun 2026 — fork)
+- **"Run now" per schedule (Feb 2026)** — Added `POST /api/erp-agents/schedules/{id}/run-now` (tenant-scoped, 404 on cross-tenant). Refactored: extracted `_run_one_schedule(s, now)` so both `_run_due_schedules_impl` (the 60-second tick) and the new endpoint share identical execution + bookkeeping (advances `next_run_at`, increments `run_count`, records `last_status`). Frontend: new **▶ Run now** button on each Automations table row (testid `automation-run-{id}`), surfaces the result in the existing tick banner. 9/9 schedules pytest PASS (+2 new cases for run-now + cross-tenant 404), 46/46 total backend pytest PASS.
 - **Automations page (Feb 2026)** — New dedicated `/automations` route (linked from the bottom of the Finance Efficiency sidebar group). Single-screen audit of every schedule across every ERP agent for the current tenant:
   - **3 KPI cards** at the top: Total Schedules · Active · Due Now (orange when > 0).
   - **Sortable-ready table**: Agent label · Saved-query label · Cadence string (`Daily · 08:00 UTC`, `Weekly · Mon · 09:00 UTC`, `Monthly · day 1 · 09:00 UTC`) · ACTIVE/PAUSED badge · live next-run countdown (`in 26h 25m`, `in 17d`, `due now`) · last-status badge (OK / oracle_error / never run) · run counter · owner email · toggle (pause/resume) + delete buttons.

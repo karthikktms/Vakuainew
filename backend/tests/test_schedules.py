@@ -134,3 +134,23 @@ def test_cross_tenant_delete_blocked(admin_token):
         assert MONGO.erp_schedules.find_one({"id": "sch-other"}) is not None
     finally:
         MONGO.erp_schedules.delete_one({"id": "sch-other"})
+
+
+def test_run_now_runs_immediately(admin_token, saved_query):
+    """run-now must execute even when next_run_at is in the future."""
+    sid = requests.post(f"{BASE}/erp-agents/schedules", headers=_h(admin_token), json={
+        "saved_query_id": saved_query, "cadence": "monthly",
+        "day_of_month": 1, "hour_utc": 8,
+    }).json()["id"]
+    # next_run_at is in the future, but run-now should still execute
+    r = requests.post(f"{BASE}/erp-agents/schedules/{sid}/run-now", headers=_h(admin_token))
+    assert r.status_code == 200
+    assert r.json()["schedule_id"] == sid
+    after = MONGO.erp_schedules.find_one({"id": sid})
+    assert after["run_count"] == 1
+    assert after["last_status"] is not None
+
+
+def test_run_now_404_for_unknown_or_cross_tenant(admin_token):
+    assert requests.post(f"{BASE}/erp-agents/schedules/nope/run-now",
+                        headers=_h(admin_token)).status_code == 404

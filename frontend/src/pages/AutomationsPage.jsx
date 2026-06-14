@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from "react";
 import api from "@/lib/api";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { Lightning, ToggleLeft, ToggleRight, Trash, ArrowsClockwise } from "@phosphor-icons/react";
+import { Lightning, ToggleLeft, ToggleRight, Trash, ArrowsClockwise, Play } from "@phosphor-icons/react";
 import { AGENTS } from "@/context/ErpContext";
 
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -70,6 +70,17 @@ export default function AutomationsPage() {
     if (!window.confirm("Delete this schedule?")) return;
     await api.delete(`/erp-agents/schedules/${id}`);
     await load();
+  };
+
+  const runNow = async (id) => {
+    setBusy(true); setTickResult(null);
+    try {
+      const { data } = await api.post(`/erp-agents/schedules/${id}/run-now`);
+      setTickResult({ due_count: 1, ran: [data] });
+      await load();
+    } catch (e) {
+      window.alert(`Run failed: ${e?.response?.data?.detail || e.message}`);
+    } finally { setBusy(false); }
   };
 
   const enabledCount = rows.filter((r) => r.enabled).length;
@@ -148,6 +159,15 @@ export default function AutomationsPage() {
                   <td className="px-4 py-3 font-mono text-xs text-center">{r.run_count}</td>
                   <td className="px-4 py-3 text-xs font-mono text-gray-600">{r.owner_email}</td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <button
+                      onClick={() => runNow(r.id)}
+                      disabled={busy}
+                      data-testid={`automation-run-${r.id}`}
+                      className="text-[#0020C2] hover:underline text-xs font-bold inline-flex items-center gap-1 mr-3 disabled:opacity-40"
+                      title="Replay this schedule immediately"
+                    >
+                      <Play size={12} weight="fill" /> Run now
+                    </button>
                     <button
                       onClick={() => toggle(r.id)}
                       data-testid={`automation-toggle-${r.id}`}

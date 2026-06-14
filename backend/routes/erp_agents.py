@@ -1257,6 +1257,103 @@ def register(api: APIRouter, db, get_current_user, *,
             raise HTTPException(404, "Attachment not found")
         return {"ok": True}
 
+    @api.post("/erp-agents/{agent_key}/suggest")
+    async def suggest_fields(agent_key: str, body: ErpAgentIn,
+                              user: dict = Depends(get_current_user)):
+        """Inline autosuggest: parse the free-text prompt with the LLM, extract
+        candidate values for the agent's wizard fields, and validate each against
+        the live Oracle lookup. Returns ``{suggestions: [{field, label, value,
+        validated, source}]}``. Empty when the prompt is too short or no schema.
+
+        Read-only — never writes anything, safe to call on every debounced keystroke.
+        """
+        if not body.prompt or len(body.prompt.strip()) < 8:
+            return {"suggestions": [], "message": ""}
+        tid = _tenant_id(user)
+        cfg = await _resolve_agent_cfg(tid, agent_key)
+        if not cfg:
+            return {"suggestions": [], "message": ""}
+        schema = AGENT_FIELDS.get(agent_key, [])
+        if not schema:
+            return {"suggestions": [], "message": ""}
+
+        current = body.field_values or {}
+        # Only suggest for fields that are still empty (don't overwrite user picks)
+        candidates = [
+            f for f in schema
+            if f.get("type") != "file" and not current.get(f["name"])
+        ]
+        if not candidates:
+            return {"suggestions": [], "message": ""}
+
+        # Build a compact "schema hint" for the LLM
+        if not emergent_key:
+            return {"suggestions": [], "message": ""}
+
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        field_list = "\n".join(
+            f"- {f['name']} ({f.get('type','text')}{', lookup=' + f['lookup'] if f.get('lookup') else ''}): {f['label']}"
+            for f in candidates
+        )
+        try:
+            session_id = f"suggest-{user['id']}-{agent_key}"
+            chat = LlmChat(api_key=emergent_key, session_id=session_id,
+                           system_message=(
+                               "You extract structured field values from a user's free-text prompt for an Oracle Fusion ERP wizard. "
+                               "Output ONLY a JSON object: {\"suggestions\": [{\"field\": \"<name>\", \"value\": \"<value>\"}, ...]}. "
+                               "Skip fields you can't confidently extract. Dates MUST be YYYY-MM-DD. Numbers MUST be plain digits. "
+                               "Don't invent values — only extract what the user actually wrote."
+                           )).with_model("openai", "gpt-4o-mini")
+            user_msg = (
+                f"Agent: {cfg['name']}\n"
+                f"Empty fields:\n{field_list}\n\n"
+                f"User prompt:\n{body.prompt}"
+            )
+            raw = await chat.send_message(UserMessage(text=user_msg))
+            # Strip markdown code fences if present
+            txt = (raw or "").strip()
+            if txt.startswith("```"):
+                txt = _re.sub(r"^```(?:json)?\s*|\s*```$", "", txt, flags=_re.IGNORECASE | _re.DOTALL)
+            try:
+                parsed = _json.loads(txt)
+            except _json.JSONDecodeError:
+                # Find the first { ... last } pair as a fallback
+                m = _re.search(r"\{.*\}", txt, _re.DOTALL)
+                parsed = _json.loads(m.group(0)) if m else {"suggestions": []}
+            llm_sugs = parsed.get("suggestions", []) if isinstance(parsed, dict) else []
+        except Exception:
+            return {"suggestions": [], "message": ""}
+
+        # Validate each suggestion: lookups go through Oracle exact-match;
+        # date/number go through the format check.
+        profile = await db.user_oracle_profile.find_one({"user_id": user["id"]}) or {}
+        o_user = profile.get("oracle_username") or oracle_user
+        o_pass = dec_secret(profile.get("oracle_password", "")) or oracle_pass
+        o_base = profile.get("oracle_base_url") or oracle_base
+
+        out = []
+        candidate_map = {f["name"]: f for f in candidates}
+        for s in llm_sugs[:10]:
+            name = s.get("field"); value = s.get("value")
+            if not name or value in (None, "") or name not in candidate_map:
+                continue
+            f = candidate_map[name]
+            validated = "unvalidated"
+            if f.get("lookup") and o_base and o_user:
+                status, _ = await _validate_lookup_value(f["lookup"], str(value), tid, o_user, o_pass, o_base)
+                validated = "ok" if status == "ok" else ("not_found" if status == "not_found" else "unverified")
+            elif f.get("type") in ("date", "number"):
+                err = _validate_field_format(f, value)
+                validated = "ok" if not err else "invalid"
+            else:
+                validated = "ok"
+            out.append({
+                "field": name, "label": f["label"], "value": str(value),
+                "validated": validated, "type": f.get("type", "text"),
+                "lookup": f.get("lookup", ""),
+            })
+        return {"suggestions": out, "message": ""}
+
     @api.post("/erp-agents/{agent_key}/validate")
     async def validate_run(agent_key: str, body: ErpAgentIn, user: dict = Depends(get_current_user)):
         """Pre-flight validation of the wizard payload.

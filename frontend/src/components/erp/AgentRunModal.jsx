@@ -1,6 +1,6 @@
 import React from "react";
 import api from "@/lib/api";
-import { X, Gear, Star, Trash, Lightning, Calendar, ToggleLeft, ToggleRight, WarningCircle } from "@phosphor-icons/react";
+import { X, Gear, Star, Trash, Lightning, Calendar, ToggleLeft, ToggleRight, WarningCircle, Sparkle, CheckCircle } from "@phosphor-icons/react";
 import { useErp } from "@/context/ErpContext";
 import WizardFields from "@/components/erp/WizardFields";
 
@@ -40,6 +40,8 @@ export default function AgentRunModal() {
   const [fieldErrors, setFieldErrors] = React.useState({});       // {field: msg}
   const [fieldWarnings, setFieldWarnings] = React.useState({});   // {field: msg}
   const [validating, setValidating] = React.useState(false);
+  const [suggestions, setSuggestions] = React.useState([]);       // [{field, label, value, validated, type, lookup}]
+  const [suggesting, setSuggesting] = React.useState(false);
 
   const agent = agents.find((a) => a.key === openAgent);
 
@@ -58,8 +60,32 @@ export default function AgentRunModal() {
   React.useEffect(() => {
     setPrompt(""); setResult(null); setOpenSchedFor(null);
     setFieldValues({}); setMissingFields([]); setFieldErrors({}); setFieldWarnings({});
+    setSuggestions([]);
     if (openAgent) loadSaved(openAgent);
   }, [openAgent, loadSaved]);
+
+  // Debounced LLM-backed autosuggest while the user types in the prompt
+  React.useEffect(() => {
+    if (!openAgent || !prompt || prompt.trim().length < 8) {
+      setSuggestions([]);
+      return;
+    }
+    const id = setTimeout(async () => {
+      setSuggesting(true);
+      try {
+        const { data } = await api.post(`/erp-agents/${openAgent}/suggest`, {
+          prompt, field_values: fieldValues,
+        });
+        // Hide suggestions that match already-set values
+        const filtered = (data.suggestions || []).filter((s) => !fieldValues[s.field]);
+        setSuggestions(filtered);
+      } catch {
+        setSuggestions([]);
+      } finally { setSuggesting(false); }
+    }, 600);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prompt, openAgent]);
 
   if (!openAgent) return null;
 
@@ -373,6 +399,56 @@ export default function AgentRunModal() {
           </div>
           <textarea data-testid="agent-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3}
             className="w-full border border-gray-300 px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#0020C2]" placeholder={agent?.hint} />
+
+          {/* Smart suggestions: LLM-parsed candidate values from the prompt */}
+          {(suggesting || suggestions.length > 0) && (
+            <div data-testid="agent-suggestions" className="border border-blue-200 bg-blue-50/40 px-3 py-2.5 -mt-1">
+              <div className="flex items-center justify-between mb-1.5">
+                <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-[#0020C2] flex items-center gap-1.5">
+                  <Sparkle size={11} weight="fill" /> Smart suggestions {suggesting && <span className="text-gray-400 font-normal normal-case">· thinking…</span>}
+                </div>
+                {suggestions.length > 1 && (
+                  <button data-testid="agent-suggestions-apply-all"
+                    onClick={() => {
+                      const next = { ...fieldValues };
+                      suggestions.forEach((s) => { if (s.validated !== "invalid") next[s.field] = s.value; });
+                      setFieldValues(next);
+                      setSuggestions([]);
+                    }}
+                    className="text-[10px] font-bold uppercase tracking-wider text-[#0020C2] hover:underline">
+                    Apply all
+                  </button>
+                )}
+              </div>
+              {suggestions.length === 0 && !suggesting && (
+                <div className="text-[11px] text-gray-500">No values to suggest yet.</div>
+              )}
+              <div className="flex flex-wrap gap-1.5">
+                {suggestions.map((s) => {
+                  const tone = s.validated === "ok"
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                    : s.validated === "not_found" || s.validated === "invalid"
+                      ? "border-red-300 bg-red-50 text-[#DC2626] hover:bg-red-100"
+                      : "border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100";
+                  return (
+                    <button key={s.field}
+                      data-testid={`agent-suggestion-${s.field}`}
+                      onClick={() => {
+                        setFieldValues({ ...fieldValues, [s.field]: s.value });
+                        setSuggestions(suggestions.filter((x) => x.field !== s.field));
+                      }}
+                      title={`Apply to ${s.label}`}
+                      className={`text-[11px] px-2 py-1 border inline-flex items-center gap-1 ${tone}`}>
+                      <span className="font-bold uppercase tracking-wider">{s.label}:</span>
+                      <span className="font-mono">{s.value}</span>
+                      {s.validated === "ok" && <CheckCircle size={10} weight="fill" />}
+                      {(s.validated === "not_found" || s.validated === "invalid") && <WarningCircle size={10} weight="fill" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <div className="flex items-center gap-3 flex-wrap">
             <button onClick={() => run(false)} disabled={busy || validating} data-testid="agent-run"
               className="bg-[#0020C2] text-white px-4 py-2.5 text-xs font-bold uppercase tracking-wider hover:bg-[#001AA3] disabled:opacity-50">
@@ -406,7 +482,7 @@ export default function AgentRunModal() {
             <div data-testid="validation-errors-banner" className="border border-[#DC2626] bg-red-50 px-3 py-2.5 text-xs text-[#DC2626] flex items-start gap-2">
               <WarningCircle size={14} weight="fill" className="mt-0.5 shrink-0" />
               <div>
-                <div className="font-bold">{Object.keys(fieldErrors).length} validation error{Object.keys(fieldErrors).length > 1 ? "s" : ""} — fix above or click "Submit anyway".</div>
+                <div className="font-bold">{Object.keys(fieldErrors).length} validation error{Object.keys(fieldErrors).length > 1 ? "s" : ""} — fix above or click &quot;Submit anyway&quot;.</div>
               </div>
             </div>
           )}

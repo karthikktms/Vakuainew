@@ -16,6 +16,11 @@
 
 
 ## Implemented (Jun 2026 — fork)
+- **Main Menu Access Control per user (Feb 2026)** — Product admins can now control which top-level sidebar groups each user in their tenant sees, in addition to per-agent overrides.
+  - **Backend** (`/app/backend/routes/erp_agents.py`): new `MENU_CATALOG` constant (5 groups: admin, erp_agents, finance_efficiency, telecom, treasury) + `default_menus_for_role(role)` helper. Two new endpoints, both `product_admin`-only: `GET /api/erp-agents/menu-catalog` returns the catalog + role-aware defaults; `PUT /api/erp-agents/admin/users/{user_id}/menus` body `{menus:[...]}` replaces a user's allowed list (with unknown-key filter + tenant guard + product_admin always retains `admin`). `/erp-agents/admin/users` now includes `allowed_menus` per user. Migration in `_init_db` backfills the field on legacy users; auth/register & seeds set role-appropriate defaults.
+  - **Frontend** — `UsersAccessPage.jsx` drawer now opens with a "Main Menu Access" section showing 5 toggles (Admin Console disabled for non-product_admin users) above the existing "Per-Agent Overrides". Table now shows a "Main Menus" column with `X/5 visible`. `AppLayout.jsx` reads `user.allowed_menus` and gates each sidebar group with `canSee(key)` (defaults to all if field absent, for legacy safety).
+  - **Tests**: `/app/backend/tests/test_user_menus.py` (6 pytest cases, all passing).
+
 - **Telecom Solution menu + 4 new sub-pages (Feb 2026)** — Renamed the "Asset Lifecycle" sidebar group to "Telecom Solution" (Broadcast antenna icon) with 2 sub-sections: **AI Insights** (4 new pages) + **Asset Lifecycle (ALM)** (the existing 12 links).
   - **Backend** — new `/app/backend/routes/telecom.py` with 4 mock GET endpoints returning realistic GCC-telco demo data:
     - `GET /api/telecom/finance-bss/kpis` — Oracle Fusion GL × BSS revenue join (ARPU, Billed vs Recognised, Unbilled AR, segment breakdown)

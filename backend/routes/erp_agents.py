@@ -475,6 +475,32 @@ class UserAgentOverrideIn(BaseModel):
     enabled: bool
 
 
+# ---- Main Menu Access Control ------------------------------------------------
+# Top-level sidebar groups that can be toggled per user. Keep this in sync with
+# AppLayout.jsx where the same keys are used to gate sidebar rendering.
+MENU_CATALOG = [
+    {"key": "admin",              "label": "Admin Console",        "product_admin_only": True},
+    {"key": "erp_agents",         "label": "ERP AI Agents",        "product_admin_only": False},
+    {"key": "finance_efficiency", "label": "Finance Efficiency",   "product_admin_only": False},
+    {"key": "telecom",            "label": "Telecom Solution",     "product_admin_only": False},
+    {"key": "treasury",           "label": "Dashboard & Treasury", "product_admin_only": False},
+]
+ALL_MENU_KEYS = [m["key"] for m in MENU_CATALOG]
+NON_ADMIN_MENU_KEYS = [m["key"] for m in MENU_CATALOG if not m["product_admin_only"]]
+
+
+def default_menus_for_role(role: str) -> list[str]:
+    """Default menu visibility per role. product_admin sees everything; everyone
+    else sees everything except the Admin Console."""
+    if role == "product_admin":
+        return list(ALL_MENU_KEYS)
+    return list(NON_ADMIN_MENU_KEYS)
+
+
+class UserMenusIn(BaseModel):
+    menus: list[str]
+
+
 class LlmChoiceIn(BaseModel):
     provider: Literal["anthropic", "openai", "google"]
     id: str
@@ -1093,6 +1119,7 @@ def register(api: APIRouter, db, get_current_user, *,
                 "oracle_profile_configured": bool(profile.get("oracle_username")),
                 "oracle_base_url": profile.get("oracle_base_url", ""),
                 "agent_overrides": overrides,
+                "allowed_menus": u.get("allowed_menus") or default_menus_for_role(u.get("role", "user")),
             })
         return same_tenant
 
@@ -1127,6 +1154,45 @@ def register(api: APIRouter, db, get_current_user, *,
         if not res.deleted_count:
             raise HTTPException(404, "No override for that user + agent")
         return {"ok": True}
+
+    # ---------------- Main Menu Access Control (product_admin only) ----------------
+    @api.get("/erp-agents/menu-catalog")
+    async def get_menu_catalog(user: dict = Depends(get_current_user)):
+        """Return the list of togglable top-level menu groups + the role-aware
+        default selection. Used by the Users & Access drawer."""
+        return {"menus": MENU_CATALOG, "defaults_by_role": {
+            "product_admin": default_menus_for_role("product_admin"),
+            "admin":         default_menus_for_role("admin"),
+            "maker":         default_menus_for_role("maker"),
+            "checker":       default_menus_for_role("checker"),
+            "user":          default_menus_for_role("user"),
+        }}
+
+    @api.put("/erp-agents/admin/users/{user_id}/menus")
+    async def set_user_menus(user_id: str, body: UserMenusIn,
+                              user: dict = Depends(get_current_user)):
+        """Replace a user's allowed top-level menus. ``product_admin`` only.
+        Validates keys against ``ALL_MENU_KEYS`` to prevent typos."""
+        _require_product_admin(user)
+        target = await db.users.find_one({"id": user_id}, {"_id": 0})
+        if not target:
+            raise HTTPException(404, "User not found")
+        tid = _tenant_id(user)
+        tcomp = (target.get("company") or "").strip().lower()
+        t_tid = "co:" + tcomp if tcomp else target["id"]
+        if t_tid != tid:
+            raise HTTPException(403, "User is not in your tenant")
+        clean = [m for m in body.menus if m in ALL_MENU_KEYS]
+        # If target is a product_admin we never strip the admin console from them;
+        # they always retain access to the configuration surface that defines this list.
+        if target.get("role") == "product_admin" and "admin" not in clean:
+            clean.append("admin")
+        await db.users.update_one(
+            {"id": user_id},
+            {"$set": {"allowed_menus": clean, "menus_updated_at": iso(now_utc()),
+                      "menus_updated_by": user.get("email", "")}},
+        )
+        return {"ok": True, "allowed_menus": clean}
 
     # ---------------- LLM Settings (product + tenant, product_admin only) ----------------
     async def _resolve_llm_choice(tid: str, purpose: str) -> dict:

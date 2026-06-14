@@ -96,6 +96,14 @@ export default function AppLayout({ children }) {
   const financeAgents = agents.filter((a) => a.category === "finance_efficiency");
   const isProductAdmin = user?.role === "product_admin";
 
+  // Main menu visibility — defaults are permissive so legacy users (without the
+  // field) still see everything they used to.
+  const ALL_MENUS = ["admin", "erp_agents", "finance_efficiency", "telecom", "treasury"];
+  const allowedMenus = Array.isArray(user?.allowed_menus) && user.allowed_menus.length > 0
+    ? user.allowed_menus
+    : ALL_MENUS;
+  const canSee = (k) => allowedMenus.includes(k);
+
   const navItemClass = ({ isActive }) =>
     `flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-colors ${
       isActive ? "bg-gray-900 text-white" : "text-gray-700 hover:bg-gray-100"
@@ -138,7 +146,7 @@ export default function AppLayout({ children }) {
           </div>
           <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
             {/* 0) Admin Console group — product_admin only */}
-            {isProductAdmin && (
+            {isProductAdmin && canSee("admin") && (
               <div className="pb-3 mb-2 border-b border-gray-200">
                 <button
                   onClick={() => setAdminOpen((o) => !o)}
@@ -173,6 +181,7 @@ export default function AppLayout({ children }) {
             )}
 
             {/* 1) ERP AI Agents group (first) */}
+            {canSee("erp_agents") && (
             <div>
               <button
                 onClick={() => setErpOpen((o) => !o)}
@@ -204,8 +213,10 @@ export default function AppLayout({ children }) {
                 </div>
               )}
             </div>
+            )}
 
             {/* 2) Finance Efficiency agents (GL + subledger drill-down) */}
+            {canSee("finance_efficiency") && (
             <div className="pt-4 mt-2 border-t border-gray-200">
               <button
                 onClick={() => setFinOpen((o) => !o)}
@@ -246,8 +257,10 @@ export default function AppLayout({ children }) {
                 </div>
               )}
             </div>
+            )}
 
             {/* 3) Telecom Solution for ERP group — currently houses ALM; more telecom solutions can be added here */}
+            {canSee("telecom") && (
             <div className="pt-4 mt-2 border-t border-gray-200">
               <button
                 onClick={() => setAlmOpen((o) => !o)}
@@ -290,8 +303,10 @@ export default function AppLayout({ children }) {
                 </div>
               )}
             </div>
+            )}
 
             {/* 4) Dashboard & Treasury menu */}
+            {canSee("treasury") && (
             <div className="pt-4 mt-2 border-t border-gray-200" data-testid="treasury-group">
               <button
                 onClick={() => setTreasuryOpen((o) => !o)}
@@ -314,6 +329,7 @@ export default function AppLayout({ children }) {
                 </div>
               )}
             </div>
+            )}
           </nav>
           <div className="border-t border-gray-200 p-4">
             <div className="text-[10px] tracking-[0.2em] uppercase text-gray-500 mb-1">User</div>

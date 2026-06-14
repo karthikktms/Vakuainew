@@ -127,6 +127,7 @@ async def register(body: RegisterIn, response: Response):
         "name": body.name,
         "company": body.company or "",
         "role": "user",
+        "allowed_menus": ["erp_agents", "finance_efficiency", "telecom", "treasury"],
         "password_hash": hash_password(body.password),
         "created_at": iso(now_utc()),
     }
@@ -273,6 +274,7 @@ async def _init_db():
                 "name": "Vakuai Admin",
                 "company": "Vakuai",
                 "role": "admin",
+                "allowed_menus": ["erp_agents", "finance_efficiency", "telecom", "treasury"],
                 "password_hash": hash_password(ADMIN_PASSWORD),
                 "created_at": iso(now_utc()),
             })
@@ -292,12 +294,24 @@ async def _init_db():
                 "name": "Vakuai Product Admin",
                 "company": "Vakuai",
                 "role": "product_admin",
+                "allowed_menus": ["admin", "erp_agents", "finance_efficiency", "telecom", "treasury"],
                 "password_hash": hash_password(product_password),
                 "created_at": iso(now_utc()),
             })
             log.info("Seeded product_admin: %s", product_email)
     except Exception as e:
         log.warning("Product admin seed skipped: %s", e)
+
+    # Backfill allowed_menus for legacy users that pre-date this feature.
+    try:
+        async for u in db.users.find({"allowed_menus": {"$exists": False}}, {"id": 1, "role": 1}):
+            role = u.get("role", "user")
+            menus = (["admin", "erp_agents", "finance_efficiency", "telecom", "treasury"]
+                     if role == "product_admin"
+                     else ["erp_agents", "finance_efficiency", "telecom", "treasury"])
+            await db.users.update_one({"id": u["id"]}, {"$set": {"allowed_menus": menus}})
+    except Exception as e:
+        log.warning("allowed_menus backfill skipped: %s", e)
 
     # Seed currencies
     try:

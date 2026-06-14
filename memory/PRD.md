@@ -16,6 +16,11 @@
 
 
 ## Implemented (Jun 2026 — fork)
+- **Schedule UI inside AgentRunModal (Feb 2026)** — On every saved-query row in the agent modal:
+  - `+ Schedule` / `+ Add Schedule` link opens a tight inline picker (cadence dropdown → day-of-week or day-of-month → hour-UTC → Save). Helper text reminds the user the clock is UTC.
+  - Existing schedules render as compact chips under the row: `Monthly · day 1 · 09:00 UTC`, a green **ACTIVE** / grey **PAUSED** badge, `next in 17d` countdown (recomputed from `next_run_at`), and a `last: ok/oracle_error/…` badge once the schedule has fired. Per-row toggle (pause/resume) + delete.
+  - New helpers `timeUntil(iso)` (formats "in 17d", "in 4h 12m", "due now") and `describeSchedule(s)` keep the chip pure-display.
+  - Loads schedules in parallel with saved queries when the modal opens; reloads after every mutation. No global state, no extra dependencies.
 - **Scheduled saved queries (Feb 2026)** — A saved query can now be run automatically on a daily / weekly / monthly cadence. New `erp_schedules` collection (tenant-scoped, indexed on `(enabled, next_run_at)` for fast tick) + 5 endpoints under `/api/erp-agents/schedules`:
   - `POST /schedules` (validates owning saved query, computes `next_run_at` based on `cadence` + `day_of_week|day_of_month` + `hour_utc`).
   - `GET /schedules[?saved_query_id=…]` (tenant-filtered, sorted by `next_run_at`).

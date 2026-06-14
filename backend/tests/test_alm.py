@@ -25,7 +25,7 @@ if not BASE_URL:
 assert BASE_URL, "REACT_APP_BACKEND_URL not set"
 API = f"{BASE_URL}/api"
 
-ADMIN_EMAIL = "admin@treasury.com"
+ADMIN_EMAIL = "admin@digitrans.partners"
 ADMIN_PASS = "admin123"
 
 # A unique suffix per pytest invocation so reruns don't collide on unique fields

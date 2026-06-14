@@ -13,7 +13,7 @@ MONGO = pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
 @pytest.fixture(scope="module")
 def admin_token():
     r = requests.post(urljoin(BASE + "/", "auth/login"),
-                      json={"email": "admin@treasury.com", "password": "admin123"})
+                      json={"email": "admin@digitrans.partners", "password": "admin123"})
     assert r.status_code == 200, r.text
     return r.json()["token"]
 

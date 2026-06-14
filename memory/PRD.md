@@ -16,6 +16,16 @@
 
 
 ## Implemented (Jun 2026 — fork)
+- **Tenant rename — Treasury Corp → Vakuai + email re-key (Feb 2026)** — Renamed the seeded company and admin emails across the codebase + live DB without losing data:
+  - `.env`: `ADMIN_EMAIL=admin@digitrans.partners`, added `PRODUCT_ADMIN_EMAIL=product@digitrans.partners`.
+  - `server.py`: seed names → "Vakuai Admin" / "Vakuai Product Admin", company → "Vakuai", default email fallbacks updated.
+  - **Data migration** (`backend/scripts/migrate_vakuai_rename.py`, idempotent): renamed the 2 user rows, removed the stale old duplicates that had been re-seeded by an earlier .env restart, normalised company to "Vakuai", and re-keyed every `tenant_id` from `co:treasury corp` → `co:vakuai` across 15 tenant-scoped collections (`erp_records`, `erp_saved_queries`, `erp_schedules`, `tenant_agent_config`, `marketing_leads`, all 10 `alm_*`). 3 ERP records re-keyed live.
+  - Updated all pytest references (8 files) to the new emails.
+  - Updated `/app/memory/test_credentials.md`.
+  - **72/72 PASS** across renamed test suites · **94/95** full backend regression (1 pre-existing case-normalised-email false negative, unrelated).
+  - Verified live: login as `product@digitrans.partners`, Admin Console renders, both users show as `Vakuai Admin` + `Vakuai Product Admin` with `company: Vakuai`, no leaks of old `@treasury.com` or "Treasury Corp" anywhere.
+
+
 - **Tenant Agent Config + Per-User Access (Feb 2026)** — Full admin console for tenant-scoped ERP agent governance. New `product_admin` role (seed: `product@treasury.com` / `product123`) is the only role that can configure the catalog. Existing `admin` role gets 403 on these endpoints.
   - **2 new MongoDB collections**: `tenant_agent_config` (`{id, tenant_id, agent_key, method, oracle_path, display_name, required_hint, category, hint, enabled, is_custom, …}`) and `user_agent_overrides` (`{user_id, agent_key, enabled, …}`).
   - **2 new helpers**: `_resolve_agent_cfg(tenant_id, agent_key)` returns the merged effective config (tenant override > baked-in `AGENT_MAP` default; works for custom agents that don't exist in `AGENT_MAP`). `_user_disabled_keys(user_id)` returns the set of per-user disabled agent keys.

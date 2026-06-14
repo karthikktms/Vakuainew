@@ -21,7 +21,7 @@ ENV_BASE = os.environ.get("ORACLE_FUSION_BASE_URL", "").rstrip("/")
 @pytest.fixture(scope="module")
 def admin_token():
     r = requests.post(urljoin(BASE + "/", "auth/login"),
-                      json={"email": "admin@treasury.com", "password": "admin123"})
+                      json={"email": "admin@digitrans.partners", "password": "admin123"})
     assert r.status_code == 200, r.text
     return r.json()["token"]
 

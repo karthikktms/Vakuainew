@@ -41,7 +41,7 @@ MONGO_URL = os.environ["MONGO_URL"]
 DB_NAME = os.environ["DB_NAME"]
 JWT_SECRET = os.environ["JWT_SECRET"]
 JWT_ALGO = "HS256"
-ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "admin@treasury.com")
+ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "admin@digitrans.partners")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
 FX_API_KEY = os.environ.get("FX_API_KEY", "")
 LEAN_APP_TOKEN = os.environ.get("LEAN_APP_TOKEN", "")
@@ -270,8 +270,8 @@ async def _init_db():
             await db.users.insert_one({
                 "id": new_id(),
                 "email": ADMIN_EMAIL,
-                "name": "Treasury Admin",
-                "company": "Treasury Corp",
+                "name": "Vakuai Admin",
+                "company": "Vakuai",
                 "role": "admin",
                 "password_hash": hash_password(ADMIN_PASSWORD),
                 "created_at": iso(now_utc()),
@@ -282,15 +282,15 @@ async def _init_db():
 
     # Seed product_admin (tenant-level master who configures the ERP agent catalog)
     try:
-        product_email = os.environ.get("PRODUCT_ADMIN_EMAIL", "product@treasury.com")
+        product_email = os.environ.get("PRODUCT_ADMIN_EMAIL", "product@digitrans.partners")
         product_password = os.environ.get("PRODUCT_ADMIN_PASSWORD", "product123")
         existing = await db.users.find_one({"email": product_email})
         if not existing:
             await db.users.insert_one({
                 "id": new_id(),
                 "email": product_email,
-                "name": "Product Admin",
-                "company": "Treasury Corp",
+                "name": "Vakuai Product Admin",
+                "company": "Vakuai",
                 "role": "product_admin",
                 "password_hash": hash_password(product_password),
                 "created_at": iso(now_utc()),

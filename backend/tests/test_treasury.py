@@ -9,7 +9,7 @@ from datetime import datetime, timezone, timedelta
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://repo-loader-54.preview.emergentagent.com").rstrip("/")
 API = f"{BASE_URL}/api"
 
-ADMIN_EMAIL = "admin@treasury.com"
+ADMIN_EMAIL = "admin@digitrans.partners"
 ADMIN_PASSWORD = "admin123"
 
 

@@ -13,7 +13,7 @@ MONGO = pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
 @pytest.fixture(scope="module")
 def product_admin_token():
     r = requests.post(urljoin(BASE + "/", "auth/login"),
-                      json={"email": "product@treasury.com", "password": "product123"})
+                      json={"email": "product@digitrans.partners", "password": "product123"})
     assert r.status_code == 200, r.text
     return r.json()["token"]
 
@@ -21,7 +21,7 @@ def product_admin_token():
 @pytest.fixture(scope="module")
 def admin_token():
     r = requests.post(urljoin(BASE + "/", "auth/login"),
-                      json={"email": "admin@treasury.com", "password": "admin123"})
+                      json={"email": "admin@digitrans.partners", "password": "admin123"})
     assert r.status_code == 200, r.text
     return r.json()["token"]
 
@@ -143,15 +143,15 @@ def test_list_tenant_users(product_admin_token):
     assert r.status_code == 200
     users = r.json()
     emails = [u["email"] for u in users]
-    assert "admin@treasury.com" in emails
-    assert "product@treasury.com" in emails
+    assert "admin@digitrans.partners" in emails
+    assert "product@digitrans.partners" in emails
 
 
 def test_user_agent_override_disables_for_that_user(product_admin_token, admin_token):
     # Find admin user id
     users = requests.get(f"{BASE}/erp-agents/admin/users",
                         headers=_h(product_admin_token)).json()
-    admin_user = next(u for u in users if u["email"] == "admin@treasury.com")
+    admin_user = next(u for u in users if u["email"] == "admin@digitrans.partners")
     # product_admin disables supplier-create for the admin user only
     r = requests.put(
         f"{BASE}/erp-agents/admin/users/{admin_user['id']}/agent-overrides/supplier-create",

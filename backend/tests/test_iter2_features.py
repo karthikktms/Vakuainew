@@ -4,7 +4,7 @@ import pytest, requests
 from datetime import datetime, timezone, timedelta
 
 BASE = os.environ["REACT_APP_BACKEND_URL"].rstrip("/") + "/api"
-ADMIN = {"email": "admin@treasury.com", "password": "admin123"}
+ADMIN = {"email": "admin@digitrans.partners", "password": "admin123"}
 
 def _login(email, password):
     r = requests.post(f"{BASE}/auth/login", json={"email": email, "password": password})

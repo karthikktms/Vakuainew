@@ -49,7 +49,9 @@ export default function HomePage() {
       <section className="border-b border-[#e5e5e5]">
         <div className="max-w-7xl mx-auto px-6 lg:px-8 grid lg:grid-cols-2 gap-12 items-center py-20 lg:py-28">
           <div>
-            <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#555] font-semibold mb-6">
+            <div data-testid="hero-eyebrow"
+              className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.2em] font-semibold mb-6 px-3 py-1.5 rounded-full bg-[#0020C2]/10 text-[#0020C2] border border-[#0020C2]/20">
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#0020C2] animate-pulse" />
               Vaku · powered by DigiTrans · the Only AI for your organization
             </div>
             <h1 className="text-5xl sm:text-6xl font-bold tracking-tighter leading-[1.02]">

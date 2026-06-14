@@ -15,6 +15,7 @@ import {
   Gear,
   Brain,
   MapTrifold,
+  Broadcast,
 } from "@phosphor-icons/react";
 import ProfileSetupModal from "@/components/erp/ProfileSetupModal";
 import AgentRunModal from "@/components/erp/AgentRunModal";
@@ -244,20 +245,23 @@ export default function AppLayout({ children }) {
               )}
             </div>
 
-            {/* 3) Asset Lifecycle Management group */}
+            {/* 3) Telecom Solution for ERP group — currently houses ALM; more telecom solutions can be added here */}
             <div className="pt-4 mt-2 border-t border-gray-200">
               <button
                 onClick={() => setAlmOpen((o) => !o)}
-                data-testid="alm-group-toggle"
+                data-testid="telecom-group-toggle"
                 className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 hover:text-gray-900"
               >
                 <span className="flex items-center gap-2">
-                  <Package size={14} weight="fill" className="text-[#0020C2]" /> Asset Lifecycle
+                  <Broadcast size={14} weight="fill" className="text-[#0020C2]" /> Telecom Solution
                 </span>
                 <CaretDown size={12} weight="bold" className={`transition-transform ${almOpen ? "" : "-rotate-90"}`} />
               </button>
               {almOpen && (
-                <div className="mt-1 space-y-0.5" data-testid="alm-group">
+                <div className="mt-1 space-y-0.5" data-testid="telecom-group">
+                  <div className="px-3 pt-2 pb-1 text-[9px] tracking-[0.18em] uppercase font-bold text-gray-400">
+                    Asset Lifecycle (ALM)
+                  </div>
                   {ALM_NAV.map(({ to, label, icon: Icon, testid }) => (
                     <NavLink key={to} to={to} data-testid={testid} className={navItemClass} onClick={closeMobile}>
                       <Icon size={16} weight="bold" />

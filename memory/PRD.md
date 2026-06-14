@@ -16,6 +16,12 @@
 
 
 ## Implemented (Jun 2026 — fork)
+- **Automations page (Feb 2026)** — New dedicated `/automations` route (linked from the bottom of the Finance Efficiency sidebar group). Single-screen audit of every schedule across every ERP agent for the current tenant:
+  - **3 KPI cards** at the top: Total Schedules · Active · Due Now (orange when > 0).
+  - **Sortable-ready table**: Agent label · Saved-query label · Cadence string (`Daily · 08:00 UTC`, `Weekly · Mon · 09:00 UTC`, `Monthly · day 1 · 09:00 UTC`) · ACTIVE/PAUSED badge · live next-run countdown (`in 26h 25m`, `in 17d`, `due now`) · last-status badge (OK / oracle_error / never run) · run counter · owner email · toggle (pause/resume) + delete buttons.
+  - **"Run all due now"** header button calls `/api/erp-agents/schedules/run-due` and surfaces a banner showing how many were due + each per-schedule status.
+  - 30-second auto-refresh keeps countdowns and last-status badges fresh.
+  - Pure consumer of existing endpoints — no backend changes. New file `/app/frontend/src/pages/AutomationsPage.jsx`. Route + sidebar link added.
 - **Schedule UI inside AgentRunModal (Feb 2026)** — On every saved-query row in the agent modal:
   - `+ Schedule` / `+ Add Schedule` link opens a tight inline picker (cadence dropdown → day-of-week or day-of-month → hour-UTC → Save). Helper text reminds the user the clock is UTC.
   - Existing schedules render as compact chips under the row: `Monthly · day 1 · 09:00 UTC`, a green **ACTIVE** / grey **PAUSED** badge, `next in 17d` countdown (recomputed from `next_run_at`), and a `last: ok/oracle_error/…` badge once the schedule has fired. Per-row toggle (pause/resume) + delete.

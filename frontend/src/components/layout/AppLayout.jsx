@@ -189,6 +189,15 @@ export default function AppLayout({ children }) {
                       </button>
                     );
                   })}
+                  <NavLink
+                    to="/automations"
+                    data-testid="nav-automations"
+                    className={navItemClass}
+                    onClick={closeMobile}
+                  >
+                    <ArrowsClockwise size={16} weight="bold" />
+                    <span>Automations</span>
+                  </NavLink>
                 </div>
               )}
             </div>

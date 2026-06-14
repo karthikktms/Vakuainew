@@ -66,6 +66,19 @@ export default function ProfileSetupModal() {
           <button onClick={close} data-testid="oracle-profile-close"><X size={18} /></button>
         </div>
         <div className="p-6 space-y-4">
+          <div>
+            <label className="text-xs font-bold uppercase tracking-wider text-gray-600 block mb-1.5">
+              Oracle Pod URL <span className="text-gray-400 normal-case font-normal">(leave blank to use the server default)</span>
+            </label>
+            <input value={form.oracle_base_url || ""} onChange={(e) => setForm({ ...form, oracle_base_url: e.target.value })}
+              data-testid="oracle-base-url" placeholder="https://ehxx-test.fa.em3.oraclecloud.com"
+              className="w-full border border-gray-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#0020C2]" />
+            {profile?.effective_base_url && (
+              <div className="text-[11px] text-gray-500 mt-1 font-mono" data-testid="oracle-effective-base-url">
+                Currently using: <span className="font-bold text-gray-800">{profile.effective_base_url}</span>
+              </div>
+            )}
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-xs font-bold uppercase tracking-wider text-gray-600 block mb-1.5">Oracle Username</label>

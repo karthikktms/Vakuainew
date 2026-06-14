@@ -230,7 +230,7 @@ export default function AgentRunModal() {
       <div onClick={(e) => e.stopPropagation()} className="bg-white text-gray-900 max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-gray-300" data-testid={`agent-modal-${openAgent}`}>
         <div className="p-6 border-b border-gray-200 flex items-start justify-between">
           <div>
-            <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">Oracle Fusion ERP · Claude Sonnet 4.5</div>
+            <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">Oracle Fusion ERP · Vaku AI</div>
             <h3 className="text-2xl font-black tracking-tight mt-1">{agent?.label}</h3>
             <p className="text-xs text-gray-500 mt-1">{agent?.hint}</p>
           </div>

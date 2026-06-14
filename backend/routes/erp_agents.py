@@ -1284,6 +1284,9 @@ def register(api: APIRouter, db, get_current_user, *,
         for f in schema:
             name = f["name"]
             value = field_values.get(name, "")
+            # File-upload fields are validated client-side; backend just trusts the IDs
+            if f.get("type") == "file":
+                continue
             # 1. Format / required
             fmt_err = _validate_field_format(f, value)
             if fmt_err:
@@ -1413,6 +1416,8 @@ def register(api: APIRouter, db, get_current_user, *,
             # Missing required fields → ask the user for them
             missing = []
             for f in schema:
+                if f.get("type") == "file":
+                    continue  # File uploads are optional + validated client-side
                 v = field_values.get(f["name"], "")
                 if f.get("required") and (v in (None, "")):
                     missing.append(f["name"])
@@ -1442,8 +1447,63 @@ def register(api: APIRouter, db, get_current_user, *,
         parsed = await llm_parse(cfg, merged_prompt, defaults, rag_text)
         if "error" in parsed:
             return {"status": "llm_error", "message": parsed["error"], "parsed": parsed}
+        # Pass any uploaded attachments through to the Oracle child-attachment step.
+        att_ids = field_values.get("attachments") if field_values else None
+        if att_ids:
+            if isinstance(att_ids, str):
+                att_ids = [att_ids]
+            parsed["attachment_ids"] = att_ids
         return await _execute_with_payload(agent_key, cfg, merged_prompt, parsed, user,
                                             o_user, o_pass, tid, o_base=o_base, source="prompt")
+
+    async def _post_attachments_to_oracle(agent_key: str, parent_id: str,
+                                            attachment_ids: list, user: dict,
+                                            o_user: str, o_pass: str, base_url: str,
+                                            parent_path: str) -> list:
+        """For agents that support file attachments, POST each uploaded file to
+        Oracle's child attachments resource. Returns a list of per-file results.
+        """
+        spec = ATTACHMENT_SUPPORT.get(agent_key)
+        if not spec or not parent_id or not attachment_ids:
+            return []
+        results = []
+        url = f"{base_url}{parent_path}/{parent_id}/{spec['child']}"
+        headers = {"Content-Type": "application/vnd.oracle.adf.resourceitem+json", "Accept": "application/json"}
+        async with httpx.AsyncClient(timeout=60, verify=False) as cx:
+            for aid in attachment_ids:
+                doc = await db.erp_attachments.find_one(
+                    {"id": aid, "user_id": user["id"]},
+                )
+                if not doc:
+                    results.append({"attachment_id": aid, "status": "missing"})
+                    continue
+                payload = {
+                    "FileName": doc["file_name"],
+                    "Title": doc["file_name"],
+                    "DatatypeCode": "FILE",
+                    "CategoryName": "MISC",
+                    "FileContents": doc["content_b64"],
+                    "ContentType": doc["content_type"],
+                }
+                try:
+                    r = await cx.post(url, auth=(o_user, o_pass), headers=headers, json=payload)
+                    results.append({
+                        "attachment_id": aid, "file_name": doc["file_name"],
+                        "http_status": r.status_code,
+                        "status": "ok" if 200 <= r.status_code < 300 else "oracle_error",
+                        "preview": r.text[:300],
+                    })
+                    if 200 <= r.status_code < 300:
+                        await db.erp_attachments.update_one(
+                            {"id": aid},
+                            {"$set": {"consumed_at": iso(now_utc()),
+                                      "parent_agent_key": agent_key,
+                                      "parent_record_id": parent_id}},
+                        )
+                except Exception as e:
+                    results.append({"attachment_id": aid, "file_name": doc["file_name"],
+                                    "status": "network_error", "message": str(e)})
+        return results
 
     async def _execute_with_payload(agent_key: str, cfg: dict, prompt: str,
                                      parsed: dict, user: dict,
@@ -1475,6 +1535,16 @@ def register(api: APIRouter, db, get_current_user, *,
 
             oracle_record_id = _extract_oracle_id(data) if r.status_code < 400 else ""
             summary = _summarize_record(agent_key, parsed, oracle_record_id)
+
+            # Push file attachments to the Oracle child resource for supported agents.
+            attachment_ids = parsed.pop("attachment_ids", None) if isinstance(parsed, dict) else None
+            attachment_results = []
+            if (r.status_code < 400 and oracle_record_id and attachment_ids
+                    and agent_key in ATTACHMENT_SUPPORT):
+                attachment_results = await _post_attachments_to_oracle(
+                    agent_key, oracle_record_id, attachment_ids, user,
+                    o_user, o_pass, base_url, cfg["path"],
+                )
 
             insights = None
             if r.status_code < 400 and agent_key in INSIGHT_AGENTS:
@@ -1514,6 +1584,7 @@ def register(api: APIRouter, db, get_current_user, *,
                     "http_status": r.status_code, "parsed_payload": parsed, "oracle_response": data,
                     "insights": insights,
                     "email_result": email_result,
+                    "attachment_results": attachment_results,
                     "summary": summary, "oracle_record_id": oracle_record_id}
         except Exception as e:
             return {"status": "network_error", "message": str(e), "parsed_payload": parsed}

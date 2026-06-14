@@ -62,6 +62,7 @@ const AGENT_ICONS = {
   "asset-addition": Package,
   "asset-transfer": MapPin,
   "asset-reconcile": ListChecks,
+  "sales-order-booking": ShoppingCart,
   // Finance Efficiency agents
   "finance-account-overview": BookOpen,
   "finance-anomaly": MagnifyingGlass,

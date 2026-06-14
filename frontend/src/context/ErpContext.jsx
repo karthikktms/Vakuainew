@@ -22,6 +22,7 @@ const HINTS = {
   "asset-addition": 'e.g. "Add a new laptop asset, cost $1500, in service today, category Computer-PC, location San Jose"',
   "asset-transfer": 'e.g. "Transfer asset FA-1001 from San Jose to Dubai office"',
   "asset-reconcile": 'e.g. "Reconcile asset FA-1001 after physical count: 2 units found at Dubai office"',
+  "sales-order-booking": 'e.g. "Book a sales order for ABC Corp: 10 units of AS54888 at $250, ship 2026-05-01, book immediately"',
   "finance-account-overview": 'e.g. "Show Apr-26 trial balance for Vision Operations ledger — opening, activity, closing per account"',
   "finance-anomaly": 'e.g. "Find unusual journals in Apr-26 over $100K and drill to AP / AR root causes"',
   "finance-variance": 'e.g. "Compare Apr-26 actuals vs budget for Vision Operations and flag variances over 10%"',

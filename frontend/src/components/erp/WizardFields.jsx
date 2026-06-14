@@ -1,6 +1,6 @@
 import React from "react";
 import api from "@/lib/api";
-import { CaretDown, MagnifyingGlass, Plus, ClockCounterClockwise, WarningCircle, CheckCircle } from "@phosphor-icons/react";
+import { CaretDown, MagnifyingGlass, Plus, ClockCounterClockwise, WarningCircle, CheckCircle, Paperclip, X, FilePdf, FileXls } from "@phosphor-icons/react";
 
 /**
  * Per-agent gap-fill wizard. Renders structured fields (with Oracle-backed
@@ -152,6 +152,75 @@ function LookupField({ field, value, onChange, missing, onCreateNew, lookupSpecs
   );
 }
 
+function FileField({ field, value, onChange }) {
+  // ``value`` is a list of {attachment_id, file_name, size, content_type}
+  const items = Array.isArray(value) ? value : [];
+  const [busy, setBusy] = React.useState(false);
+  const [err, setErr] = React.useState("");
+  const inputRef = React.useRef();
+
+  const onPick = async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    setBusy(true); setErr("");
+    const next = [...items];
+    for (const f of files) {
+      const form = new FormData();
+      form.append("file", f);
+      try {
+        const { data } = await api.post("/erp-agents/attachments/upload", form);
+        next.push(data);
+      } catch (e2) {
+        setErr(e2?.response?.data?.detail || `Upload failed: ${f.name}`);
+      }
+    }
+    onChange(next);
+    setBusy(false);
+    if (inputRef.current) inputRef.current.value = "";
+  };
+
+  const remove = async (idx) => {
+    const it = items[idx];
+    try { await api.delete(`/erp-agents/attachments/${it.attachment_id}`); } catch { /* ignore */ }
+    onChange(items.filter((_, i) => i !== idx));
+  };
+
+  const iconFor = (name) => {
+    const n = (name || "").toLowerCase();
+    if (n.endsWith(".pdf")) return <FilePdf size={14} weight="fill" className="text-[#DC2626]" />;
+    if (n.endsWith(".xlsx") || n.endsWith(".xls")) return <FileXls size={14} weight="fill" className="text-emerald-600" />;
+    return <Paperclip size={14} className="text-gray-500" />;
+  };
+
+  return (
+    <div data-testid={`wizard-file-${field.name}`}>
+      <label className="border border-dashed border-gray-300 px-3 py-3 flex items-center gap-2 cursor-pointer hover:border-[#0020C2] hover:bg-blue-50/50 text-xs">
+        <Paperclip size={14} weight="bold" className="text-[#0020C2]" />
+        <span className="font-medium text-gray-700">{busy ? "Uploading…" : "Click to upload PDF / Excel files"}</span>
+        <input ref={inputRef} type="file" multiple={field.multiple !== false}
+          accept={field.accept || ".pdf,.xlsx,.xls"}
+          onChange={onPick} disabled={busy}
+          data-testid={`wizard-file-input-${field.name}`}
+          className="hidden" />
+      </label>
+      {err && <div className="text-[11px] text-[#DC2626] mt-1">{err}</div>}
+      {items.length > 0 && (
+        <ul className="mt-2 space-y-1" data-testid={`wizard-file-list-${field.name}`}>
+          {items.map((it, i) => (
+            <li key={it.attachment_id} className="flex items-center gap-2 border border-gray-200 px-2 py-1.5 text-xs bg-white">
+              {iconFor(it.file_name)}
+              <span className="flex-1 truncate font-mono">{it.file_name}</span>
+              <span className="text-[10px] font-mono text-gray-400 shrink-0">{Math.ceil((it.size || 0) / 1024)} KB</span>
+              <button onClick={() => remove(i)} data-testid={`wizard-file-remove-${field.name}-${i}`}
+                className="text-gray-400 hover:text-[#DC2626]"><X size={12} weight="bold" /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function PlainField({ field, value, onChange, missing }) {
   const type = field.type === "number" ? "number" : (field.type === "date" ? "date" : "text");
   const inputClass = `w-full border px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#0020C2] ${
@@ -223,12 +292,14 @@ export default function WizardFields({ agentKey, values, onChange, missingFields
                 {f.label}
                 {f.required && <span className="text-[#DC2626] ml-0.5">*</span>}
               </label>
-              {f.lookup
-                ? <LookupField field={f} value={values[f.name] || ""} onChange={set(f.name)}
-                                missing={flagMissing} onCreateNew={onCreateNew}
-                                lookupSpecs={schema.lookup_specs} />
-                : <PlainField  field={f} value={values[f.name] || ""} onChange={set(f.name)}
-                                missing={flagMissing} />}
+              {f.type === "file"
+                ? <FileField field={f} value={values[f.name] || []} onChange={set(f.name)} />
+                : f.lookup
+                  ? <LookupField field={f} value={values[f.name] || ""} onChange={set(f.name)}
+                                  missing={flagMissing} onCreateNew={onCreateNew}
+                                  lookupSpecs={schema.lookup_specs} />
+                  : <PlainField  field={f} value={values[f.name] || ""} onChange={set(f.name)}
+                                  missing={flagMissing} />}
               {err && (
                 <div data-testid={`wizard-error-${f.name}`} className="text-[11px] text-[#DC2626] mt-1 flex items-start gap-1">
                   <WarningCircle size={11} weight="fill" className="mt-0.5 shrink-0" />

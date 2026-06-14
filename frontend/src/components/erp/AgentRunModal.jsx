@@ -65,11 +65,24 @@ export default function AgentRunModal() {
 
   const close = () => { setOpenAgent(null); setPrompt(""); setResult(null); setFieldValues({}); setMissingFields([]); setFieldErrors({}); setFieldWarnings({}); };
 
+  // Convert any rich attachment-object arrays in fieldValues into plain ID lists for the API
+  const payloadFieldValues = () => {
+    const out = {};
+    for (const [k, v] of Object.entries(fieldValues)) {
+      if (Array.isArray(v) && v.length && typeof v[0] === "object" && v[0]?.attachment_id) {
+        out[k] = v.map((it) => it.attachment_id);
+      } else {
+        out[k] = v;
+      }
+    }
+    return out;
+  };
+
   const validateOnly = async () => {
     setValidating(true); setFieldErrors({}); setFieldWarnings({});
     try {
       const { data } = await api.post(`/erp-agents/${openAgent}/validate`, {
-        prompt, field_values: fieldValues,
+        prompt, field_values: payloadFieldValues(),
       });
       setFieldErrors(data.field_errors || {});
       setFieldWarnings(data.field_warnings || {});
@@ -94,7 +107,7 @@ export default function AgentRunModal() {
     setBusy(true); setResult(null); setMissingFields([]);
     try {
       const { data } = await api.post(`/erp-agents/${openAgent}/run`, {
-        prompt, field_values: fieldValues, force_run: forceSubmit,
+        prompt, field_values: payloadFieldValues(), force_run: forceSubmit,
       });
       if (data?.status === "needs_input") {
         setMissingFields(data.missing_fields || []);

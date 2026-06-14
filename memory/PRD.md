@@ -16,6 +16,19 @@
 
 
 ## Implemented (Jun 2026 — fork)
+- **Layer D · Dry-run Validation (Feb 2026)** — Pre-flight validation before any Oracle write. Catches bad inputs at the wizard level so users never burn an Oracle round-trip on a guaranteed-fail payload.
+  - **Backend** (`routes/erp_agents.py`):
+    - `_validate_lookup_value(lookup_key, value, …)` — cache-fast-path then live Oracle exact-match query. Returns `('ok' | 'not_found' | 'unknown')` — Oracle-unreachable becomes a *warning*, not an error.
+    - `_validate_field_format(field, value)` — required-check, date format (YYYY-MM-DD), number-parse, and JSON-parse for `*_json` textarea fields (e.g. journal lines).
+    - **`POST /api/erp-agents/{agent_key}/validate`** — runs every wizard field through both helpers, returns `{ok, field_errors, field_warnings, agent_key}`. Pure read — never touches `erp_records`.
+  - **Frontend**:
+    - `AgentRunModal` always validates BEFORE submitting. Three buttons: **Send to Oracle Fusion** (validate then run), **Dry-run validate** (validate-only), and **Submit anyway** (red, appears only when errors exist — bypasses validation, uses `force_run=true`).
+    - `WizardFields` now accepts `fieldErrors` + `fieldWarnings` props and renders a red error / amber warning line **under the offending input**, plus the input border itself turns red on errors.
+    - Top-level summary banner shows total error count (red) or warning count (amber).
+  - **Tests** — 8 new pytest in `tests/test_validate.py`: empty payload returns required errors for all 6 required fields; bad date format flagged with "Use YYYY-MM-DD"; bad number format flagged with "Must be a number"; invalid JSON for journal `lines_json` flagged; non-existent supplier flagged either as error (when Oracle answers) or warning (when Oracle is unreachable); unknown agent 404; clean optional-only payload is `ok`; validate never persists an `erp_records` row. **8/8 PASS** · 38/38 across all wizard-touched suites.
+  - Live-verified: Invoice Creation wizard — typed nonexistent supplier + valid amount/date → clicked **Dry-run validate** → got 1 red error ("Supplier required") + 1 amber warning ("BU could not be verified against Oracle"). Currency USD was validated against the cache (green ✓). Action row shows all 3 buttons with the red "Submit anyway" appearing on demand.
+
+
 - **Interactive Agent Wizard (Phase 1: A + B) (Feb 2026)** — Turned every ERP agent into a guided form with Oracle-validated dropdowns + conversational gap-filling. Free-text prompt is now optional; the wizard fields are the source of truth.
   - **Backend** (`routes/erp_agents.py`):
     - **`LOOKUP_CATALOG`** — 16 Oracle lookup endpoints declared (suppliers, BUs, ledgers, currencies, payment_terms, customers, bank_accounts, departments, jobs, asset_categories/books/locations/assets, gl_periods, legal_employers, procurement_bus). Each spec carries `path, q, id, label, sub, cache='long'|'short', create_agent?`.

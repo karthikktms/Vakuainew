@@ -1105,6 +1105,109 @@ def register(api: APIRouter, db, get_current_user, *,
             return {"rows": cached["rows"], "source": "stale_cache", "status": status}
         return {"rows": [], "source": "none", "status": status}
 
+    async def _validate_lookup_value(lookup_key: str, value: str, tid: str,
+                                       o_user: str, o_pass: str, o_base: str) -> tuple[str, str]:
+        """Validate that ``value`` exists in the Oracle lookup.
+
+        Returns ``(status, message)`` where status ∈ {'ok', 'not_found', 'unknown'}.
+        Order of checks:
+          1. Hit the cache — if exact match, ``ok``
+          2. Live Oracle exact-match query — if found, ``ok``; if not, ``not_found``
+          3. If Oracle is unreachable → ``unknown`` (treated as warning, not error)
+        """
+        spec = LOOKUP_CATALOG.get(lookup_key)
+        if not spec:
+            return "unknown", "Unknown lookup"
+        v = str(value).strip()
+        if not v:
+            return "ok", ""
+
+        # 1. Cache-fast path
+        cache_rows = []
+        async for c in db.lookup_cache.find({"lookup_key": lookup_key, "tenant_id": tid}, {"_id": 0, "rows": 1}):
+            cache_rows.extend(c.get("rows", []))
+        if any(r.get("value") == v or str(r.get("label", "")).lower() == v.lower() for r in cache_rows):
+            return "ok", ""
+
+        # 2. Live Oracle exact match
+        items, status = await _lookup_from_oracle(lookup_key, v, 10, o_user, o_pass, o_base)
+        if status == "ok":
+            for it in items:
+                if it.get(spec["id"]) == v or str(it.get(spec["label"], "")).strip().lower() == v.lower():
+                    return "ok", ""
+            return "not_found", f"Value not found in Oracle ({lookup_key})"
+        return "unknown", f"Could not verify against Oracle ({status})"
+
+    def _validate_field_format(field: dict, value) -> str:
+        """Return an error message for format issues, or '' if clean."""
+        if value in (None, ""):
+            return "This field is required" if field.get("required") else ""
+        if field.get("type") == "date":
+            if not isinstance(value, str) or not _re.match(r"^\d{4}-\d{2}-\d{2}$", value):
+                return "Use date format YYYY-MM-DD"
+            try:
+                datetime.strptime(value, "%Y-%m-%d")
+            except ValueError:
+                return "Invalid calendar date"
+        if field.get("type") == "number":
+            try:
+                float(str(value).replace(",", ""))
+            except (TypeError, ValueError):
+                return "Must be a number"
+        if field.get("type") == "textarea" and field["name"].endswith("_json"):
+            try:
+                _json.loads(value) if isinstance(value, str) else value
+            except _json.JSONDecodeError as e:
+                return f"Invalid JSON: {e.msg}"
+        return ""
+
+    @api.post("/erp-agents/{agent_key}/validate")
+    async def validate_run(agent_key: str, body: ErpAgentIn, user: dict = Depends(get_current_user)):
+        """Pre-flight validation of the wizard payload.
+
+        Returns ``{ok, field_errors, field_warnings}`` — main agent doesn't fire the
+        Oracle call. Errors block submission; warnings (e.g. "Oracle unreachable")
+        only display. Frontend chains: validate → on errors show inline, on
+        clean continue to /run.
+        """
+        tid = _tenant_id(user)
+        cfg = await _resolve_agent_cfg(tid, agent_key)
+        if not cfg:
+            raise HTTPException(404, "Unknown agent")
+        schema = AGENT_FIELDS.get(agent_key, [])
+        field_values = body.field_values or {}
+
+        profile = await db.user_oracle_profile.find_one({"user_id": user["id"]}) or {}
+        o_user = profile.get("oracle_username") or oracle_user
+        o_pass = dec_secret(profile.get("oracle_password", "")) or oracle_pass
+        o_base = profile.get("oracle_base_url") or oracle_base
+
+        field_errors: dict[str, str] = {}
+        field_warnings: dict[str, str] = {}
+
+        for f in schema:
+            name = f["name"]
+            value = field_values.get(name, "")
+            # 1. Format / required
+            fmt_err = _validate_field_format(f, value)
+            if fmt_err:
+                field_errors[name] = fmt_err
+                continue
+            # 2. Lookup membership (skip if Oracle is unconfigured)
+            if f.get("lookup") and value and o_base and o_user:
+                status, msg = await _validate_lookup_value(f["lookup"], value, tid, o_user, o_pass, o_base)
+                if status == "not_found":
+                    field_errors[name] = msg
+                elif status == "unknown":
+                    field_warnings[name] = msg
+
+        return {
+            "ok": len(field_errors) == 0,
+            "field_errors": field_errors,
+            "field_warnings": field_warnings,
+            "agent_key": agent_key,
+        }
+
     async def _record_recent_value(user_id: str, field_name: str, value, label: str = ""):
         """Append a value to the user's recent list (max 5, most-recent first)."""
         if value in (None, ""):

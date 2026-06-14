@@ -37,6 +37,9 @@ export default function AgentRunModal() {
   const [schedForm, setSchedForm] = React.useState({ cadence: "monthly", day_of_week: 0, day_of_month: 1, hour_utc: 8 });
   const [fieldValues, setFieldValues] = React.useState({});
   const [missingFields, setMissingFields] = React.useState([]);
+  const [fieldErrors, setFieldErrors] = React.useState({});       // {field: msg}
+  const [fieldWarnings, setFieldWarnings] = React.useState({});   // {field: msg}
+  const [validating, setValidating] = React.useState(false);
 
   const agent = agents.find((a) => a.key === openAgent);
 
@@ -54,26 +57,49 @@ export default function AgentRunModal() {
 
   React.useEffect(() => {
     setPrompt(""); setResult(null); setOpenSchedFor(null);
-    setFieldValues({}); setMissingFields([]);
+    setFieldValues({}); setMissingFields([]); setFieldErrors({}); setFieldWarnings({});
     if (openAgent) loadSaved(openAgent);
   }, [openAgent, loadSaved]);
 
   if (!openAgent) return null;
 
-  const close = () => { setOpenAgent(null); setPrompt(""); setResult(null); setFieldValues({}); setMissingFields([]); };
+  const close = () => { setOpenAgent(null); setPrompt(""); setResult(null); setFieldValues({}); setMissingFields([]); setFieldErrors({}); setFieldWarnings({}); };
 
-  const run = async () => {
+  const validateOnly = async () => {
+    setValidating(true); setFieldErrors({}); setFieldWarnings({});
+    try {
+      const { data } = await api.post(`/erp-agents/${openAgent}/validate`, {
+        prompt, field_values: fieldValues,
+      });
+      setFieldErrors(data.field_errors || {});
+      setFieldWarnings(data.field_warnings || {});
+      return data;
+    } catch (e) {
+      setResult({ status: "error", message: e?.response?.data?.detail || e.message });
+      return { ok: false };
+    } finally { setValidating(false); }
+  };
+
+  const run = async (forceSubmit = false) => {
+    // Always validate first (unless user clicked "Submit anyway")
+    if (!forceSubmit) {
+      const v = await validateOnly();
+      if (!v?.ok) {
+        // Block submit — errors will render inline next to each field
+        return;
+      }
+    } else {
+      setFieldErrors({}); setFieldWarnings({});
+    }
     setBusy(true); setResult(null); setMissingFields([]);
     try {
       const { data } = await api.post(`/erp-agents/${openAgent}/run`, {
-        prompt, field_values: fieldValues,
+        prompt, field_values: fieldValues, force_run: forceSubmit,
       });
       if (data?.status === "needs_input") {
         setMissingFields(data.missing_fields || []);
-        setResult(data);
-      } else {
-        setResult(data);
       }
+      setResult(data);
     } catch (e) {
       setResult({ status: "error", message: e?.response?.data?.detail || e.message });
     } finally { setBusy(false); }
@@ -320,6 +346,8 @@ export default function AgentRunModal() {
             onChange={setFieldValues}
             missingFields={missingFields}
             onCreateNew={onCreateNew}
+            fieldErrors={fieldErrors}
+            fieldWarnings={fieldWarnings}
           />
           <div className="flex items-center justify-between">
             <label className="text-xs font-bold uppercase tracking-wider text-gray-600 block">
@@ -332,11 +360,22 @@ export default function AgentRunModal() {
           </div>
           <textarea data-testid="agent-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3}
             className="w-full border border-gray-300 px-3 py-2.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#0020C2]" placeholder={agent?.hint} />
-          <div className="flex items-center gap-3">
-            <button onClick={run} disabled={busy} data-testid="agent-run"
+          <div className="flex items-center gap-3 flex-wrap">
+            <button onClick={() => run(false)} disabled={busy || validating} data-testid="agent-run"
               className="bg-[#0020C2] text-white px-4 py-2.5 text-xs font-bold uppercase tracking-wider hover:bg-[#001AA3] disabled:opacity-50">
-              {busy ? "Running…" : "Send to Oracle Fusion"}
+              {validating ? "Validating…" : busy ? "Running…" : "Send to Oracle Fusion"}
             </button>
+            <button onClick={validateOnly} disabled={busy || validating} data-testid="agent-validate"
+              className="border border-[#0020C2] text-[#0020C2] hover:bg-[#0020C2] hover:text-white px-3 py-2.5 text-xs font-bold uppercase tracking-wider disabled:opacity-50">
+              Dry-run validate
+            </button>
+            {Object.keys(fieldErrors).length > 0 && (
+              <button onClick={() => run(true)} disabled={busy} data-testid="agent-submit-anyway"
+                className="border border-[#DC2626] text-[#DC2626] hover:bg-red-50 px-3 py-2.5 text-xs font-bold uppercase tracking-wider disabled:opacity-50"
+                title="Bypass validation errors and submit anyway">
+                Submit anyway
+              </button>
+            )}
             {canSave && (
               <button
                 onClick={saveCurrentRun}
@@ -349,6 +388,23 @@ export default function AgentRunModal() {
               </button>
             )}
           </div>
+          {/* Summary banner: validation errors (red) or warnings (amber) */}
+          {Object.keys(fieldErrors).length > 0 && (
+            <div data-testid="validation-errors-banner" className="border border-[#DC2626] bg-red-50 px-3 py-2.5 text-xs text-[#DC2626] flex items-start gap-2">
+              <WarningCircle size={14} weight="fill" className="mt-0.5 shrink-0" />
+              <div>
+                <div className="font-bold">{Object.keys(fieldErrors).length} validation error{Object.keys(fieldErrors).length > 1 ? "s" : ""} — fix above or click "Submit anyway".</div>
+              </div>
+            </div>
+          )}
+          {Object.keys(fieldErrors).length === 0 && Object.keys(fieldWarnings).length > 0 && (
+            <div data-testid="validation-warnings-banner" className="border border-amber-400 bg-amber-50 px-3 py-2.5 text-xs text-amber-800 flex items-start gap-2">
+              <WarningCircle size={14} weight="fill" className="mt-0.5 shrink-0" />
+              <div>
+                <div className="font-bold">{Object.keys(fieldWarnings).length} warning{Object.keys(fieldWarnings).length > 1 ? "s" : ""} — Oracle could not verify these values, but you can still submit.</div>
+              </div>
+            </div>
+          )}
           {missingFields.length > 0 && (
             <div data-testid="wizard-missing-banner" className="border border-[#DC2626] bg-red-50 px-3 py-2.5 text-xs text-[#DC2626] flex items-start gap-2">
               <WarningCircle size={14} weight="fill" className="mt-0.5 shrink-0" />

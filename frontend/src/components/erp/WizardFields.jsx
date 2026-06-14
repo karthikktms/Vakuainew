@@ -175,7 +175,7 @@ function PlainField({ field, value, onChange, missing }) {
   );
 }
 
-export default function WizardFields({ agentKey, values, onChange, missingFields, onCreateNew }) {
+export default function WizardFields({ agentKey, values, onChange, missingFields, onCreateNew, fieldErrors = {}, fieldWarnings = {} }) {
   const [schema, setSchema] = React.useState(null);
   const [loading, setLoading] = React.useState(true);
 
@@ -213,20 +213,37 @@ export default function WizardFields({ agentKey, values, onChange, missingFields
         Guided wizard · {schema.fields.length} fields
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {schema.fields.map((f) => (
-          <div key={f.name} className={f.type === "textarea" ? "md:col-span-2" : ""}>
-            <label className="text-[11px] font-bold uppercase tracking-wider text-gray-600 block mb-1">
-              {f.label}
-              {f.required && <span className="text-[#DC2626] ml-0.5">*</span>}
-            </label>
-            {f.lookup
-              ? <LookupField field={f} value={values[f.name] || ""} onChange={set(f.name)}
-                              missing={missingSet.has(f.name)} onCreateNew={onCreateNew}
-                              lookupSpecs={schema.lookup_specs} />
-              : <PlainField  field={f} value={values[f.name] || ""} onChange={set(f.name)}
-                              missing={missingSet.has(f.name)} />}
-          </div>
-        ))}
+        {schema.fields.map((f) => {
+          const err = fieldErrors[f.name];
+          const warn = fieldWarnings[f.name];
+          const flagMissing = missingSet.has(f.name) || !!err;
+          return (
+            <div key={f.name} className={f.type === "textarea" ? "md:col-span-2" : ""}>
+              <label className="text-[11px] font-bold uppercase tracking-wider text-gray-600 block mb-1">
+                {f.label}
+                {f.required && <span className="text-[#DC2626] ml-0.5">*</span>}
+              </label>
+              {f.lookup
+                ? <LookupField field={f} value={values[f.name] || ""} onChange={set(f.name)}
+                                missing={flagMissing} onCreateNew={onCreateNew}
+                                lookupSpecs={schema.lookup_specs} />
+                : <PlainField  field={f} value={values[f.name] || ""} onChange={set(f.name)}
+                                missing={flagMissing} />}
+              {err && (
+                <div data-testid={`wizard-error-${f.name}`} className="text-[11px] text-[#DC2626] mt-1 flex items-start gap-1">
+                  <WarningCircle size={11} weight="fill" className="mt-0.5 shrink-0" />
+                  <span>{err}</span>
+                </div>
+              )}
+              {!err && warn && (
+                <div data-testid={`wizard-warning-${f.name}`} className="text-[11px] text-amber-700 mt-1 flex items-start gap-1">
+                  <WarningCircle size={11} weight="fill" className="mt-0.5 shrink-0" />
+                  <span>{warn}</span>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

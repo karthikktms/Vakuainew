@@ -25,7 +25,7 @@ export default function MarketingLayout({ children }) {
         <header className="sticky top-0 z-50 bg-white border-b border-[#e5e5e5]">
           <div className="max-w-7xl mx-auto px-6 lg:px-8 h-16 flex items-center justify-between">
             <Link to="/" className="flex items-center gap-2.5" data-testid="brand-home-link">
-              <img src="/vaku-logo.png" alt="Vaku" className="h-9 w-9 rounded-lg object-cover" />
+              <img src="/vaku-logo.png" alt="Vaku" className="h-12 w-12 rounded-lg object-cover" />
               <div className="leading-none">
                 <div className="font-black text-lg tracking-tight">Vaku</div>
                 <div className="text-[9px] font-mono tracking-[0.18em] uppercase text-[#555]">powered by DigiTrans</div>

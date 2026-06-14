@@ -69,10 +69,10 @@ export default function LoginPage() {
         {/* ─────── LEFT (navy) ─────── */}
         <aside className="hidden lg:flex flex-col gap-6 p-11" style={{ backgroundColor: NAVY }} data-testid="login-left">
           {/* Logo lockup */}
-          <div className="flex items-center gap-2.5">
-            <div className="w-[38px] h-[38px] rounded-lg flex items-center justify-center text-[19px] font-semibold"
+          <div className="flex items-center gap-3">
+            <div className="w-[56px] h-[56px] rounded-xl flex items-center justify-center text-[28px] font-semibold"
               style={{ backgroundColor: GOLD, color: NAVY }}>V</div>
-            <div className="text-[21px] font-semibold text-white tracking-[1.5px]">
+            <div className="text-[26px] font-semibold text-white tracking-[1.5px]">
               VĀ<span style={{ color: GOLD }}>KU</span>
             </div>
           </div>
@@ -147,10 +147,10 @@ export default function LoginPage() {
         {/* ─────── RIGHT (white form) ─────── */}
         <section className="flex flex-col justify-center px-9 py-11 bg-white" data-testid="login-right">
           {/* Mobile-only logo lockup */}
-          <div className="lg:hidden flex items-center gap-2.5 mb-6">
-            <div className="w-[38px] h-[38px] rounded-lg flex items-center justify-center text-[19px] font-semibold"
+          <div className="lg:hidden flex items-center gap-3 mb-6">
+            <div className="w-[56px] h-[56px] rounded-xl flex items-center justify-center text-[28px] font-semibold"
               style={{ backgroundColor: GOLD, color: NAVY }}>V</div>
-            <div className="text-[21px] font-semibold tracking-[1.5px]" style={{ color: NAVY }}>
+            <div className="text-[26px] font-semibold tracking-[1.5px]" style={{ color: NAVY }}>
               VĀ<span style={{ color: GOLD }}>KU</span>
             </div>
           </div>

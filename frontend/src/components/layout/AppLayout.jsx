@@ -114,7 +114,7 @@ export default function AppLayout({ children }) {
       {/* Mobile top bar */}
       <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between border-b border-gray-200 bg-white px-4 h-14">
         <Link to="/dashboard" className="flex items-center gap-2" data-testid="app-mobile-brand">
-          <img src="/vaku-logo.png" alt="Vaku" className="h-8 w-8 rounded-lg object-cover" />
+          <img src="/vaku-logo.png" alt="Vaku" className="h-11 w-11 rounded-lg object-cover" />
           <span className="font-black text-base tracking-tight">Vaku</span>
         </Link>
         <button onClick={() => setMobileOpen(true)} data-testid="app-mobile-menu-toggle" aria-label="Open menu">
@@ -134,8 +134,8 @@ export default function AppLayout({ children }) {
           className={`fixed lg:static inset-y-0 left-0 z-50 w-64 lg:w-60 shrink-0 border-r border-gray-200 bg-white flex flex-col transition-transform duration-200 ease-out lg:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
         >
           <div className="px-6 py-5 border-b border-gray-200 flex items-center justify-between">
-            <Link to="/dashboard" className="flex items-center gap-2.5" data-testid="brand-link" onClick={closeMobile}>
-              <img src="/vaku-logo.png" alt="Vaku" className="h-10 w-10 rounded-lg object-cover" />
+            <Link to="/dashboard" className="flex items-center gap-3" data-testid="brand-link" onClick={closeMobile}>
+              <img src="/vaku-logo.png" alt="Vaku" className="h-14 w-14 rounded-lg object-cover" />
               <div>
                 <div className="text-[10px] tracking-[0.2em] uppercase text-gray-500">the Only AI</div>
               </div>

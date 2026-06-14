@@ -17,7 +17,7 @@ from typing import Literal, Optional
 
 import httpx
 from cryptography.fernet import Fernet
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from pydantic import BaseModel
 
 
@@ -56,6 +56,8 @@ AGENT_MAP = {
         "required": "TransactionTypeCode 'TRANSFER', AssetNumber (or AssetId), BookTypeCode, TransactionDate (YYYY-MM-DD). Include 'assetDistributions' array describing the FROM and TO distributions: Units to transfer, new LocationCombination, new DepreciationExpenseAccount/Ccid and/or new EmployeeName. Sum of transferred units must balance."},
     "asset-reconcile": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/fixedAssets", "name": "Asset Reconciliation (Physical Count)",
         "required": "Reconcile assets after a physical count by posting the adjustment. Use TransactionTypeCode 'TRANSFER' (for relocations found during count) or 'UNIT ADJUSTMENT' (for unit/quantity corrections). Provide AssetNumber, BookTypeCode, TransactionDate (YYYY-MM-DD), and 'assetDistributions' with corrected Units and LocationCombination reflecting the physically counted state."},
+    "sales-order-booking": {"method": "POST", "path": "/fscmRestApi/resources/11.13.18.05/salesOrdersForOrderHub", "name": "Sales Order Booking",
+        "required": "SourceTransactionNumber (unique), SourceTransactionSystem (e.g. 'GPR'), TransactionalCurrencyCode (e.g. 'USD'), BusinessUnitName (e.g. 'Vision Operations'), BuyingPartyName (customer), TransactionTypeCode ('STANDARD'). Include 'lines' array — each line MUST have SourceTransactionLineNumber, SourceTransactionScheduleNumber, ProductNumber (item SKU), OrderedQuantity, OrderedUOMCode (e.g. 'Ea'), RequestedShipDate (YYYY-MM-DD), and PaymentTerms if available. Set BuyingPartySiteName + ShipToPartySiteName where applicable. To trigger booking right after create, set 'SubmitForBooking': 'Yes'."},
 
     # ============ FINANCE EFFICIENCY AGENTS — read GL Trial Balance + drill to subledgers ============
     "finance-account-overview": {
@@ -114,6 +116,24 @@ DEFAULT_KEYS = ["procurement_bu", "business_unit", "legal_employer", "ledger_nam
 # Agents that get a post-Oracle LLM insight pass (turns raw JSON into a CFO-readable summary)
 INSIGHT_AGENTS = {"finance-anomaly", "finance-variance", "finance-narrative"}
 
+# Agents that support file attachments to the Oracle parent record. The child
+# resource path is appended to the parent path with the returned record id.
+# Example: POST {oracle_base}/fscmRestApi/.../invoices/{InvoiceId}/child/attachments
+ATTACHMENT_SUPPORT: dict[str, dict] = {
+    "invoice-create":      {"id_field": "InvoiceId",      "child": "child/invoiceAttachments"},
+    "journal-create":      {"id_field": "JournalBatchId", "child": "child/attachments"},
+    "purchase-req-create": {"id_field": "RequisitionHeaderId", "child": "child/attachments"},
+    "asset-addition":      {"id_field": "AssetId",        "child": "child/assetAttachments"},
+}
+
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB per file (Mongo doc cap headroom)
+ALLOWED_UPLOAD_EXTS = {".pdf", ".xlsx", ".xls"}
+ALLOWED_UPLOAD_MIME = {
+    "application/pdf",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+}
+
 # ============ LOOKUP CATALOG ============
 # Each lookup describes how to fetch a list of validated values from Oracle Fusion REST.
 #   path   : Oracle REST resource path
@@ -161,6 +181,8 @@ AGENT_FIELDS: dict[str, list[dict]] = {
         _f("invoice_date",   "Invoice Date",        type="date",            required=True),
         _f("payment_terms",  "Payment Terms",       lookup="payment_terms", required=False),
         _f("description",    "Description",         type="text",            required=False),
+        _f("attachments",    "Attachments (PDF / Excel)", type="file",      required=False,
+           accept=".pdf,.xlsx,.xls", multiple=True),
     ],
     "supplier-create": [
         _f("supplier_name",  "Supplier Name",       type="text",            required=True),
@@ -188,6 +210,8 @@ AGENT_FIELDS: dict[str, list[dict]] = {
         _f("category",       "Journal Category",    type="text",            default="Adjustment"),
         _f("lines_json",     "Journal Lines (JSON array of debit/credit lines)", type="textarea", required=True,
            placeholder='[{"AccountCombination":"01-000-1110-0000-000","DR":1000,"CR":0,"Currency":"USD"},{"AccountCombination":"01-000-4000-0000-000","DR":0,"CR":1000,"Currency":"USD"}]'),
+        _f("attachments",    "Attachments (PDF / Excel)", type="file",      required=False,
+           accept=".pdf,.xlsx,.xls", multiple=True),
     ],
     "receipt-create": [
         _f("customer",       "Customer",            lookup="customers",     required=True),
@@ -230,6 +254,8 @@ AGENT_FIELDS: dict[str, list[dict]] = {
         _f("currency",       "Currency",            lookup="currencies",    default="USD"),
         _f("delivery_date",  "Requested Delivery",  type="date",            required=True),
         _f("category",       "Category Name",       type="text",            required=True),
+        _f("attachments",    "Attachments (PDF / Excel)", type="file",      required=False,
+           accept=".pdf,.xlsx,.xls", multiple=True),
     ],
     "purchase-order-create": [
         _f("procurement_bu", "Procurement BU",      lookup="procurement_bus",required=True),
@@ -272,6 +298,8 @@ AGENT_FIELDS: dict[str, list[dict]] = {
         _f("book_type",      "Asset Book",          lookup="asset_books",   required=True),
         _f("location",       "Location",            lookup="asset_locations",required=True),
         _f("units",          "Units",               type="number",          default="1"),
+        _f("attachments",    "Attachments (PDF / Excel)", type="file",      required=False,
+           accept=".pdf,.xlsx,.xls", multiple=True),
     ],
     "asset-transfer": [
         _f("asset_number",   "Asset",               lookup="assets",        required=True),
@@ -320,6 +348,22 @@ AGENT_FIELDS: dict[str, list[dict]] = {
     "finance-monthend": [
         _f("ledger_name",    "Ledger",              lookup="ledgers",       required=True),
         _f("period",         "Period",              lookup="gl_periods",    required=True),
+    ],
+    "sales-order-booking": [
+        _f("business_unit",  "Business Unit",       lookup="business_units",required=True),
+        _f("customer",       "Customer",            lookup="customers",     required=True),
+        _f("currency",       "Currency",            lookup="currencies",    required=True, default="USD"),
+        _f("order_number",   "Source Transaction Number", type="text",      required=True,
+           placeholder="A unique reference, e.g. SO-2026-0001"),
+        _f("order_date",     "Order Date",          type="date",            required=True),
+        _f("ship_date",      "Requested Ship Date", type="date",            required=True),
+        _f("product_number", "Product / Item Number",type="text",           required=True,
+           placeholder="Oracle ProductNumber, e.g. AS54888"),
+        _f("quantity",       "Ordered Quantity",    type="number",          required=True),
+        _f("uom",            "UOM Code",            type="text",            default="Ea"),
+        _f("payment_terms",  "Payment Terms",       lookup="payment_terms", required=False),
+        _f("submit_for_booking","Submit for Booking",type="text",           default="Yes",
+           placeholder="Yes or No"),
     ],
 }
 
@@ -1160,6 +1204,58 @@ def register(api: APIRouter, db, get_current_user, *,
             except _json.JSONDecodeError as e:
                 return f"Invalid JSON: {e.msg}"
         return ""
+
+    @api.post("/erp-agents/attachments/upload")
+    async def upload_attachment(file: UploadFile = File(...),
+                                 user: dict = Depends(get_current_user)):
+        """Upload a PDF or Excel file. Returns ``attachment_id`` to embed in the
+        wizard's ``field_values.attachments`` array. The file is held server-side
+        until the next agent run, then POSTed to Oracle as a child attachment."""
+        fname = file.filename or "unnamed"
+        ext = "." + fname.rsplit(".", 1)[-1].lower() if "." in fname else ""
+        if ext not in ALLOWED_UPLOAD_EXTS:
+            raise HTTPException(400, f"Only {sorted(ALLOWED_UPLOAD_EXTS)} files are accepted.")
+        content = await file.read()
+        if len(content) > MAX_UPLOAD_BYTES:
+            raise HTTPException(413, f"File exceeds {MAX_UPLOAD_BYTES // (1024*1024)} MB limit.")
+        if file.content_type and file.content_type not in ALLOWED_UPLOAD_MIME:
+            # Accept extension-validated files even if browser sent a generic mime
+            pass
+        doc = {
+            "id": new_id(),
+            "user_id": user["id"],
+            "tenant_id": _tenant_id(user),
+            "file_name": fname,
+            "content_type": file.content_type or "application/octet-stream",
+            "size": len(content),
+            "content_b64": base64.b64encode(content).decode("ascii"),
+            "created_at": iso(now_utc()),
+            "consumed_at": None,
+        }
+        await db.erp_attachments.insert_one(doc)
+        return {
+            "attachment_id": doc["id"], "file_name": fname,
+            "content_type": doc["content_type"], "size": len(content),
+        }
+
+    @api.get("/erp-agents/attachments/{attachment_id}")
+    async def get_attachment_meta(attachment_id: str, user: dict = Depends(get_current_user)):
+        doc = await db.erp_attachments.find_one(
+            {"id": attachment_id, "user_id": user["id"]},
+            {"_id": 0, "content_b64": 0},
+        )
+        if not doc:
+            raise HTTPException(404, "Attachment not found")
+        return doc
+
+    @api.delete("/erp-agents/attachments/{attachment_id}")
+    async def delete_attachment(attachment_id: str, user: dict = Depends(get_current_user)):
+        res = await db.erp_attachments.delete_one(
+            {"id": attachment_id, "user_id": user["id"]},
+        )
+        if not res.deleted_count:
+            raise HTTPException(404, "Attachment not found")
+        return {"ok": True}
 
     @api.post("/erp-agents/{agent_key}/validate")
     async def validate_run(agent_key: str, body: ErpAgentIn, user: dict = Depends(get_current_user)):

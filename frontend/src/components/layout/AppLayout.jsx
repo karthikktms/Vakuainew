@@ -77,6 +77,7 @@ export default function AppLayout({ children }) {
   const [erpOpen, setErpOpen] = React.useState(true);
   const [finOpen, setFinOpen] = React.useState(true);
   const [almOpen, setAlmOpen] = React.useState(true);
+  const [treasuryOpen, setTreasuryOpen] = React.useState(true);
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   const closeMobile = () => setMobileOpen(false);
@@ -218,17 +219,26 @@ export default function AppLayout({ children }) {
 
             {/* 4) Dashboard & Treasury menu */}
             <div className="pt-4 mt-2 border-t border-gray-200" data-testid="treasury-group">
-              <div className="px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">
+              <button
+                onClick={() => setTreasuryOpen((o) => !o)}
+                data-testid="treasury-group-toggle"
+                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 hover:text-gray-900"
+              >
                 <span className="flex items-center gap-2">
                   <ChartLine size={14} weight="fill" className="text-[#0020C2]" /> Dashboard &amp; Treasury
                 </span>
-              </div>
-              {NAV.map(({ to, label, icon: Icon, testid }) => (
-                <NavLink key={to} to={to} data-testid={testid} className={navItemClass} onClick={closeMobile}>
-                  <Icon size={18} weight="bold" />
-                  <span>{label}</span>
-                </NavLink>
-              ))}
+                <CaretDown size={12} weight="bold" className={`transition-transform ${treasuryOpen ? "" : "-rotate-90"}`} />
+              </button>
+              {treasuryOpen && (
+                <div className="mt-1 space-y-0.5" data-testid="treasury-group-items">
+                  {NAV.map(({ to, label, icon: Icon, testid }) => (
+                    <NavLink key={to} to={to} data-testid={testid} className={navItemClass} onClick={closeMobile}>
+                      <Icon size={18} weight="bold" />
+                      <span>{label}</span>
+                    </NavLink>
+                  ))}
+                </div>
+              )}
             </div>
           </nav>
           <div className="border-t border-gray-200 p-4">

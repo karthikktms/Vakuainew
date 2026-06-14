@@ -162,6 +162,14 @@ class UserOracleProfileIn(BaseModel):
     default_country: Optional[str] = "US"
 
 
+class TestConnectionIn(BaseModel):
+    """Optional overrides for the live connection test. Any blank field falls back
+    to the user's saved Oracle profile (and finally to the server-wide env)."""
+    oracle_base_url: Optional[str] = ""
+    oracle_username: Optional[str] = ""
+    oracle_password: Optional[str] = ""
+
+
 class ScheduleIn(BaseModel):
     saved_query_id: str
     cadence: Literal["daily", "weekly", "monthly"]
@@ -504,6 +512,68 @@ def register(api: APIRouter, db, get_current_user, *,
         return {"ok": True,
                 "configured": bool(doc["oracle_username"] and (doc["procurement_bu"] or doc["ledger_name"] or doc["business_unit"])),
                 "effective_base_url": url or oracle_base}
+
+    @api.post("/erp-agents/test-connection")
+    async def test_connection(body: TestConnectionIn, user: dict = Depends(get_current_user)):
+        """Probe the user's Oracle Fusion pod with basic auth + a cheap GET.
+
+        Form-level test that lets the user verify their Pod URL + credentials BEFORE
+        saving the profile. Any field left blank falls back to the saved profile, and
+        finally to the server-wide env. Returns ``{ok, http_status, latency_ms, message,
+        base_url, probe_path}``.
+        """
+        profile = await db.user_oracle_profile.find_one({"user_id": user["id"]}) or {}
+        base_url = ((body.oracle_base_url or "").strip().rstrip("/")
+                    or profile.get("oracle_base_url")
+                    or oracle_base)
+        username = (body.oracle_username or "").strip() or profile.get("oracle_username") or oracle_user
+        password = (body.oracle_password or "").strip() or dec_secret(profile.get("oracle_password", "")) or oracle_pass
+
+        if not base_url:
+            return {"ok": False, "message": "Oracle Pod URL is empty (no saved profile and no env fallback).",
+                    "base_url": "", "http_status": 0, "latency_ms": 0}
+        if not username or not password:
+            return {"ok": False, "message": "Oracle username or password is empty (provide one or save them in your profile).",
+                    "base_url": base_url, "http_status": 0, "latency_ms": 0}
+
+        # Cheap probe: a 1-row invoices GET is light and exists in every Fusion instance.
+        probe_path = "/fscmRestApi/resources/11.13.18.05/invoices"
+        url = f"{base_url}{probe_path}"
+        started = datetime.now(timezone.utc)
+        try:
+            async with httpx.AsyncClient(timeout=15, verify=False) as cx:
+                r = await cx.get(url, auth=(username, password),
+                                 params={"limit": 1, "fields": "InvoiceId"},
+                                 headers={"Accept": "application/json"})
+            latency_ms = int((datetime.now(timezone.utc) - started).total_seconds() * 1000)
+            if 200 <= r.status_code < 300:
+                msg = "Connected. Oracle Fusion responded successfully."
+            elif r.status_code == 401:
+                msg = "Authentication failed — check your Oracle username and password."
+            elif r.status_code == 403:
+                msg = "Authenticated but Oracle returned 403 (user lacks REST API access)."
+            elif r.status_code == 404:
+                msg = "Reached the host but the REST API path returned 404 — verify the Pod URL is correct."
+            else:
+                msg = f"Oracle responded with HTTP {r.status_code}."
+            return {"ok": 200 <= r.status_code < 300, "http_status": r.status_code,
+                    "latency_ms": latency_ms, "message": msg, "base_url": base_url,
+                    "probe_path": probe_path}
+        except httpx.ConnectError as e:
+            return {"ok": False, "http_status": 0,
+                    "latency_ms": int((datetime.now(timezone.utc) - started).total_seconds() * 1000),
+                    "message": f"Cannot reach the host ({e}). Check the Pod URL and your network.",
+                    "base_url": base_url, "probe_path": probe_path}
+        except httpx.TimeoutException:
+            return {"ok": False, "http_status": 0,
+                    "latency_ms": int((datetime.now(timezone.utc) - started).total_seconds() * 1000),
+                    "message": "The request timed out after 15s.",
+                    "base_url": base_url, "probe_path": probe_path}
+        except Exception as e:
+            return {"ok": False, "http_status": 0,
+                    "latency_ms": int((datetime.now(timezone.utc) - started).total_seconds() * 1000),
+                    "message": f"Connection test failed: {e}",
+                    "base_url": base_url, "probe_path": probe_path}
 
     @api.post("/erp-agents/{agent_key}/run")
     async def run_agent(agent_key: str, body: ErpAgentIn, user: dict = Depends(get_current_user)):

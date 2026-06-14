@@ -400,6 +400,7 @@ from routes.trade_finance import register as register_trade_finance  # noqa: E40
 from routes.currencies_fx import register as register_currencies_fx  # noqa: E402
 from routes.treasury import register as register_treasury  # noqa: E402
 from routes.statements import register as register_statements  # noqa: E402
+from routes.telecom import register as register_telecom  # noqa: E402
 
 LOADED_MODULES: set[str] = set()
 _erp_tick_fn = None  # populated by erp_agents.register, used by the scheduler background task
@@ -414,6 +415,7 @@ def _safe_register(name: str, fn, *args, **kwargs):
         return None
 
 _safe_register("alm", register_alm, api, db, get_current_user)
+_safe_register("telecom", register_telecom, api, db, get_current_user, iso=iso, now_utc=now_utc)
 _erp_tick_fn = _safe_register(
     "erp_agents", register_erp_agents,
     api, db, get_current_user,

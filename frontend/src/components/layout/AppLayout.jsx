@@ -16,6 +16,8 @@ import {
   Brain,
   MapTrifold,
   Broadcast,
+  Lightning,
+  Warning,
 } from "@phosphor-icons/react";
 import ProfileSetupModal from "@/components/erp/ProfileSetupModal";
 import AgentRunModal from "@/components/erp/AgentRunModal";
@@ -259,7 +261,24 @@ export default function AppLayout({ children }) {
               </button>
               {almOpen && (
                 <div className="mt-1 space-y-0.5" data-testid="telecom-group">
+                  {/* Finance × BSS + Revenue Assurance + Spectrum + Slicing */}
                   <div className="px-3 pt-2 pb-1 text-[9px] tracking-[0.18em] uppercase font-bold text-gray-400">
+                    AI Insights
+                  </div>
+                  <NavLink to="/telecom/finance-bss" data-testid="nav-telecom-finance-bss" className={navItemClass} onClick={closeMobile}>
+                    <ChartLine size={16} weight="bold" /><span>Finance × BSS</span>
+                  </NavLink>
+                  <NavLink to="/telecom/revenue-assurance" data-testid="nav-telecom-ra" className={navItemClass} onClick={closeMobile}>
+                    <Warning size={16} weight="bold" /><span>Revenue Assurance</span>
+                  </NavLink>
+                  <NavLink to="/telecom/spectrum" data-testid="nav-telecom-spectrum" className={navItemClass} onClick={closeMobile}>
+                    <Broadcast size={16} weight="bold" /><span>Spectrum & Licences</span>
+                  </NavLink>
+                  <NavLink to="/telecom/slicing" data-testid="nav-telecom-slicing" className={navItemClass} onClick={closeMobile}>
+                    <Lightning size={16} weight="bold" /><span>5G Slicing Billing</span>
+                  </NavLink>
+
+                  <div className="px-3 pt-3 pb-1 text-[9px] tracking-[0.18em] uppercase font-bold text-gray-400">
                     Asset Lifecycle (ALM)
                   </div>
                   {ALM_NAV.map(({ to, label, icon: Icon, testid }) => (

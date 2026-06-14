@@ -16,6 +16,18 @@
 
 
 ## Implemented (Jun 2026 — fork)
+- **Telecom Solution menu + 4 new sub-pages (Feb 2026)** — Renamed the "Asset Lifecycle" sidebar group to "Telecom Solution" (Broadcast antenna icon) with 2 sub-sections: **AI Insights** (4 new pages) + **Asset Lifecycle (ALM)** (the existing 12 links).
+  - **Backend** — new `/app/backend/routes/telecom.py` with 4 mock GET endpoints returning realistic GCC-telco demo data:
+    - `GET /api/telecom/finance-bss/kpis` — Oracle Fusion GL × BSS revenue join (ARPU, Billed vs Recognised, Unbilled AR, segment breakdown)
+    - `GET /api/telecom/revenue-assurance/alerts` — 6 leakage alerts (Unbilled CDRs, Roaming, SIP minutes, etc.) with severity tones + AED 184K total leakage
+    - `GET /api/telecom/spectrum/licences` — 6 spectrum licences (700 MHz / 1800 / 2100 / 3.5 GHz / 26 GHz mmWave + KSA CITC) with band/tech/renewal/utilisation
+    - `GET /api/telecom/slicing/billing` — 7 active 5G slices (eMBB / URLLC / mMTC / Custom) for Etisalat / ADNOC / DEWA / Expo 2030 / RTA / Smart Dubai / Etihad — per-slice revenue + SLA tracking
+    - Registered via `_safe_register("telecom", …)` in `server.py`
+  - **Frontend** — single file `/app/frontend/src/pages/telecom/TelecomPages.jsx` exporting `FinanceBssPage`, `RevenueAssurancePage`, `SpectrumPage`, `SlicingPage`. Each page: PageHeader, 4 KPI cards, sortable table with the mocked data, and a coloured callout banner (amber/blue/purple). Routes wired in `App.js` under `/telecom/*`.
+  - **Sidebar**: ALM group renamed to "Telecom Solution" with two sub-section labels ("AI Insights" + "Asset Lifecycle (ALM)") and 4 new nav links (testids `nav-telecom-finance-bss`, `nav-telecom-ra`, `nav-telecom-spectrum`, `nav-telecom-slicing`).
+  - Verified: all 4 endpoints respond OK, all 4 page titles render via testid, sidebar shows the new structure exactly as designed.
+
+
 - **ALM Geo · Live GPS + Linear Assets for Telecom (Feb 2026)** — Extended the Asset Lifecycle Management suite to track real-world location.
   - **Backend** (`routes/alm.py`):
     - New `GeoPoint` Pydantic model (`latitude, longitude, accuracy_m, captured_at, source ∈ {manual|device_gps|import|survey}`).

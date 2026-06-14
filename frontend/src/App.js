@@ -22,6 +22,7 @@ import UsersAccessPage from "@/pages/admin/UsersAccessPage";
 import LlmSettingsPage from "@/pages/admin/LlmSettingsPage";
 import AlmDashboardPage from "@/pages/alm/AlmDashboardPage";
 import AssetsMapPage from "@/pages/alm/AssetsMapPage";
+import { FinanceBssPage, RevenueAssurancePage, SpectrumPage, SlicingPage } from "@/pages/telecom/TelecomPages";
 import ProductMasterPage from "@/pages/alm/ProductMasterPage";
 import SiteMasterPage from "@/pages/alm/SiteMasterPage";
 import LocationMasterPage from "@/pages/alm/LocationMasterPage";
@@ -86,6 +87,10 @@ export default function App() {
             <Route path="/admin/llm-settings" element={<Protected><LlmSettingsPage /></Protected>} />
             <Route path="/alm/dashboard" element={<Protected><AlmDashboardPage /></Protected>} />
             <Route path="/alm/map" element={<Protected><AssetsMapPage /></Protected>} />
+            <Route path="/telecom/finance-bss" element={<Protected><FinanceBssPage /></Protected>} />
+            <Route path="/telecom/revenue-assurance" element={<Protected><RevenueAssurancePage /></Protected>} />
+            <Route path="/telecom/spectrum" element={<Protected><SpectrumPage /></Protected>} />
+            <Route path="/telecom/slicing" element={<Protected><SlicingPage /></Protected>} />
             <Route path="/alm/products" element={<Protected><ProductMasterPage /></Protected>} />
             <Route path="/alm/sites" element={<Protected><SiteMasterPage /></Protected>} />
             <Route path="/alm/locations" element={<Protected><LocationMasterPage /></Protected>} />

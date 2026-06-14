@@ -261,6 +261,20 @@ const Sparkle = () => (
   <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" className="text-[#0020C2]"><path d="M8 0l1.6 4.4L14 6 9.6 7.6 8 12 6.4 7.6 2 6l4.4-1.6L8 0z"/></svg>
 );
 
+// Compact relative-time formatter ("3d ago", "Just now", "Jan 4").
+const formatRelative = (iso) => {
+  if (!iso) return "—";
+  const then = new Date(iso);
+  if (Number.isNaN(then.getTime())) return "—";
+  const diff = Date.now() - then.getTime();
+  const min = 60_000, hr = 60 * min, day = 24 * hr;
+  if (diff < min) return "Just now";
+  if (diff < hr)  return `${Math.floor(diff / min)}m ago`;
+  if (diff < day) return `${Math.floor(diff / hr)}h ago`;
+  if (diff < 7 * day) return `${Math.floor(diff / day)}d ago`;
+  return then.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+};
+
 export default function UsersAccessPage() {
   const [users, setUsers] = useState([]);
   const [catalog, setCatalog] = useState([]);
@@ -343,8 +357,18 @@ export default function UsersAccessPage() {
           <table className="w-full text-sm" data-testid="users-access-table">
             <thead className="bg-gray-50">
               <tr className="text-left">
-                {["Email", "Name", "Role", "Company", "Oracle Profile", "Main Menus", "Agent Overrides", "Actions"].map((h) => (
-                  <th key={h} className="px-4 py-3 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 border-b border-gray-300">{h}</th>
+                {[
+                  ["Email", "min-w-[200px]"],
+                  ["Name", "min-w-[180px]"],
+                  ["Role", ""],
+                  ["Company", "min-w-[120px]"],
+                  ["Created", ""],
+                  ["Oracle", ""],
+                  ["Main Menus", ""],
+                  ["Agent Overrides", ""],
+                  ["Actions", ""],
+                ].map(([h, cls]) => (
+                  <th key={h} className={`px-4 py-3 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 border-b border-gray-300 ${cls}`}>{h}</th>
                 ))}
               </tr>
             </thead>
@@ -352,13 +376,16 @@ export default function UsersAccessPage() {
               {filtered.map((u) => (
                 <tr key={u.id} className="border-b border-gray-100 hover:bg-gray-50" data-testid={`user-row-${u.id}`}>
                   <td className="px-4 py-3 font-mono text-xs">{u.email}</td>
-                  <td className="px-4 py-3 font-medium">{u.name || "—"}</td>
+                  <td className="px-4 py-3 font-medium whitespace-nowrap">{u.name || "—"}</td>
                   <td className="px-4 py-3"><RolePicker user={u} onChanged={load} /></td>
                   <td className="px-4 py-3 text-gray-700">{u.company || "—"}</td>
+                  <td className="px-4 py-3 text-[11px] text-gray-500 whitespace-nowrap" data-testid={`user-created-${u.id}`}>
+                    {formatRelative(u.created_at)}
+                  </td>
                   <td className="px-4 py-3">
                     {u.oracle_profile_configured ? (
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
-                        <CheckCircle size={11} weight="fill" /> Configured
+                        <CheckCircle size={11} weight="fill" /> Set
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-gray-500">
@@ -390,7 +417,7 @@ export default function UsersAccessPage() {
                 </tr>
               ))}
               {filtered.length === 0 && (
-                <tr><td colSpan={8} className="px-4 py-10 text-center text-sm text-gray-500">
+                <tr><td colSpan={9} className="px-4 py-10 text-center text-sm text-gray-500">
                   {loading ? "Loading…" : (q ? "No users match your search." : "No users yet.")}
                 </td></tr>
               )}

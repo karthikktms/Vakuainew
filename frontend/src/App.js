@@ -38,6 +38,7 @@ import MarketingLayout from "@/components/marketing/MarketingLayout";
 import HomePage from "@/pages/marketing/HomePage";
 import ProductsPage from "@/pages/marketing/ProductsPage";
 import UseCasesPage from "@/pages/marketing/UseCasesPage";
+import ProductTourPage from "@/pages/marketing/ProductTourPage";
 import PartnersPage from "@/pages/marketing/PartnersPage";
 
 function Marketing({ children }) {
@@ -69,6 +70,7 @@ export default function App() {
             <Route path="/" element={<Marketing><HomePage /></Marketing>} />
             <Route path="/products" element={<Marketing><ProductsPage /></Marketing>} />
             <Route path="/use-cases" element={<Marketing><UseCasesPage /></Marketing>} />
+            <Route path="/tour" element={<ProductTourPage />} />
             <Route path="/partners" element={<Marketing><PartnersPage /></Marketing>} />
             <Route path="/login" element={<PublicOnly><LoginPage /></PublicOnly>} />
             <Route path="/register" element={<PublicOnly><RegisterPage /></PublicOnly>} />

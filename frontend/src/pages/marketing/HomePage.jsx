@@ -66,10 +66,14 @@ export default function HomePage() {
                 className="bg-[#0020C2] text-white rounded-none px-6 py-3 font-semibold hover:bg-[#001ab3] transition-colors inline-flex items-center gap-2">
                 Book a Demo <ArrowRight size={18} weight="bold" />
               </button>
-              <Link to="/products" data-testid="hero-see-how"
-                className="bg-transparent text-[#111] rounded-none px-6 py-3 font-semibold border border-[#111] hover:bg-[#f8f9fa] transition-colors">
-                See how it works
+              <Link to="/tour" data-testid="hero-watch-tour"
+                className="bg-[#C9A84C] text-[#0B1733] rounded-none px-6 py-3 font-semibold hover:bg-[#D8B65A] transition-colors inline-flex items-center gap-2">
+                Watch 90s Tour
               </Link>
+              <a href="/api/marketing/brochure.pdf" download data-testid="hero-download-pdf"
+                className="bg-transparent text-[#111] rounded-none px-6 py-3 font-semibold border border-[#111] hover:bg-[#f8f9fa] transition-colors inline-flex items-center gap-2">
+                Download PDF
+              </a>
             </div>
           </div>
           <div className="relative">

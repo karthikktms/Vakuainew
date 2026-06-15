@@ -8,6 +8,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import DeckDownloadModal from "@/components/marketing/DeckDownloadModal";
 import {
   Play, Pause, ArrowRight, CaretLeft, CaretRight,
   ChatCircleDots, Database, Lightning, MapTrifold, Brain, ShieldCheck,
@@ -193,6 +194,7 @@ export default function ProductTourPage() {
   const [idx, setIdx] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [progress, setProgress] = useState(0);
+  const [showDeck, setShowDeck] = useState(false);
   const tickRef = useRef(null);
   const startRef = useRef(Date.now());
 
@@ -252,8 +254,12 @@ export default function ProductTourPage() {
         </Link>
         <a href="/api/marketing/brochure.pdf" download data-testid="tour-pdf"
           className="hidden md:inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider border border-white/30 px-3 py-1.5 hover:bg-white/10">
-          Download brochure
+          Download PDF
         </a>
+        <button onClick={() => setShowDeck(true)} data-testid="tour-deck"
+          className="hidden md:inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider bg-[#C9A84C] text-[#0B1733] px-3 py-1.5 ml-2 hover:bg-[#D8B65A]">
+          Get the deck
+        </button>
       </header>
 
       {/* Main slide ---------------------------------------------------------- */}
@@ -275,6 +281,10 @@ export default function ProductTourPage() {
                 className="inline-flex items-center gap-2 border border-white/30 px-6 py-3 text-sm font-bold uppercase tracking-wider hover:bg-white/10">
                 Get the PDF brochure
               </a>
+              <button onClick={() => setShowDeck(true)} data-testid="tour-cta-deck"
+                className="inline-flex items-center gap-2 bg-white text-[#0B1733] px-6 py-3 text-sm font-bold uppercase tracking-wider hover:bg-white/90">
+                Get the full deck
+              </button>
             </div>
           )}
         </div>
@@ -316,6 +326,7 @@ export default function ProductTourPage() {
           </div>
         </div>
       </footer>
+      {showDeck && <DeckDownloadModal onClose={() => setShowDeck(false)} />}
     </div>
   );
 }

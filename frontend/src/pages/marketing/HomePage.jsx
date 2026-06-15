@@ -1,7 +1,8 @@
-import React from "react";
+import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMarketing } from "@/components/marketing/MarketingLayout";
 import { DemoForm } from "@/components/marketing/DemoModal";
+import DeckDownloadModal from "@/components/marketing/DeckDownloadModal";
 import {
   ArrowRight, ArrowsClockwise, FileText, ShieldCheck, ChartLineUp, Robot,
   Plugs, UsersThree, LockKey, X, Check,
@@ -43,6 +44,7 @@ const Eyebrow = ({ children }) => (
 
 export default function HomePage() {
   const { openDemo } = useMarketing();
+  const [showDeck, setShowDeck] = useState(false);
   return (
     <>
       {/* Hero */}
@@ -74,6 +76,10 @@ export default function HomePage() {
                 className="bg-transparent text-[#111] rounded-none px-6 py-3 font-semibold border border-[#111] hover:bg-[#f8f9fa] transition-colors inline-flex items-center gap-2">
                 Download PDF
               </a>
+              <button onClick={() => setShowDeck(true)} data-testid="hero-download-deck"
+                className="bg-transparent text-[#0020C2] rounded-none px-6 py-3 font-semibold border border-[#0020C2] hover:bg-[#0020C2] hover:text-white transition-colors inline-flex items-center gap-2">
+                Get the deck
+              </button>
             </div>
           </div>
           <div className="relative">
@@ -292,6 +298,7 @@ export default function HomePage() {
           </div>
         </div>
       </div>
+      {showDeck && <DeckDownloadModal onClose={() => setShowDeck(false)} />}
     </>
   );
 }

@@ -19,8 +19,10 @@ export default function MarketingLayout({ children }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   // Pricing CTAs pass ``source="tailored-quote"`` so the sales-inbox email
   // subject reflects the intent ("Tailored-Quote request" vs "Book-a-Demo").
+  // We guard against ``source`` accidentally being a React SyntheticEvent
+  // (when handlers do ``onClick={openDemo}`` without wrapping in an arrow fn).
   const openDemo = (source) => {
-    setDemoSource(source || "book-a-demo");
+    setDemoSource(typeof source === "string" && source ? source : "book-a-demo");
     setDemoOpen(true);
   };
 

@@ -252,12 +252,8 @@ export default function ProductTourPage() {
           <div className="w-10 h-10 rounded-lg flex items-center justify-center text-[22px] font-bold" style={{ background: GOLD, color: NAVY }}>V</div>
           <div className="text-xl font-bold tracking-[1.5px]">VĀ<span style={{ color: GOLD }}>KU</span></div>
         </Link>
-        <a href="/api/marketing/brochure.pdf" download data-testid="tour-pdf"
-          className="hidden md:inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider border border-white/30 px-3 py-1.5 hover:bg-white/10">
-          Download PDF
-        </a>
         <button onClick={() => setShowDeck(true)} data-testid="tour-deck"
-          className="hidden md:inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider bg-[#C9A84C] text-[#0B1733] px-3 py-1.5 ml-2 hover:bg-[#D8B65A]">
+          className="hidden md:inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider bg-[#C9A84C] text-[#0B1733] px-3 py-1.5 hover:bg-[#D8B65A]">
           Get the deck
         </button>
       </header>
@@ -277,12 +273,8 @@ export default function ProductTourPage() {
                 className="inline-flex items-center gap-2 bg-[#C9A84C] text-[#0B1733] px-6 py-3 text-sm font-bold uppercase tracking-wider">
                 Try it now <ArrowRight size={14} weight="bold" />
               </Link>
-              <a href="/api/marketing/brochure.pdf" download data-testid="tour-cta-pdf"
-                className="inline-flex items-center gap-2 border border-white/30 px-6 py-3 text-sm font-bold uppercase tracking-wider hover:bg-white/10">
-                Get the PDF brochure
-              </a>
               <button onClick={() => setShowDeck(true)} data-testid="tour-cta-deck"
-                className="inline-flex items-center gap-2 bg-white text-[#0B1733] px-6 py-3 text-sm font-bold uppercase tracking-wider hover:bg-white/90">
+                className="inline-flex items-center gap-2 border border-white/30 px-6 py-3 text-sm font-bold uppercase tracking-wider hover:bg-white/10">
                 Get the full deck
               </button>
             </div>

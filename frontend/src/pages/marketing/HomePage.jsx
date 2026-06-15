@@ -72,10 +72,6 @@ export default function HomePage() {
                 className="bg-[#C9A84C] text-[#0B1733] rounded-none px-6 py-3 font-semibold hover:bg-[#D8B65A] transition-colors inline-flex items-center gap-2">
                 Watch 90s Tour
               </Link>
-              <a href="/api/marketing/brochure.pdf" download data-testid="hero-download-pdf"
-                className="bg-transparent text-[#111] rounded-none px-6 py-3 font-semibold border border-[#111] hover:bg-[#f8f9fa] transition-colors inline-flex items-center gap-2">
-                Download PDF
-              </a>
               <button onClick={() => setShowDeck(true)} data-testid="hero-download-deck"
                 className="bg-transparent text-[#0020C2] rounded-none px-6 py-3 font-semibold border border-[#0020C2] hover:bg-[#0020C2] hover:text-white transition-colors inline-flex items-center gap-2">
                 Get the deck

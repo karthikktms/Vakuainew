@@ -44,7 +44,7 @@ export default function DeckDownloadModal({ onClose }) {
               <DownloadSimple size={12} weight="fill" /> Marketing Deck
             </div>
             <h3 className="text-2xl font-black tracking-tight">Get the full Vakuai deck</h3>
-            <div className="text-[12px] text-white/70 mt-1">PowerPoint · 28 slides · 3.6&nbsp;MB</div>
+            <div className="text-[12px] text-white/70 mt-1">Watermarked PDF · 12 pages · read-only</div>
           </div>
           <button onClick={onClose} className="text-white/70 hover:text-white" data-testid="deck-close"><X size={20} /></button>
         </div>

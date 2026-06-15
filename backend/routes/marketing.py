@@ -10,6 +10,8 @@ Flow
 The deck is converted from PPTX → PDF and watermarked with "VAKUAI" diagonal
 tiles + CONFIDENTIAL footer at module import. See ``marketing_deck.py``.
 """
+import asyncio
+import os
 import re
 import uuid
 from datetime import datetime, timezone
@@ -17,6 +19,8 @@ from datetime import datetime, timezone
 from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
+
+from email_helper import render_lead_email, send_email
 
 # Free / personal email domains we refuse for the gated download. Maintaining
 # this list inline keeps the rule auditable. It is intentionally generous —
@@ -89,6 +93,17 @@ def register_marketing_routes(api):
             "created_at": now,
             "download_token": token,
         })
+        # Notify sales inbox in the background — never block the download.
+        notify_to = os.environ.get("LEAD_NOTIFY_EMAIL", "Karthikk@digitrans.partners")
+        lead = {
+            "name": body.name, "email": body.email, "company": body.company,
+            "role": body.role, "source": "marketing_deck_download",
+            "created_at": now, "ip": request.client.host if request.client else "",
+        }
+        subject, html = render_lead_email(lead)
+        asyncio.get_event_loop().run_in_executor(
+            None, lambda: send_email(notify_to, subject, html, reply_to=body.email),
+        )
         return {"ok": True, "download_token": token}
 
     @api.get("/marketing/deck")

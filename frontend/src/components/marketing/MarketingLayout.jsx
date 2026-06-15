@@ -15,11 +15,17 @@ const NAV = [
 
 export default function MarketingLayout({ children }) {
   const [demoOpen, setDemoOpen] = useState(false);
+  const [demoSource, setDemoSource] = useState("book-a-demo");
   const [mobileOpen, setMobileOpen] = useState(false);
-  const openDemo = () => setDemoOpen(true);
+  // Pricing CTAs pass ``source="tailored-quote"`` so the sales-inbox email
+  // subject reflects the intent ("Tailored-Quote request" vs "Book-a-Demo").
+  const openDemo = (source) => {
+    setDemoSource(source || "book-a-demo");
+    setDemoOpen(true);
+  };
 
   return (
-    <MarketingCtx.Provider value={{ openDemo }}>
+    <MarketingCtx.Provider value={{ openDemo, demoSource }}>
       <div className="min-h-screen bg-white text-[#111111] font-body">
         {/* Nav */}
         <header className="sticky top-0 z-50 bg-[#0B1733] border-b border-white/10 shadow-[0_2px_12px_rgba(11,23,51,0.18)]">
@@ -108,7 +114,7 @@ export default function MarketingLayout({ children }) {
           </div>
         </footer>
 
-        <DemoModal open={demoOpen} onClose={() => setDemoOpen(false)} />
+        <DemoModal open={demoOpen} onClose={() => setDemoOpen(false)} source={demoSource} />
       </div>
     </MarketingCtx.Provider>
   );

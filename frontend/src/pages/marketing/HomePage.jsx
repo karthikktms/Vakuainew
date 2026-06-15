@@ -267,7 +267,7 @@ export default function HomePage() {
                   <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#555]">Year 1 total</div>
                   <div className="font-mono text-xs text-[#999] mt-1">{p.formula} =</div>
                   <div className="font-mono font-bold text-4xl text-[#0020C2] tracking-tight mt-1">{p.total}</div>
-                  <button onClick={openDemo} data-testid={`pricing-cta-${p.tag.replace(/\s+/g, "-").toLowerCase()}`}
+                  <button onClick={() => openDemo("tailored-quote")} data-testid={`pricing-cta-${p.tag.replace(/\s+/g, "-").toLowerCase()}`}
                     className={`w-full mt-6 px-5 py-3 text-sm font-semibold transition-colors ${p.highlight ? "bg-[#0020C2] text-white hover:bg-[#001ab3]" : "border border-[#111] hover:bg-[#f8f9fa]"}`}>
                     Get a tailored quote
                   </button>

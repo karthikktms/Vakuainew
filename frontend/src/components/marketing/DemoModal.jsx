@@ -59,20 +59,24 @@ export function DemoForm({ onSuccess, compact, source = "book-a-demo", testidPre
   );
 }
 
-export default function DemoModal({ open, onClose }) {
+export default function DemoModal({ open, onClose, source = "book-a-demo" }) {
   if (!open) return null;
   return (
     <div className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-6" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} className="bg-white w-full max-w-md border border-[#111] max-h-[90vh] overflow-y-auto" data-testid="demo-modal">
         <div className="flex items-start justify-between p-6 border-b border-[#e5e5e5]">
           <div>
-            <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#555]">Get Started</div>
-            <h3 className="text-2xl font-bold tracking-tight mt-1">See Vaku in action</h3>
+            <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#555]">
+              {source === "tailored-quote" ? "Pricing" : "Get Started"}
+            </div>
+            <h3 className="text-2xl font-bold tracking-tight mt-1">
+              {source === "tailored-quote" ? "Get a tailored quote" : "See Vaku in action"}
+            </h3>
           </div>
           <button onClick={onClose} data-testid="demo-modal-close"><X size={20} /></button>
         </div>
         <div className="p-6">
-          <DemoForm testidPrefix="modal-demo" onSuccess={() => {}} />
+          <DemoForm testidPrefix="modal-demo" source={source} onSuccess={() => {}} />
         </div>
       </div>
     </div>

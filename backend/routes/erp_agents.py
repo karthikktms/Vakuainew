@@ -1996,6 +1996,33 @@ def register(api: APIRouter, db, get_current_user, *,
                 "created_at": iso(now_utc()),
                 "created_by": user.get("email", ""),
             })
+            # Also persist to the per-agent collection so the Vakuai Database
+            # Explorer surfaces a dedicated table for each agent. Best-effort —
+            # never fail the user-facing request on a logging issue.
+            try:
+                from seed_collections import _agent_collection_name
+                await db[_agent_collection_name(agent_key)].insert_one({
+                    "id": new_id(),
+                    "tenant_id": tid,
+                    "agent_key": agent_key,
+                    "agent_name": cfg["name"],
+                    "category": cfg.get("category", "core"),
+                    "method": cfg["method"],
+                    "path": cfg["path"],
+                    "prompt": prompt,
+                    "parsed_payload": parsed,
+                    "oracle_status": r.status_code,
+                    "oracle_record_id": oracle_record_id,
+                    "oracle_response_preview": body_text[:1000],
+                    "insights": insights,
+                    "summary": summary,
+                    "source": source,
+                    "_demo": False,
+                    "created_at": iso(now_utc()),
+                    "created_by": user.get("email", ""),
+                })
+            except Exception:
+                pass
             return {"status": "ok" if r.status_code < 400 else "oracle_error",
                     "http_status": r.status_code, "parsed_payload": parsed, "oracle_response": data,
                     "insights": insights,

@@ -92,6 +92,18 @@ COLLECTION_META: dict[str, dict] = {
 }
 
 
+def _augment_with_agent_metadata() -> dict:
+    """Merge per-agent + telecom dashboard metadata into the static map so the
+    explorer can label every dynamically-created collection. Lives in a function
+    so the import is lazy (avoids circular import with routes.erp_agents)."""
+    try:
+        from seed_collections import agent_collection_metadata
+        from routes.erp_agents import AGENT_MAP
+        return agent_collection_metadata(AGENT_MAP)
+    except Exception:
+        return {}
+
+
 def _resolve_tenant_id(user: dict) -> str:
     """Same convention as everywhere else: company-level tenant id."""
     comp = (user.get("company") or "").strip().lower()
@@ -112,6 +124,7 @@ def register_vakuai_db_routes(api, db, get_current_user):
 
         names = sorted(n for n in await db.list_collection_names()
                        if n not in HIDDEN_COLLECTIONS and not n.startswith("system."))
+        meta_map = {**COLLECTION_META, **_augment_with_agent_metadata()}
         out = []
         for n in names:
             coll = db[n]
@@ -121,7 +134,7 @@ def register_vakuai_db_routes(api, db, get_current_user):
                 tenant_count = await coll.count_documents({"tenant_id": effective_tid})
             except Exception:
                 tenant_count = 0
-            meta = COLLECTION_META.get(n, {"group": "Other", "label": n.replace("_", " ").title()})
+            meta = meta_map.get(n, {"group": "Other", "label": n.replace("_", " ").title()})
             out.append({
                 "name": n,
                 "label": meta["label"],

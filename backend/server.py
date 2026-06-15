@@ -323,6 +323,17 @@ async def _init_db():
     except Exception as e:
         log.warning("vakuai_db backfill skipped: %s", e)
 
+    # Materialize one Mongo collection per ERP agent + Telecom dashboard.
+    try:
+        from seed_collections import seed_vakuai_collections
+        from routes.erp_agents import AGENT_MAP
+        result = await seed_vakuai_collections(db, AGENT_MAP, iso, now_utc)
+        if result["created"]:
+            log.info("Seeded %d Vakuai-native collections: %s",
+                     len(result["created"]), ", ".join(result["created"][:5]) + ("…" if len(result["created"]) > 5 else ""))
+    except Exception as e:
+        log.warning("Vakuai-native collection seed skipped: %s", e)
+
     # Seed currencies
     try:
         for c in DEFAULT_CURRENCIES:

@@ -9,19 +9,22 @@ Wired in via ``register(api, db, get_current_user, *, new_id, iso, now_utc)``.
 import asyncio
 import logging
 import os
+import re
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, EmailStr
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
 
 from email_helper import render_lead_email, send_email
 
 log = logging.getLogger("treasury.leads")
 
+_EMAIL_RX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
 
 class LeadIn(BaseModel):
-    name: str
-    email: EmailStr
+    name: str = ""
+    email: str = ""
     message: Optional[str] = ""
     source: Optional[str] = "book-a-demo"
     company: Optional[str] = ""
@@ -33,11 +36,19 @@ def register(api: APIRouter, db, get_current_user, *,
 
     @api.post("/leads")
     async def create_lead(body: LeadIn, request: Request):
+        # Lightweight validation that returns a friendly string error instead
+        # of Pydantic's structured list — the form just displays this as-is.
+        name = (body.name or "").strip()
+        email = (body.email or "").strip()
+        if not name:
+            raise HTTPException(400, "Please enter your name.")
+        if not _EMAIL_RX.match(email):
+            raise HTTPException(400, "Please enter a valid email address.")
         doc = {
             "id": new_id(),
             "tenant_id": "co:vakuai",
-            "name": body.name.strip(),
-            "email": body.email,
+            "name": name,
+            "email": email,
             "message": (body.message or "").strip(),
             "company": (body.company or "").strip(),
             "role": (body.role or "").strip(),
@@ -49,16 +60,12 @@ def register(api: APIRouter, db, get_current_user, *,
         }
         await db.leads.insert_one(doc)
 
-        # Fire-and-forget notification to the sales inbox. We don't await the
-        # SMTP call on the request thread to keep the endpoint snappy and
-        # never let an SMTP hiccup fail the user submission.
+        # Fire-and-forget notification to the sales inbox.
         notify_to = os.environ.get("LEAD_NOTIFY_EMAIL", "Karthikk@digitrans.partners")
         subject, html = render_lead_email(doc)
-
-        def _send():
-            send_email(notify_to, subject, html, reply_to=body.email)
-
-        asyncio.get_event_loop().run_in_executor(None, _send)
+        asyncio.get_event_loop().run_in_executor(
+            None, lambda: send_email(notify_to, subject, html, reply_to=email),
+        )
 
         return {"ok": True, "message": "Demo requested successfully. Our team will contact you."}
 

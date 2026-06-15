@@ -16,7 +16,14 @@ export function DemoForm({ onSuccess, compact, source = "book-a-demo", testidPre
       setDone(true);
       onSuccess && onSuccess();
     } catch (e2) {
-      setErr(e2?.response?.data?.detail || "Something went wrong. Please try again.");
+      // Normalise any error shape (string / Pydantic list / object) so the
+      // form always shows a readable message rather than "[object Object]".
+      const d = e2?.response?.data?.detail;
+      let msg = "Something went wrong. Please try again.";
+      if (typeof d === "string") msg = d;
+      else if (Array.isArray(d) && d.length && d[0]?.msg) msg = d[0].msg;
+      else if (e2?.message) msg = e2.message;
+      setErr(msg);
     } finally { setBusy(false); }
   };
 

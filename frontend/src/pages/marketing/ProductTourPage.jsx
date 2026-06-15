@@ -19,6 +19,13 @@ const GOLD = "#C9A84C";
 
 const SLIDES = [
   {
+    eyebrow: "00 · The pitch",
+    title: "Stop clicking. Start speaking. That's VĀKU.",
+    body: "The AI super-agent for finance teams. One platform that reads, writes and executes across Controllership, FP&A, AP, AR, Tax and Treasury — directly inside Oracle, Dynamics and IFS.",
+    icon: Lightning,
+    mockup: "chat",
+  },
+  {
     eyebrow: "01 · Conversation",
     title: "Talk to your ERP in plain English",
     body: "Vaku listens for intent — create invoice, post journal, age suppliers, fix asset — and looks up the live Oracle catalog before you even hit send.",

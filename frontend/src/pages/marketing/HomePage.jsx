@@ -57,11 +57,13 @@ export default function HomePage() {
               Vaku · powered by DigiTrans · the Only AI for your organization
             </div>
             <h1 className="text-5xl sm:text-6xl font-bold tracking-tighter leading-[1.02]">
-              One AI that talks to <span className="text-[#0020C2]">every ERP and EPM</span> application
+              Stop clicking. <span className="text-[#0020C2]">Start speaking.</span><br/>
+              That&apos;s VĀ<span className="text-[#C9A84C]">KU</span>.
             </h1>
             <p className="mt-6 text-lg text-[#555] leading-relaxed max-w-xl">
-              Vaku is the AI super-agent for finance teams. One platform that reads, writes and executes
-              across Controllership, FP&A, AP, AR, Tax and Treasury — plugged directly into Oracle Fusion, Oracle EBS, Microsoft Dynamics 365 and IFS.
+              The AI super-agent for finance teams — one platform that reads, writes and executes
+              across Controllership, FP&amp;A, AP, AR, Tax and Treasury. Plugged directly into Oracle Fusion,
+              Oracle EBS, Microsoft Dynamics 365 and IFS.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <button onClick={openDemo} data-testid="hero-book-demo"

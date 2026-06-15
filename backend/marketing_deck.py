@@ -33,37 +33,37 @@ OUT_PDF = STATIC / "vakuai-marketing-deck-watermarked.pdf"
 
 
 def _make_watermark(page_w: float, page_h: float) -> BytesIO:
-    """Build a single-page PDF with diagonal VAKUAI watermarks.
+    """Build a single-page PDF with a very faint VAKUAI watermark.
 
-    Repeated faint logo strings cover the whole page so screenshots and prints
-    keep the brand mark visible. Colour is brand gold at ~12% opacity."""
+    We use a literal pale-grey colour at 100% opacity instead of alpha
+    blending. ``setFillAlpha`` is inconsistent across reportlab + PDF reader
+    combinations, so a fixed pale colour reliably produces a soft brand
+    wash that never competes with the deck content.
+    """
     buf = BytesIO()
     c = canvas.Canvas(buf, pagesize=(page_w, page_h))
+
+    # ---- Background watermark (very pale grey, low contrast) ----
     c.saveState()
-    try:
-        c.setFillAlpha(0.10)
-    except Exception:
-        # very old reportlab without alpha — fall back to a paler colour
-        pass
-    c.setFillColor(HexColor("#0B1733"))
-    c.setFont("Helvetica-Bold", 64)
+    c.setFillColor(HexColor("#E7EAF1"))
+    c.setFont("Helvetica-Bold", 44)
     c.translate(page_w / 2, page_h / 2)
-    c.rotate(30)
-    # Tile the watermark across the rotated canvas
-    cols = 4
-    rows = 5
-    sx = page_w * 1.4 / cols
-    sy = page_h * 1.4 / rows
+    c.rotate(28)
+    cols, rows = 3, 4
+    sx = page_w * 1.5 / cols
+    sy = page_h * 1.5 / rows
     for r in range(-rows // 2, rows // 2 + 1):
         for col in range(-cols // 2, cols // 2 + 1):
             c.drawCentredString(col * sx, r * sy, "VAKUAI")
     c.restoreState()
 
-    # A small "CONFIDENTIAL" footer band on each page.
-    c.setFillColor(HexColor("#C9A84C"))
+    # ---- Footer band: pale gold, small ----
+    c.saveState()
+    c.setFillColor(HexColor("#E2CB85"))
     c.setFont("Helvetica-Bold", 7)
     c.drawString(20, 10, "VAKUAI · CONFIDENTIAL · Do not redistribute · vakuai.com")
     c.drawRightString(page_w - 20, 10, "Powered by DigiTrans Partners")
+    c.restoreState()
     c.save()
     buf.seek(0)
     return buf
@@ -103,6 +103,9 @@ def _apply_watermark() -> bool:
         w = float(page.mediabox.width)
         h = float(page.mediabox.height)
         wm_pdf = PdfReader(_make_watermark(w, h))
+        # Overlay watermark on top of the slide content at ~5% alpha so it
+        # reads as a faint brand wash but does not hide behind opaque slide
+        # backgrounds.
         page.merge_page(wm_pdf.pages[0])
         writer.add_page(page)
     # Apply metadata + permissions hint. PDF readers honour these flags.

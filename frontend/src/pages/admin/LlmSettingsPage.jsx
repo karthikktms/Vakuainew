@@ -95,13 +95,13 @@ const TenantDrawer = ({ tenantId, settings, catalog, onClose, onSaved }) => {
               <Lock size={11} weight="fill" /> Bring Your Own Key (Optional)
             </div>
             <div className="text-[11px] text-gray-500 mb-2.5">
-              When set, calls for this tenant use the tenant&apos;s own provider key instead of the Emergent key.
+              When set, calls for this tenant use the tenant&apos;s own provider key instead of the shared Vakuai key.
             </div>
             <div className="grid grid-cols-[1fr_2fr] gap-2">
               <select value={byokProvider} onChange={(e) => setByokProvider(e.target.value)}
                 data-testid="byok-provider"
                 className="border border-gray-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0020C2]">
-                <option value="">— None (use Emergent key) —</option>
+                <option value="">— None (use shared Vakuai key) —</option>
                 <option value="anthropic">Anthropic</option>
                 <option value="openai">OpenAI</option>
                 <option value="google">Google</option>

@@ -16,6 +16,23 @@
 
 
 ## Implemented (Jun 2026 — fork)
+- **Vakuai Database Explorer (Feb 2026)** — New product_admin-only page (`/admin/database`) that surfaces every Mongo collection in the system as a tenant-scoped, searchable browser.
+  - **Backend** (`/app/backend/routes/vakuai_db.py`):
+    - `GET /api/vakuai-db/collections` — every collection with `{group, label, total_rows, tenant_rows}`. Grouped into ERP Agents / Telecom Solution / Treasury / Admin / Other via `COLLECTION_META`. `product_admin` can override scope via `?tenant_id=`.
+    - `GET /api/vakuai-db/tenants` — distinct tenant_id values across `users` + sampling of data collections (product_admin only).
+    - `GET /api/vakuai-db/collections/{name}/schema` — sampled top-level fields with type names.
+    - `GET /api/vakuai-db/collections/{name}/rows?tenant_id&limit&skip&q` — paginated rows; `q` searches every string field via regex. Tenant override **forced back to caller's own tenant_id** for non-product_admin to prevent cross-tenant leaks.
+    - Hides `erp_attachments` (binary), `lookup_cache`, and all `system.*` collections.
+    - Special-cases `users` / `user_oracle_profile` / `currencies` / `fx_rates` etc. which don't carry `tenant_id`.
+  - **Menu** (`erp_agents.py`): Added `vakuai_db` to `MENU_CATALOG` (product_admin_only). `_init_db` backfills it onto existing product_admin users via `$addToSet`.
+  - **Frontend** (`VakuaiDataExplorerPage.jsx`):
+    - Left sidebar lists collections grouped by domain with per-collection row counts (`tenant_rows/total_rows`).
+    - Tenant filter dropdown (product_admin only) showing every known tenant.
+    - Schema chip strip + paginated row browser (25/page) with first/prev/next/last buttons.
+    - Cross-field search input + per-row JSON expander.
+  - **Sidebar** (`AppLayout.jsx`): Added "Vakuai Database" entry inside the Admin Console group (gated by `canSee("vakuai_db")`).
+  - **Tests**: `/app/backend/tests/test_vakuai_db.py` — 6 cases passing (list, tenants RBAC, tenant scope enforcement, 404, schema, non-pa filter forcing).
+
 - **Main Menu Access Control + Invite/Role Management (Feb 2026)** — Product admins can now control which top-level sidebar groups each user sees, change their role inline, and invite/delete users from one place. Tenant filter on the user list was dropped so product_admin sees **all users across all tenants** (they are the SaaS owner).
   - **Backend** (`/app/backend/routes/erp_agents.py`):
     - `MENU_CATALOG` constant (5 groups: admin, erp_agents, finance_efficiency, telecom, treasury) + `default_menus_for_role(role)` helper.

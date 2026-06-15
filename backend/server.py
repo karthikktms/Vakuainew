@@ -306,12 +306,22 @@ async def _init_db():
     try:
         async for u in db.users.find({"allowed_menus": {"$exists": False}}, {"id": 1, "role": 1}):
             role = u.get("role", "user")
-            menus = (["admin", "erp_agents", "finance_efficiency", "telecom", "treasury"]
+            menus = (["admin", "vakuai_db", "erp_agents", "finance_efficiency", "telecom", "treasury"]
                      if role == "product_admin"
                      else ["erp_agents", "finance_efficiency", "telecom", "treasury"])
             await db.users.update_one({"id": u["id"]}, {"$set": {"allowed_menus": menus}})
     except Exception as e:
         log.warning("allowed_menus backfill skipped: %s", e)
+
+    # Backfill vakuai_db for existing product_admin users (added after initial seed).
+    try:
+        await db.users.update_many(
+            {"role": "product_admin", "allowed_menus": {"$exists": True, "$nin": [None, []]},
+             "allowed_menus": {"$ne": []}},
+            {"$addToSet": {"allowed_menus": "vakuai_db"}},
+        )
+    except Exception as e:
+        log.warning("vakuai_db backfill skipped: %s", e)
 
     # Seed currencies
     try:
@@ -415,6 +425,7 @@ from routes.currencies_fx import register as register_currencies_fx  # noqa: E40
 from routes.treasury import register as register_treasury  # noqa: E402
 from routes.statements import register as register_statements  # noqa: E402
 from routes.telecom import register as register_telecom  # noqa: E402
+from routes.vakuai_db import register_vakuai_db_routes  # noqa: E402
 
 LOADED_MODULES: set[str] = set()
 _erp_tick_fn = None  # populated by erp_agents.register, used by the scheduler background task
@@ -429,6 +440,7 @@ def _safe_register(name: str, fn, *args, **kwargs):
         return None
 
 _safe_register("alm", register_alm, api, db, get_current_user)
+_safe_register("vakuai_db", register_vakuai_db_routes, api, db, get_current_user)
 _safe_register("telecom", register_telecom, api, db, get_current_user, iso=iso, now_utc=now_utc)
 _erp_tick_fn = _safe_register(
     "erp_agents", register_erp_agents,

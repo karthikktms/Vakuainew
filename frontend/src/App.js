@@ -20,6 +20,7 @@ import AutomationsPage from "@/pages/AutomationsPage";
 import AgentSetupPage from "@/pages/admin/AgentSetupPage";
 import UsersAccessPage from "@/pages/admin/UsersAccessPage";
 import LlmSettingsPage from "@/pages/admin/LlmSettingsPage";
+import VakuaiDataExplorerPage from "@/pages/admin/VakuaiDataExplorerPage";
 import AlmDashboardPage from "@/pages/alm/AlmDashboardPage";
 import AssetsMapPage from "@/pages/alm/AssetsMapPage";
 import { FinanceBssPage, RevenueAssurancePage, SpectrumPage, SlicingPage } from "@/pages/telecom/TelecomPages";
@@ -84,6 +85,7 @@ export default function App() {
             <Route path="/automations" element={<Protected><AutomationsPage /></Protected>} />
             <Route path="/admin/agent-setup" element={<Protected><AgentSetupPage /></Protected>} />
             <Route path="/admin/users" element={<Protected><UsersAccessPage /></Protected>} />
+            <Route path="/admin/database" element={<Protected><VakuaiDataExplorerPage /></Protected>} />
             <Route path="/admin/llm-settings" element={<Protected><LlmSettingsPage /></Protected>} />
             <Route path="/alm/dashboard" element={<Protected><AlmDashboardPage /></Protected>} />
             <Route path="/alm/map" element={<Protected><AssetsMapPage /></Protected>} />

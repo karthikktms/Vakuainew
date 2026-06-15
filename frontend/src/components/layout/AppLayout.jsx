@@ -14,6 +14,7 @@ import {
   Wrench, ArrowsOut, Coins, Archive,
   Gear,
   Brain,
+  Database,
   MapTrifold,
   Broadcast,
   Lightning,
@@ -175,6 +176,13 @@ export default function AppLayout({ children }) {
                       <Brain size={16} weight="bold" />
                       <span>LLM Settings</span>
                     </NavLink>
+                    {canSee("vakuai_db") && (
+                      <NavLink to="/admin/database" data-testid="nav-admin-database"
+                        className={navItemClass} onClick={closeMobile}>
+                        <Database size={16} weight="bold" />
+                        <span>Vakuai Database</span>
+                      </NavLink>
+                    )}
                   </div>
                 )}
               </div>

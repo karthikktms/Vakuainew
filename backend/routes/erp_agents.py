@@ -480,6 +480,7 @@ class UserAgentOverrideIn(BaseModel):
 # AppLayout.jsx where the same keys are used to gate sidebar rendering.
 MENU_CATALOG = [
     {"key": "admin",              "label": "Admin Console",        "product_admin_only": True},
+    {"key": "vakuai_db",          "label": "Vakuai Database",      "product_admin_only": True},
     {"key": "erp_agents",         "label": "ERP AI Agents",        "product_admin_only": False},
     {"key": "finance_efficiency", "label": "Finance Efficiency",   "product_admin_only": False},
     {"key": "telecom",            "label": "Telecom Solution",     "product_admin_only": False},

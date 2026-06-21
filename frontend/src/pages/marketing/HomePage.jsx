@@ -5,7 +5,7 @@ import { DemoForm } from "@/components/marketing/DemoModal";
 import DeckDownloadModal from "@/components/marketing/DeckDownloadModal";
 import {
   ArrowRight, ArrowsClockwise, FileText, ShieldCheck, ChartLineUp, Robot,
-  Plugs, UsersThree, LockKey, X, Check,
+  Plugs, UsersThree, LockKey, X, Check, Coin, Rocket, ShieldStar, Lightning,
 } from "@phosphor-icons/react";
 
 const HERO_IMG = "https://images.unsplash.com/photo-1479293581560-aee98bb24f7f?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NjZ8MHwxfHNlYXJjaHwzfHxtb2Rlcm4lMjBnbGFzcyUyMG9mZmljZSUyMGFyY2hpdGVjdHVyZSUyMGxpZ2h0fGVufDB8fHx8MTc4MTE2ODY0OHww&ixlib=rb-4.1.0&q=85";
@@ -138,6 +138,74 @@ export default function HomePage() {
               ))}
             </ul>
           </div>
+        </div>
+      </Section>
+
+      {/* Why Vakuai — 4 economic + speed pillars */}
+      <Section className="bg-[#0B1733] text-white">
+        <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#C9A84C] font-semibold">Why VĀKU</div>
+        <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mt-3 max-w-3xl">
+          Built around the economics of running a modern ERP — not adding to them.
+        </h2>
+        <p className="text-base text-white/70 mt-4 max-w-3xl leading-relaxed">
+          Most AI bolt-ons quietly inflate your Oracle license tier, demand custom development,
+          burn tokens on every keystroke, and take a year to deploy. Vakuai goes the other way.
+        </p>
+
+        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-px bg-white/10 mt-12 border border-white/10" data-testid="why-vakuai-grid">
+          {[
+            {
+              Icon: Coin,
+              tag: "License optimization",
+              title: "Cut Oracle license spend, don't grow it",
+              body: "Vakuai users run their existing Fusion footprint harder — fewer named-user seats per workflow, smarter role consolidation, and no need for premium add-ons just to automate.",
+              metric: "Up to 35% lower license burn",
+            },
+            {
+              Icon: ShieldStar,
+              tag: "Zero customizations",
+              title: "No bulky extensions or VBCS overhead",
+              body: "Vakuai talks to Fusion through standard REST APIs. No custom SQL, no OIC flows, no PaaS extensions to upgrade-test every quarter. Your Fusion stays vanilla.",
+              metric: "0 customizations · 0 upgrade-risk",
+            },
+            {
+              Icon: Lightning,
+              tag: "Economic LLM usage",
+              title: "Tokens treated like cash",
+              body: "Smart routing between cheap parse models and reasoning models, aggressive caching of Oracle catalog lookups, and per-tenant BYOK so you own the bill.",
+              metric: "~70% lower $/transaction vs naive GPT loops",
+            },
+            {
+              Icon: Rocket,
+              tag: "2-week plug-and-play",
+              title: "Live on any Fusion cloud in 2 weeks",
+              body: "Plug-and-play with any Oracle Fusion Cloud customer in 14 days end-to-end. Reference customers across telco, finance and manufacturing available on request.",
+              metric: "14 days · Fusion-certified pattern",
+            },
+          ].map((c) => (
+            <div key={c.tag} className="bg-[#0B1733] p-7" data-testid={`why-card-${c.tag.toLowerCase().replace(/\s+/g, "-")}`}>
+              <c.Icon size={26} weight="duotone" className="text-[#C9A84C]" />
+              <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#C9A84C] mt-4">{c.tag}</div>
+              <h3 className="text-xl font-bold tracking-tight mt-2 leading-snug">{c.title}</h3>
+              <p className="text-sm text-white/75 mt-3 leading-relaxed">{c.body}</p>
+              <div className="text-[11px] font-mono uppercase tracking-[0.15em] text-emerald-300 mt-5 pt-4 border-t border-white/10">
+                {c.metric}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 mt-10">
+          <button onClick={() => openDemo("reference-customers")}
+            data-testid="why-reference-cta"
+            className="inline-flex items-center gap-2 bg-[#C9A84C] text-[#0B1733] px-5 py-3 text-sm font-semibold hover:bg-[#D8B65A]">
+            Talk to a reference customer <ArrowRight size={16} weight="bold" />
+          </button>
+          <button onClick={() => setShowDeck(true)}
+            data-testid="why-deck-cta"
+            className="inline-flex items-center gap-2 border border-white/40 text-white px-5 py-3 text-sm font-semibold hover:bg-white/10">
+            Get the deck
+          </button>
         </div>
       </Section>
 

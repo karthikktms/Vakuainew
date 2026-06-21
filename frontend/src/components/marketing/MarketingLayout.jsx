@@ -29,6 +29,33 @@ export default function MarketingLayout({ children }) {
   return (
     <MarketingCtx.Provider value={{ openDemo, demoSource }}>
       <div className="min-h-screen bg-white text-[#111111] font-body">
+        {/* Top announcement strip — cloud host pickers */}
+        <div className="bg-[#C9A84C] text-[#0B1733] text-[12px] font-semibold" data-testid="cloud-host-strip">
+          <div className="max-w-7xl mx-auto px-6 lg:px-8 py-2 flex flex-wrap items-center justify-center md:justify-between gap-2">
+            <span className="tracking-wider uppercase text-[10px] font-bold">
+              Deploy Vakuai on your cloud of choice ·
+            </span>
+            <div className="flex items-center gap-2">
+              {[
+                { key: "oci",   label: "Oracle Cloud (OCI)",     short: "OCI" },
+                { key: "aws",   label: "Amazon Web Services",    short: "AWS" },
+                { key: "azure", label: "Microsoft Azure",        short: "Azure" },
+              ].map((c) => (
+                <button
+                  key={c.key}
+                  onClick={() => openDemo(`host-${c.key}`)}
+                  data-testid={`cloud-host-${c.key}`}
+                  title={`Talk to us about ${c.label} hosting`}
+                  className="inline-flex items-center gap-1 bg-[#0B1733] text-[#C9A84C] hover:bg-[#1B2C58] px-3 py-1 rounded-sm transition-colors"
+                >
+                  <span className="text-[11px] font-bold tracking-wider uppercase">{c.short}</span>
+                </button>
+              ))}
+              <span className="hidden sm:inline text-[11px] opacity-80 ml-1">— click to request</span>
+            </div>
+          </div>
+        </div>
+
         {/* Nav */}
         <header className="sticky top-0 z-50 bg-[#0B1733] border-b border-white/10 shadow-[0_2px_12px_rgba(11,23,51,0.18)]">
           <div className="max-w-7xl mx-auto px-6 lg:px-8 h-16 flex items-center justify-between">

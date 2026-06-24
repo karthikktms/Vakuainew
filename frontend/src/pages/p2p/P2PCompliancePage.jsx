@@ -169,8 +169,12 @@ export default function P2PCompliancePage() {
                 </div>
               )}
               {result && (!result.items || result.items.length === 0) && (
-                <div className="mt-4 border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500" data-testid="p2p-empty-results">
-                  No records returned by Fusion for this use case.
+                <div className="mt-4 border border-emerald-200 bg-emerald-50 p-6 text-center text-sm text-emerald-800" data-testid="p2p-empty-results">
+                  <CheckCircle size={24} weight="fill" className="text-emerald-600 mx-auto mb-2" />
+                  <div className="font-semibold">Fusion responded — no matching records.</div>
+                  <div className="text-[12px] text-emerald-700 mt-1">
+                    Your Oracle profile is working. This use case&apos;s filter didn&apos;t match any rows in this Fusion instance — try another use case or a different tenant.
+                  </div>
                 </div>
               )}
             </>

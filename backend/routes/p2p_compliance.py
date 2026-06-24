@@ -326,10 +326,13 @@ DOMAIN_ORDER = ["Supplier Management", "Sourcing & Tendering", "Contracting",
                 "Master Data", "User Behavior", "Spend Analytics"]
 
 
-def register(api: APIRouter, db, get_current_user, *, jwt_secret: str) -> None:
+def register(api: APIRouter, db, get_current_user, *,
+             jwt_secret: str,
+             oracle_base: str = "", oracle_user: str = "", oracle_pass: str = "") -> None:
     """Wire up P2P compliance routes. ``jwt_secret`` reuses the same key used
     by ``erp_agents.py`` so Oracle credentials encrypted there can be
-    decrypted here without any new schema."""
+    decrypted here without any new schema. ``oracle_base/user/pass`` are
+    server-wide env fallbacks used when a user hasn't saved a profile."""
     fernet = Fernet(base64.urlsafe_b64encode(hashlib.sha256(jwt_secret.encode()).digest()))
 
     def decrypt_token(token: str) -> str:
@@ -352,12 +355,17 @@ def register(api: APIRouter, db, get_current_user, *, jwt_secret: str) -> None:
         if not uc:
             raise HTTPException(404, "Unknown use case")
         profile = await db.user_oracle_profile.find_one({"user_id": user["id"]}, {"_id": 0}) or {}
-        if not profile.get("oracle_base_url") or not profile.get("enc_username"):
-            raise HTTPException(400, "Oracle profile not configured. Visit Settings → Oracle Profile.")
+        # Fall back to server-wide env values when the per-user profile is empty —
+        # same precedence chain that erp_agents.py uses.
+        base = (profile.get("oracle_base_url") or oracle_base or "").rstrip("/")
+        username = profile.get("oracle_username") or oracle_user or ""
+        password = decrypt_token(profile.get("oracle_password", "")) or oracle_pass or ""
+        if not base or not username or not password:
+            raise HTTPException(
+                400,
+                "Oracle profile not configured. Visit Settings → Oracle Profile.",
+            )
         try:
-            base = profile["oracle_base_url"].rstrip("/")
-            username = decrypt_token(profile["enc_username"])
-            password = decrypt_token(profile["enc_password"])
             params = {"limit": 25, "onlyData": "true"}
             if uc.get("fusion_query"):
                 params["q"] = uc["fusion_query"]

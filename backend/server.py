@@ -458,7 +458,11 @@ def _safe_register(name: str, fn, *args, **kwargs):
 _safe_register("alm", register_alm, api, db, get_current_user)
 _safe_register("vakuai_db", register_vakuai_db_routes, api, db, get_current_user)
 _safe_register("marketing", register_marketing_routes, api)
-_safe_register("p2p", register_p2p, api, db, get_current_user, jwt_secret=JWT_SECRET)
+_safe_register("p2p", register_p2p, api, db, get_current_user,
+               jwt_secret=JWT_SECRET,
+               oracle_base=os.environ.get("ORACLE_FUSION_BASE_URL", ""),
+               oracle_user=os.environ.get("ORACLE_FUSION_USERNAME", ""),
+               oracle_pass=os.environ.get("ORACLE_FUSION_PASSWORD", ""))
 _safe_register("telecom", register_telecom, api, db, get_current_user, iso=iso, now_utc=now_utc)
 _erp_tick_fn = _safe_register(
     "erp_agents", register_erp_agents,

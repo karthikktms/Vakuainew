@@ -482,6 +482,7 @@ MENU_CATALOG = [
     {"key": "admin",              "label": "Admin Console",        "product_admin_only": True},
     {"key": "vakuai_db",          "label": "Vakuai Database",      "product_admin_only": True},
     {"key": "erp_agents",         "label": "ERP AI Agents",        "product_admin_only": False},
+    {"key": "p2p_compliance",     "label": "P2P Compliance",       "product_admin_only": False},
     {"key": "finance_efficiency", "label": "Finance Efficiency",   "product_admin_only": False},
     {"key": "telecom",            "label": "Telecom Solution",     "product_admin_only": False},
     {"key": "treasury",           "label": "Dashboard & Treasury", "product_admin_only": False},

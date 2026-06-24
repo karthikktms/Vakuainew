@@ -313,15 +313,18 @@ async def _init_db():
     except Exception as e:
         log.warning("allowed_menus backfill skipped: %s", e)
 
-    # Backfill vakuai_db for existing product_admin users (added after initial seed).
+    # Backfill new menu keys ($addToSet is idempotent).
     try:
         await db.users.update_many(
-            {"role": "product_admin", "allowed_menus": {"$exists": True, "$nin": [None, []]},
-             "allowed_menus": {"$ne": []}},
+            {"role": "product_admin"},
             {"$addToSet": {"allowed_menus": "vakuai_db"}},
         )
+        await db.users.update_many(
+            {"allowed_menus": {"$exists": True}},
+            {"$addToSet": {"allowed_menus": "p2p_compliance"}},
+        )
     except Exception as e:
-        log.warning("vakuai_db backfill skipped: %s", e)
+        log.warning("Menu key backfill skipped: %s", e)
 
     # Materialize one Mongo collection per ERP agent + Telecom dashboard.
     try:
@@ -438,6 +441,7 @@ from routes.statements import register as register_statements  # noqa: E402
 from routes.telecom import register as register_telecom  # noqa: E402
 from routes.vakuai_db import register_vakuai_db_routes  # noqa: E402
 from routes.marketing import register_marketing_routes  # noqa: E402
+from routes.p2p_compliance import register as register_p2p  # noqa: E402
 
 LOADED_MODULES: set[str] = set()
 _erp_tick_fn = None  # populated by erp_agents.register, used by the scheduler background task
@@ -454,6 +458,7 @@ def _safe_register(name: str, fn, *args, **kwargs):
 _safe_register("alm", register_alm, api, db, get_current_user)
 _safe_register("vakuai_db", register_vakuai_db_routes, api, db, get_current_user)
 _safe_register("marketing", register_marketing_routes, api)
+_safe_register("p2p", register_p2p, api, db, get_current_user, jwt_secret=JWT_SECRET)
 _safe_register("telecom", register_telecom, api, db, get_current_user, iso=iso, now_utc=now_utc)
 _erp_tick_fn = _safe_register(
     "erp_agents", register_erp_agents,

@@ -15,6 +15,7 @@ import {
   Gear,
   Brain,
   Database,
+  ShieldWarning,
   MapTrifold,
   Broadcast,
   Lightning,
@@ -220,6 +221,21 @@ export default function AppLayout({ children }) {
                   })}
                 </div>
               )}
+            </div>
+            )}
+
+            {/* P2P Compliance group */}
+            {canSee("p2p_compliance") && (
+            <div className="pt-4 mt-2 border-t border-gray-200" data-testid="p2p-group">
+              <div className="px-3 py-1.5 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 flex items-center gap-1.5">
+                <ShieldWarning size={11} weight="fill" className="text-[#0020C2]" />
+                Procure to Pay Compliance
+              </div>
+              <NavLink to="/p2p-compliance" data-testid="nav-p2p-compliance"
+                className={navItemClass} onClick={closeMobile}>
+                <ShieldWarning size={16} weight="bold" />
+                <span>Compliance Agent</span>
+              </NavLink>
             </div>
             )}
 

@@ -5,9 +5,10 @@
  */
 import React, { useEffect, useMemo, useState } from "react";
 import api from "@/lib/api";
+import { useErp } from "@/context/ErpContext";
 import { PageHeader } from "@/components/layout/PageHeader";
 import {
-  ShieldWarning, Play, CaretRight, Warning, CheckCircle,
+  ShieldWarning, Play, CaretRight, Warning, CheckCircle, Gear,
 } from "@phosphor-icons/react";
 
 const RISK_COLOR = {
@@ -23,11 +24,13 @@ const FEAS_COLOR = {
 };
 
 export default function P2PCompliancePage() {
+  const { setSetupOpen } = useErp();
   const [catalog, setCatalog] = useState({ domains: [], use_cases: [] });
   const [selected, setSelected] = useState(null);
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const profileMissing = /oracle profile/i.test(err);
 
   useEffect(() => {
     api.get("/p2p-compliance/catalog").then((r) => setCatalog(r.data));
@@ -128,8 +131,18 @@ export default function P2PCompliancePage() {
               </div>
 
               {err && (
-                <div className="mt-4 border border-red-200 bg-red-50 p-4 text-[12px] text-[#DC2626] flex items-start gap-2" data-testid="p2p-error">
-                  <Warning size={14} weight="fill" className="shrink-0 mt-0.5" /> {err}
+                <div className="mt-4 border border-red-200 bg-red-50 p-4 text-[12px] text-[#DC2626] flex items-start gap-3" data-testid="p2p-error">
+                  <Warning size={14} weight="fill" className="shrink-0 mt-0.5" />
+                  <div className="flex-1">
+                    <div>{err}</div>
+                    {profileMissing && (
+                      <button onClick={() => setSetupOpen(true)}
+                        data-testid="p2p-configure-oracle"
+                        className="mt-2 inline-flex items-center gap-1.5 bg-[#DC2626] text-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider hover:bg-[#B91C1C]">
+                        <Gear size={12} weight="bold" /> Configure Oracle Profile
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
 

@@ -4,7 +4,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useErp } from "@/context/ErpContext";
 import {
   ChartLine, Vault, HandCoins, ListBullets, CurrencyCircleDollar,
-  Bank, ArrowsClockwise, SignOut, ShieldCheck,
+  Bank, ArrowsClockwise, SignOut, ShieldCheck, PlugsConnected,
   Certificate, Scroll, Sparkle, CaretDown, List, X,
   FileText, UserPlus, Clock, Users, BookOpen, Receipt,
   UserCircle, MagnifyingGlass, PlusCircle,
@@ -82,7 +82,7 @@ const AGENT_ICONS = {
 
 export default function AppLayout({ children }) {
   const { user, logout } = useAuth();
-  const { launchAgent, agents } = useErp();
+  const { launchAgent, agents, setSetupOpen } = useErp();
   const nav = useNavigate();
   const [erpOpen, setErpOpen] = React.useState(true);
   const [finOpen, setFinOpen] = React.useState(true);
@@ -360,9 +360,16 @@ export default function AppLayout({ children }) {
             <div className="text-sm font-semibold truncate" data-testid="user-email">{user?.email}</div>
             <div className="mt-1 inline-block text-[9px] tracking-[0.2em] uppercase font-bold border border-gray-300 px-1.5 py-0.5" data-testid="user-role">{user?.role || "user"}</div>
             <button
+              data-testid="open-oracle-profile-btn"
+              onClick={() => { closeMobile(); setSetupOpen(true); }}
+              className="mt-3 w-full flex items-center justify-center gap-2 bg-[#0020C2] text-white px-3 py-2 text-xs font-semibold uppercase tracking-wider hover:bg-[#001ab3]"
+            >
+              <PlugsConnected size={14} weight="bold" /> Oracle Profile
+            </button>
+            <button
               data-testid="logout-btn"
               onClick={async () => { closeMobile(); await logout(); nav("/login"); }}
-              className="mt-3 w-full flex items-center justify-center gap-2 border border-gray-300 px-3 py-2 text-xs font-semibold uppercase tracking-wider hover:bg-gray-50"
+              className="mt-2 w-full flex items-center justify-center gap-2 border border-gray-300 px-3 py-2 text-xs font-semibold uppercase tracking-wider hover:bg-gray-50"
             >
               <SignOut size={14} weight="bold" /> Sign out
             </button>

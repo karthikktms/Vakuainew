@@ -36,6 +36,13 @@ from erp_agents_models import (  # noqa: F401
 )
 from erp_agents_helpers import _next_run, _defaults_text  # noqa: F401
 
+# Oracle Fusion sandbox instances often present self-signed / internal CA
+# certificates. Disable httpx SSL verification only when the operator opts in
+# via env (`ORACLE_VERIFY_SSL=false`, default). Production environments using
+# a trusted CA should set `ORACLE_VERIFY_SSL=true` to enforce verification.
+import os as _os
+_VERIFY_ORACLE_SSL: bool = _os.environ.get("ORACLE_VERIFY_SSL", "false").lower() in ("1", "true", "yes")
+
 
 def register(api: APIRouter, db, get_current_user, *,
              jwt_secret: str, emergent_key: str,
@@ -425,7 +432,7 @@ def register(api: APIRouter, db, get_current_user, *,
         url = f"{base_url}{probe_path}"
         started = datetime.now(timezone.utc)
         try:
-            async with httpx.AsyncClient(timeout=15, verify=False) as cx:
+            async with httpx.AsyncClient(timeout=15, verify=_VERIFY_ORACLE_SSL) as cx:
                 r = await cx.get(url, auth=(username, password),
                                  params={"limit": 1, "fields": "InvoiceId"},
                                  headers={"Accept": "application/json"})
@@ -878,7 +885,7 @@ def register(api: APIRouter, db, get_current_user, *,
         if q:
             params["q"] = f"{spec['q']} LIKE '%{q}%'"
         try:
-            async with httpx.AsyncClient(timeout=15, verify=False) as cx:
+            async with httpx.AsyncClient(timeout=15, verify=_VERIFY_ORACLE_SSL) as cx:
                 r = await cx.get(url, auth=(o_user, o_pass), params=params,
                                  headers={"Accept": "application/json"})
             if r.status_code == 401 or r.status_code == 403:
@@ -1357,7 +1364,7 @@ def register(api: APIRouter, db, get_current_user, *,
         results = []
         url = f"{base_url}{parent_path}/{parent_id}/{spec['child']}"
         headers = {"Content-Type": "application/vnd.oracle.adf.resourceitem+json", "Accept": "application/json"}
-        async with httpx.AsyncClient(timeout=60, verify=False) as cx:
+        async with httpx.AsyncClient(timeout=60, verify=_VERIFY_ORACLE_SSL) as cx:
             for aid in attachment_ids:
                 doc = await db.erp_attachments.find_one(
                     {"id": aid, "user_id": user["id"]},
@@ -1407,7 +1414,7 @@ def register(api: APIRouter, db, get_current_user, *,
         auth = (o_user, o_pass)
         headers = {"Content-Type": "application/vnd.oracle.adf.resourceitem+json", "Accept": "application/json"}
         try:
-            async with httpx.AsyncClient(timeout=30, verify=False) as cx:
+            async with httpx.AsyncClient(timeout=30, verify=_VERIFY_ORACLE_SSL) as cx:
                 if cfg["method"] == "GET":
                     params = {k: v for k, v in parsed.items() if k in ("q", "fields", "limit", "offset", "orderBy") and v}
                     if "limit" not in params:

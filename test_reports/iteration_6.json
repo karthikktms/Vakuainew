@@ -1,0 +1,38 @@
+{
+  "summary": "Regression verification after _VERIFY_ORACLE_SSL refactor in erp_agents.py. P2P-02 runtime call returns 200 with detector=detect_duplicate_suppliers and oracle_status=200 (confirms httpx client still connects to Oracle Fusion). test-connection probe returns ok=true, http_status=200, latency_ms=1505. Of the 5 pytest files (59 tests), 43 passed and 16 errored — all 16 errors are PRE-EXISTING stale credential fixtures (test files hardcode product123 but actual seeded password is Karthikk2026$); unrelated to the SSL change. All scope-critical tests (test_p2p_detectors, test_p2p_run_integration, test_wizard) — 40/40 — pass. Frontend smoke test: logged in as product@digitrans.partners, navigated /dashboard, /p2p-compliance, /epm/consolidation, /telecom/spectrum — all rendered with ZERO console errors and ZERO page errors. SSL-verify refactor is regression-safe.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "tests/test_user_menus.py & tests/test_tenant_agent_config.py", "issue": "Hard-coded password 'product123' in fixtures but actual PRODUCT_ADMIN_PASSWORD in /app/backend/.env is 'Karthikk2026$'. 16 tests error at setup with 401 Invalid credentials. Pre-existing stale fixture, NOT caused by SSL refactor."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_p2p_detectors.py",
+    "/app/backend/tests/test_p2p_run_integration.py",
+    "/app/backend/tests/test_wizard.py",
+    "/app/backend/tests/test_user_menus.py",
+    "/app/backend/tests/test_tenant_agent_config.py",
+    "/app/test_reports/pytest/iter6_results.xml"
+  ],
+  "action_items": [
+    "(Optional, low priority) Update product_admin_token fixture password in tests/test_user_menus.py (line ~16) and tests/test_tenant_agent_config.py (line ~17) from 'product123' to 'Karthikk2026$' OR read from env var PRODUCT_ADMIN_PASSWORD. Pre-existing — not introduced by the SSL change."
+  ],
+  "critical_code_review_comments": [
+    "erp_agents.py is 1765 lines — should be split into submodules (oracle_client, p2p_compliance, user_admin, wizard, llm_settings) in a future cleanup pass.",
+    "_VERIFY_ORACLE_SSL refactor is correctly applied at all 4 httpx.AsyncClient call sites (lines 435, 888, 1367, 1417). Default 'false' preserves byte-identical behavior.",
+    "Consider moving the env-flag import (lines 39-44) into a shared config module so other Oracle-touching routes can reuse it instead of duplicating the env parse."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% on scope (40/40 SSL-relevant + P2P-02 runtime + test-connection); 43/59 overall (16 pre-existing stale-credential errors)", "frontend": "100% (4/4 pages, 0 console errors)"},
+  "test_credentials": "product@digitrans.partners / Karthikk2026$ (Product Admin, verified working via /api/auth/login and frontend login)",
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "SSL verify refactor (env-controlled _VERIFY_ORACLE_SSL) is fully regression-safe. P2P-02 returns oracle_status=200, test-connection latency ~1.5s, frontend pages clean. The only failing tests are tests/test_user_menus.py and tests/test_tenant_agent_config.py which both use a stale product_admin password ('product123' vs current 'Karthikk2026$'). This is unrelated to current task and can be fixed in a one-line update to each fixture.",
+  "rca of the issue": "N/A — no bugs from the SSL refactor. Stale credential fixture is a separate pre-existing maintenance item."
+}

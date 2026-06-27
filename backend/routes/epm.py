@@ -1116,6 +1116,101 @@ def register(api: APIRouter, db, get_current_user, *, new_id,
                        "last_totals": out["totals"]}})
         return {"plan_id": plan_id, "periods": plan["periods"], **out}
 
+    @api.get("/epm/plans/{plan_id}/variance")
+    async def plan_variance(plan_id: str, ledger_id: str = "",
+                              source: str = "oracle",
+                              user: dict = Depends(get_current_user)):
+        """Plan vs Actual variance for one ledger across the plan's periods.
+
+        For each plan line that has a non-empty ``account``, we look up the
+        matching Trial Balance line in the most recent TB header keyed by
+        (tenant, ledger, period, source) and compute:
+
+          actual    = sum(debit) − sum(credit)  for that account in that period
+          variance  = actual − plan
+          variance_pct = variance / |plan| × 100  (None when plan is 0)
+
+        Memo lines are included since CFOs typically want to see Gross Margin
+        side-by-side too; only lines with no ``account`` are skipped.
+        """
+        tid = _tid(user)
+        plan = await db.epm_plan_scenarios.find_one(
+            {"id": plan_id, "tenant_id": tid}, {"_id": 0})
+        if not plan:
+            raise HTTPException(404, "Plan not found")
+        if not ledger_id:
+            raise HTTPException(400, "ledger_id is required")
+        plan_lines = await db.epm_plan_lines.find(
+            {"plan_id": plan_id, "tenant_id": tid}, {"_id": 0}
+        ).sort("sort_order", 1).to_list(1000)
+        periods = plan["periods"]
+
+        # Pull all matching TB headers (one per period if available).
+        tb_headers = await db.epm_trial_balances.find(
+            {"tenant_id": tid, "ledger_id": ledger_id,
+             "period": {"$in": periods}, "source": source},
+            {"_id": 0}).to_list(len(periods))
+        tb_by_period = {h["period"]: h for h in tb_headers}
+
+        # Aggregate TB lines by (period, account) → net.
+        actual_by_period_account: dict[str, dict[str, float]] = {}
+        if tb_headers:
+            tb_lines = await db.epm_trial_balance_lines.find(
+                {"tenant_id": tid,
+                  "tb_id": {"$in": [h["id"] for h in tb_headers]}},
+                {"_id": 0}).to_list(50000)
+            tb_id_to_period = {h["id"]: h["period"] for h in tb_headers}
+            for ln in tb_lines:
+                period = tb_id_to_period.get(ln["tb_id"])
+                if not period:
+                    continue
+                acct = ln.get("account") or ""
+                bucket = actual_by_period_account.setdefault(period, {})
+                bucket[acct] = bucket.get(acct, 0.0) + (
+                    float(ln.get("debit", 0)) - float(ln.get("credit", 0)))
+
+        # Build per-line response rows.
+        out_lines: list[dict] = []
+        for ln in plan_lines:
+            account = (ln.get("account") or "").strip()
+            if not account:
+                continue
+            plan_by_p = ln.get("values_by_period", {}) or {}
+            actual_by_p: dict[str, float] = {}
+            var_by_p: dict[str, float] = {}
+            var_pct_by_p: dict[str, Optional[float]] = {}
+            for p in periods:
+                plan_v = float(plan_by_p.get(p, 0))
+                actual_v = float(actual_by_period_account.get(p, {}).get(account, 0))
+                var_v = actual_v - plan_v
+                actual_by_p[p] = round(actual_v, 2)
+                var_by_p[p] = round(var_v, 2)
+                # Variance percentage — None when the plan baseline is 0 so
+                # the UI can show "—" instead of an infinite/undefined %.
+                var_pct_by_p[p] = (round(var_v / abs(plan_v) * 100.0, 2)
+                                    if plan_v != 0 else None)
+            out_lines.append({
+                "line_id":              ln["id"],
+                "account":              account,
+                "label":                ln.get("label", ""),
+                "type":                 ln.get("type", "memo"),
+                "plan_by_period":       {p: round(float(plan_by_p.get(p, 0)), 2)
+                                          for p in periods},
+                "actual_by_period":     actual_by_p,
+                "variance_by_period":   var_by_p,
+                "variance_pct_by_period": var_pct_by_p,
+            })
+
+        # Period coverage: which periods actually had a TB to compare against.
+        return {
+            "plan_id": plan_id,
+            "ledger_id": ledger_id,
+            "source": source,
+            "periods": periods,
+            "periods_with_actuals": sorted(tb_by_period.keys()),
+            "lines": out_lines,
+        }
+
     # ===== Scheduler tick (called every 60s by server.py) ====================
     async def tb_monitor_tick() -> None:
         """Run every enabled monitor whose ``next_run_at`` is in the past.

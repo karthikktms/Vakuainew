@@ -293,6 +293,115 @@ const LinesAndOutput = ({ plan, lines, onSave, onDelete, onCompute, output }) =>
   );
 };
 
+// ---------------------------- Variance vs Actuals ---------------------------
+const VariancePanel = ({ plan }) => {
+  const [ledgers, setLedgers] = useState([]);
+  const [ledgerId, setLedgerId] = useState("");
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  useEffect(() => { api.get("/epm/ledgers").then((r) => setLedgers(r.data)); }, []);
+  const run = async () => {
+    if (!ledgerId) return;
+    setLoading(true); setError(null);
+    try {
+      const { data } = await api.get(`/epm/plans/${plan.id}/variance`,
+                                       { params: { ledger_id: ledgerId } });
+      setData(data);
+    } catch (e) {
+      setError(e?.response?.data?.detail || e.message);
+    } finally { setLoading(false); }
+  };
+  const periods = plan?.periods || [];
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-5" data-testid="plan-variance">
+      <div className="flex items-center gap-3 mb-3">
+        <h3 className="font-bold tracking-tight" style={{ color: INK }}>Plan vs Actuals</h3>
+        <span className="text-[11px] text-gray-500">
+          Joins this plan&apos;s line accounts to Trial Balance lines for the same periods.
+        </span>
+        <select value={ledgerId} onChange={(e) => setLedgerId(e.target.value)}
+                data-testid="variance-ledger"
+                className="ml-auto border border-gray-300 px-2 py-1.5 text-sm bg-white">
+          <option value="">— pick a ledger —</option>
+          {ledgers.map((l) => (
+            <option key={l.id} value={l.id}>{l.name} · {l.currency}</option>
+          ))}
+        </select>
+        <button onClick={run} disabled={!ledgerId || loading} data-testid="variance-run-btn"
+                className="bg-[#0020C2] text-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider disabled:opacity-60">
+          {loading ? "Loading…" : "Compare"}
+        </button>
+      </div>
+      {error && <div className="text-[11px] text-red-700" data-testid="variance-error">{error}</div>}
+      {data && (
+        <>
+          {data.periods_with_actuals.length === 0 && (
+            <div className="text-[11px] text-amber-700 mb-3" data-testid="variance-empty">
+              No Trial Balance found for this ledger across the plan&apos;s periods.
+              Pull a TB on the Trial Balances tab first.
+            </div>
+          )}
+          <div className="overflow-x-auto">
+            <table className="w-full text-[12px]">
+              <thead>
+                <tr className="bg-gray-50 text-[10px] uppercase tracking-wider text-gray-500">
+                  <th className="text-left px-2 py-2 font-bold">Account</th>
+                  <th className="text-left px-2 py-2 font-bold">Label</th>
+                  <th className="text-left px-2 py-2 font-bold">Row</th>
+                  {periods.map((p) => (
+                    <th key={p} className="text-right px-2 py-2 font-bold font-mono">{p.slice(5)}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {data.lines.map((ln) => (
+                  <React.Fragment key={ln.line_id}>
+                    <tr className="border-t-2 border-gray-200" data-testid={`var-row-plan-${ln.line_id}`}>
+                      <td rowSpan={3} className="px-2 py-1 font-mono font-semibold" style={{ color: GOLD }}>#{ln.account}</td>
+                      <td rowSpan={3} className="px-2 py-1 font-semibold" style={{ color: INK }}>{ln.label}</td>
+                      <td className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-500">Plan</td>
+                      {periods.map((p) => (
+                        <td key={p} className="px-2 py-1 text-right font-mono">
+                          {(ln.plan_by_period[p] ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr data-testid={`var-row-actual-${ln.line_id}`}>
+                      <td className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider" style={{ color: INDIGO }}>Actual</td>
+                      {periods.map((p) => (
+                        <td key={p} className="px-2 py-1 text-right font-mono">
+                          {(ln.actual_by_period[p] ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr className="bg-gray-50/60" data-testid={`var-row-pct-${ln.line_id}`}>
+                      <td className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-500">Var %</td>
+                      {periods.map((p) => {
+                        const pct = ln.variance_pct_by_period[p];
+                        if (pct === null || pct === undefined) {
+                          return <td key={p} className="px-2 py-1 text-right text-gray-400 font-mono">—</td>;
+                        }
+                        const tone = Math.abs(pct) < 5 ? "text-slate-600"
+                                   : pct >= 0 ? "text-emerald-700" : "text-red-700";
+                        return (
+                          <td key={p} className={`px-2 py-1 text-right font-mono font-semibold ${tone}`}>
+                            {pct > 0 ? "+" : ""}{pct.toFixed(1)}%
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  </React.Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+
 // ---------------------------- Top-level tab --------------------------------
 const PlanTab = () => {
   const [plans, setPlans] = useState([]);
@@ -367,6 +476,7 @@ const PlanTab = () => {
           <LinesAndOutput plan={detail.plan} lines={detail.lines}
                            onSave={saveLine} onDelete={removeLine}
                            onCompute={compute} output={output} />
+          <VariancePanel plan={detail.plan} />
         </>
       ) : (
         <Empty>Pick a scenario above (or create a new one) to start planning.</Empty>

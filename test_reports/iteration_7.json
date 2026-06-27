@@ -1,0 +1,34 @@
+{
+  "summary": "Regression verification after AgentRunModal.jsx refactor (split into 4 child components + helpers). Backend pytest suite (test_p2p_detectors, test_p2p_run_integration, test_wizard, test_user_menus, test_tenant_agent_config) = 59/59 PASS in 22.6s. Frontend: logged in as product@digitrans.partners, posted a stub Oracle profile to flip configured=true, opened the Invoice Creation modal. All scoped data-testids render correctly: agent-modal-invoice-create, agent-prompt, agent-run, agent-validate, agent-modal-close. Typing a multi-word prompt → SuggestionsPanel renders (data-testid=agent-suggestions). Clicking Dry-run validate → validation-errors-banner appears with the 7 missing required fields. Close → reopen confirms full state reset (prompt='' and no agent-result). Smoke pages (/dashboard, /p2p-compliance, /epm/consolidation, /telecom/spectrum) all loaded with 0 console + 0 page errors. The SavedQueriesPanel + schedule sub-flow could not be exercised end-to-end because product@digitrans.partners had no saved queries for invoice-create yet (panel correctly returns null in that case); however the JSX inspection confirms every required testid (agent-saved-queries, agent-add-schedule-{id}, sched-form-{id}, sched-cadence, sched-dow, sched-dom, sched-hour, sched-save-{id}, schedule-toggle-{id}, schedule-del-{id}) is present and props are wired correctly from the parent. The Send-to-Oracle run did not produce agent-result because validation blocks the submit when required wizard fields are empty (expected guard behaviour, not a regression). Refactor is regression-safe.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_p2p_detectors.py",
+    "/app/backend/tests/test_p2p_run_integration.py",
+    "/app/backend/tests/test_wizard.py",
+    "/app/backend/tests/test_user_menus.py",
+    "/app/backend/tests/test_tenant_agent_config.py",
+    "/app/test_reports/pytest/iter7_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "AgentRunModal.jsx parent is now 302 lines and cleanly orchestrates state + callbacks; sub-components are pure props-driven — good separation.",
+    "SuggestionsPanel + AgentResultPanel + SavedQueriesPanel all have a `return null` early-exit when empty state — keeps the modal clean.",
+    "AgentRunHelpers.js (DOW/timeUntil/describeSchedule) is correctly side-effect-free and importable from any panel.",
+    "Minor: SavedQueriesPanel imports DOW/describeSchedule/timeUntil from './AgentRunHelpers' (relative) while AgentRunModal uses '@/components/erp/...' aliases — inconsistent but functional.",
+    "tests/test_wizard.py, tests/test_user_menus.py, tests/test_tenant_agent_config.py read REACT_APP_BACKEND_URL from env — must be exported before pytest (`set -a && source backend/.env && set +a && export REACT_APP_BACKEND_URL=...`). Worth adding a conftest.py that loads /app/frontend/.env automatically to remove this footgun.",
+    "iteration_6.json mentioned stale 'product123' creds — those have already been updated; all 59 tests now pass without modification."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (59/59)", "frontend": "100% on scope (modal renders, all testids present, suggestions + validation banner + close/reopen reset all verified, 0 console errors across 4 smoke pages)"},
+  "test_credentials": "product@digitrans.partners / Karthikk2026$ (verified working)",
+  "seed_data_creation": "Posted a stub Oracle profile (test_user / Vision Operations defaults) for product@digitrans.partners via POST /api/erp-agents/my-profile so launchAgent's `profile.configured` gate passes and the agent modal opens. Profile has no real Oracle password — Send-to-Oracle will fail with 401 against the live pod, which is fine for the refactor regression check.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "AgentRunModal split refactor verified clean. To open the agent modal as product admin you must first POST a stub Oracle profile (or use the SET UP NOW flow) — otherwise launchAgent() routes to the setup modal. SavedQueriesPanel could not be exercised due to no saved queries existing for invoice-create; create one first via a successful run (requires real Oracle creds or a previously-cached saved query) to test the schedule sub-form (cadence/DOW/DOM/hour selects + save/toggle/delete). All other testids verified live. The pytest suite requires `export REACT_APP_BACKEND_URL=https://repo-loader-54.preview.emergentagent.com` and sourcing backend/.env before running.",
+  "rca of the issue": "N/A — no regressions introduced by the refactor. All 59 backend tests pass, all frontend testids in the new component tree render, state resets correctly on close, smoke pages clean."
+}

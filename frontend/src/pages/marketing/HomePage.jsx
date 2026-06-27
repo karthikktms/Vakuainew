@@ -36,11 +36,11 @@ const STATS = [
 ];
 
 const CAPS = [
-  { icon: ArrowsClockwise, t: "Reconciliation AI", d: "Match transactions across bank, ledger and intercompany accounts, flag exceptions, and auto-resolve — directly inside your ERP.", span: "lg:col-span-7", h: "lg:h-[420px]" },
-  { icon: FileText,       t: "Document AI",        d: "Extract and classify invoices, remittances and contracts, then push structured data straight to Oracle Fusion, EBS, Dynamics 365 or IFS.", span: "lg:col-span-5", h: "lg:h-[420px]" },
-  { icon: ShieldCheck,    t: "Compliance AI",      d: "Continuously monitor SOX controls, spend limits and approval thresholds with real-time policy enforcement and audit-ready logs.", span: "lg:col-span-4", h: "lg:h-[360px]" },
-  { icon: ChartLineUp,    t: "Analytics AI",       d: "Turn live ERP & EPM data into variance narratives, forecasts and anomaly alerts — no manual queries.", span: "lg:col-span-4", h: "lg:h-[360px]" },
-  { icon: Robot,          t: "Automation AI",      d: "Orchestrate end-to-end finance workflows with human-in-the-loop approval gates and full exception routing.", span: "lg:col-span-4", h: "lg:h-[360px]" },
+  { icon: ArrowsClockwise, t: "Reconciliation AI", d: "Match transactions across bank, ledger and intercompany accounts — auto-resolve directly inside your ERP." },
+  { icon: FileText,       t: "Document AI",        d: "Extract and classify invoices, remittances and contracts, then push structured data straight to your ERP." },
+  { icon: ShieldCheck,    t: "Compliance AI",      d: "Continuously monitor SOX controls, spend limits and approvals with audit-ready logs." },
+  { icon: ChartLineUp,    t: "Analytics AI",       d: "Turn live ERP & EPM data into variance narratives, forecasts and anomaly alerts." },
+  { icon: Robot,          t: "Automation AI",      d: "Orchestrate end-to-end finance workflows with human-in-the-loop approval gates." },
 ];
 
 const USE_CASES = [
@@ -475,34 +475,28 @@ export default function HomePage() {
       </section>
 
       {/* ===================== CAPABILITIES ==================================== */}
-      <section className="py-24 sm:py-32 border-t" style={{ background: NAVY, borderColor: `${NAVY}10` }}>
+      <section className="py-16 sm:py-20 border-t" style={{ background: NAVY, borderColor: `${NAVY}10` }}>
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <Reveal className="max-w-3xl mb-16">
+          <Reveal className="max-w-3xl mb-10">
             <Overline tone={GOLD}>Five AI capabilities · one platform</Overline>
-            <h2 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-light tracking-tight mt-4 leading-[1.05] text-white">
+            <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-light tracking-tight mt-3 leading-[1.1] text-white">
               Built for the modern <span className="italic" style={{ color: GOLD }}>finance back office</span>.
             </h2>
           </Reveal>
-          <motion.div className="grid grid-cols-1 lg:grid-cols-12 gap-5"
+          <motion.div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4"
             initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-80px" }}
             variants={stagger}>
             {CAPS.map((c) => (
               <motion.div key={c.t} variants={fadeUp}
-                className={`group relative overflow-hidden rounded-2xl p-8 sm:p-10 ${c.span} ${c.h} flex flex-col justify-between transition-all hover:-translate-y-1`}
+                className="group relative overflow-hidden rounded-2xl p-5 flex flex-col gap-3 transition-all hover:-translate-y-1"
                 style={{ background: "rgba(255,255,255,0.04)", border: `1px solid ${GOLD}33`,
                           boxShadow: "0 6px 18px rgba(0,0,0,0.18)" }}>
-                <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
-                     style={{ background: `${GOLD}26`, filter: "blur(80px)" }} />
-                <div className="relative">
-                  <div className="inline-flex items-center justify-center w-14 h-14 rounded-xl"
-                       style={{ background: `${GOLD}1A`, border: `1px solid ${GOLD}55`, color: GOLD }}>
-                    <c.icon size={22} weight="duotone" />
-                  </div>
+                <div className="inline-flex items-center justify-center w-10 h-10 rounded-lg"
+                     style={{ background: `${GOLD}1A`, border: `1px solid ${GOLD}55`, color: GOLD }}>
+                  <c.icon size={18} weight="duotone" />
                 </div>
-                <div className="relative">
-                  <h3 className="font-serif text-2xl sm:text-3xl font-medium tracking-tight text-white">{c.t}</h3>
-                  <p className="mt-3 text-base leading-relaxed font-light text-white/70">{c.d}</p>
-                </div>
+                <h3 className="font-serif text-lg font-medium tracking-tight text-white">{c.t}</h3>
+                <p className="text-xs leading-relaxed font-light text-white/65">{c.d}</p>
               </motion.div>
             ))}
           </motion.div>

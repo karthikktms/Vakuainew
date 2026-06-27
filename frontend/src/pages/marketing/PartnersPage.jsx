@@ -1,6 +1,10 @@
 import React from "react";
+import { motion } from "framer-motion";
 import { DemoForm } from "@/components/marketing/DemoModal";
 import { Plugs, ArrowsClockwise, Handshake, Check, Cube, Buildings } from "@phosphor-icons/react";
+import {
+  fadeUp, stagger, Reveal, Overline, EditorialHero, SectionHeader, GlassCard,
+} from "@/components/marketing/editorial";
 
 const ERPS = [
   { n: "Oracle Fusion", d: "Native REST integration across Financials, Procurement, Projects and HCM. Reads and writes live transactions with full audit trails." },
@@ -15,75 +19,96 @@ const TIERS = [
   { icon: Buildings, t: "Advisory & Alliances", d: "Embed Vaku into your finance transformation and managed-services practice with joint go-to-market." },
 ];
 
-const Section = ({ children, className = "" }) => (
-  <section className={`py-24 sm:py-32 ${className}`}><div className="max-w-7xl mx-auto px-6 lg:px-8">{children}</div></section>
-);
-const Eyebrow = ({ children }) => (<div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#0020C2] font-semibold">{children}</div>);
-
 export default function PartnersPage() {
   return (
     <>
-      <section className="border-b border-[#e5e5e5] bg-[#f8f9fa]">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8 py-20 lg:py-28">
-          <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#555] font-semibold mb-6">Partners &amp; integrations</div>
-          <h1 className="text-5xl sm:text-6xl font-bold tracking-tighter leading-[1.03] max-w-4xl">One AI, connected to <span className="text-[#0020C2]">every system you run</span></h1>
-          <p className="mt-6 text-lg text-[#555] max-w-2xl">Vaku integrates natively with leading ERP and EPM platforms and partners with the firms that implement them. Read and write directly — no CSV exports, no sync delays.</p>
+      <EditorialHero
+        eyebrow="Partners & integrations"
+        title="One AI, connected to"
+        italic="every system you run."
+        sub="Vaku integrates natively with leading ERP and EPM platforms and partners with the firms that implement them. Read and write directly — no CSV exports, no sync delays."
+      />
+
+      {/* ERP integration partners */}
+      <section className="bg-[#0B1733] py-24 sm:py-32 border-t border-white/10">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8">
+          <SectionHeader eyebrow="Integration partners"
+            title="Native connectors for the platforms you" italic="already use." />
+          <motion.div className="grid md:grid-cols-2 gap-5"
+            initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-80px" }} variants={stagger}>
+            {ERPS.map((e) => (
+              <motion.div key={e.n} variants={fadeUp}>
+                <GlassCard testid={`partner-erp-${e.n.replace(/\s+/g, '-').toLowerCase()}`}>
+                  <div className="flex items-center gap-3">
+                    <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-[#C9A84C]/10 border border-[#C9A84C]/30 text-[#C9A84C]">
+                      <Cube size={20} weight="duotone" />
+                    </div>
+                    <h3 className="font-serif text-2xl font-medium text-white">{e.n}</h3>
+                  </div>
+                  <p className="text-sm text-white/65 mt-4 leading-relaxed font-light">{e.d}</p>
+                  <div className="mt-5 inline-flex items-center gap-2 text-xs font-mono uppercase tracking-[0.2em] text-[#C9A84C]">
+                    <ArrowsClockwise size={14} weight="bold" /> Read &amp; write
+                  </div>
+                </GlassCard>
+              </motion.div>
+            ))}
+          </motion.div>
         </div>
       </section>
 
-      {/* Integration partners */}
-      <Section>
-        <Eyebrow>Integration partners</Eyebrow>
-        <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mt-3">Native connectors for the platforms you already use</h2>
-        <div className="grid md:grid-cols-2 gap-6 mt-12">
-          {ERPS.map((e) => (
-            <div key={e.n} className="border border-[#e5e5e5] p-8 transition-transform hover:-translate-y-1 hover:shadow-[4px_4px_0px_#111]" data-testid={`partner-erp-${e.n.replace(/\s+/g,'-').toLowerCase()}`}>
-              <div className="flex items-center gap-3">
-                <Cube size={24} weight="bold" className="text-[#0020C2]" />
-                <h3 className="text-xl font-bold font-mono">{e.n}</h3>
-              </div>
-              <p className="text-sm text-[#555] mt-3 leading-relaxed">{e.d}</p>
-              <div className="mt-4 inline-flex items-center gap-2 text-xs font-mono uppercase tracking-[0.18em] text-[#0020C2]"><ArrowsClockwise size={14} weight="bold" /> Read &amp; write</div>
-            </div>
-          ))}
-        </div>
-      </Section>
-
-      {/* Alliance program */}
-      <div className="border-y border-[#e5e5e5] bg-[#f8f9fa]">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8 py-24">
-          <Eyebrow>Alliance program</Eyebrow>
-          <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mt-3">Partner with Vaku</h2>
-          <div className="grid md:grid-cols-3 gap-6 mt-12">
+      {/* Alliance program tiers */}
+      <section className="bg-[#0B1733] py-24 sm:py-32 border-t border-white/10">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8">
+          <SectionHeader eyebrow="Alliance program"
+            title="Partner with" italic="Vaku." />
+          <motion.div className="grid md:grid-cols-3 gap-5"
+            initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-80px" }} variants={stagger}>
             {TIERS.map(({ icon: Icon, t, d }) => (
-              <div key={t} className="bg-white border border-[#e5e5e5] p-8" data-testid={`partner-tier-${t.replace(/\s+/g,'-').toLowerCase()}`}>
-                <Icon size={28} weight="bold" className="text-[#0020C2]" />
-                <h3 className="text-xl font-semibold mt-4">{t}</h3>
-                <p className="text-sm text-[#555] mt-2 leading-relaxed">{d}</p>
-              </div>
+              <motion.div key={t} variants={fadeUp}>
+                <GlassCard testid={`partner-tier-${t.replace(/\s+/g, '-').toLowerCase()}`} className="h-full">
+                  <div className="inline-flex items-center justify-center w-14 h-14 rounded-xl bg-[#C9A84C]/10 border border-[#C9A84C]/30 text-[#C9A84C]">
+                    <Icon size={22} weight="duotone" />
+                  </div>
+                  <h3 className="font-serif text-2xl font-medium text-white mt-5">{t}</h3>
+                  <p className="text-sm text-white/65 mt-3 leading-relaxed font-light">{d}</p>
+                </GlassCard>
+              </motion.div>
             ))}
-          </div>
+          </motion.div>
         </div>
-      </div>
+      </section>
 
-      {/* Partner application form */}
-      <Section>
-        <div className="grid lg:grid-cols-2 gap-12 items-start">
-          <div>
-            <Eyebrow>Become a partner</Eyebrow>
-            <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mt-3">Apply to the Vaku partner network</h2>
-            <p className="text-[#555] mt-4 leading-relaxed">Tell us about your firm and the platforms you work with. Our partnerships team will reach out within 24 hours.</p>
-            <ul className="mt-8 space-y-4">
-              {["Co-sell and co-market with the Vaku partnerships team","Early access to new ERP & EPM connectors","Dedicated enablement and certification"].map((t) => (
-                <li key={t} className="flex gap-3 text-[#555]"><Check size={20} weight="bold" className="text-[#0020C2] shrink-0" />{t}</li>
-              ))}
-            </ul>
-          </div>
-          <div className="border border-[#111] p-8 bg-white">
-            <DemoForm source="partner-application" testidPrefix="partner-demo" />
+      {/* Application form on cream — high contrast */}
+      <section className="bg-[#FFFEFB] py-24 sm:py-32 border-t border-[#0B1733]/10">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8">
+          <div className="grid lg:grid-cols-2 gap-12 lg:gap-20 items-start">
+            <Reveal>
+              <div className="text-[11px] font-mono uppercase tracking-[0.25em] font-semibold text-[#0020C2]">Become a partner</div>
+              <h2 className="mt-6 font-serif text-4xl sm:text-5xl lg:text-6xl font-light tracking-tighter text-[#0B1733] leading-[1.02]">
+                Apply to the <span className="italic text-[#C9A84C]">Vaku partner network</span>.
+              </h2>
+              <p className="text-[#0B1733]/70 font-light mt-6 leading-relaxed">
+                Tell us about your firm and the platforms you work with. Our partnerships team will reach out within 24 hours.
+              </p>
+              <ul className="mt-8 space-y-4">
+                {["Co-sell and co-market with the Vaku partnerships team",
+                  "Early access to new ERP & EPM connectors",
+                  "Dedicated enablement and certification"].map((t) => (
+                    <li key={t} className="flex gap-3 text-[#0B1733]/80">
+                      <Check size={20} weight="bold" className="text-[#C9A84C] shrink-0 mt-0.5" />
+                      <span className="font-light">{t}</span>
+                    </li>
+                  ))}
+              </ul>
+            </Reveal>
+            <Reveal delay={0.1}>
+              <div className="rounded-2xl border border-[#0B1733]/10 bg-white p-8 sm:p-10 shadow-[0_20px_60px_rgba(11,23,51,0.08)]">
+                <DemoForm source="partner-application" testidPrefix="partner-demo" />
+              </div>
+            </Reveal>
           </div>
         </div>
-      </Section>
+      </section>
     </>
   );
 }

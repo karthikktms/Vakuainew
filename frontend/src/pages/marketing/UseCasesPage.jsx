@@ -1,6 +1,10 @@
 import React from "react";
+import { motion } from "framer-motion";
 import { useMarketing } from "@/components/marketing/MarketingLayout";
-import { CaretDown, Check } from "@phosphor-icons/react";
+import { CaretDown, Check, ArrowRight } from "@phosphor-icons/react";
+import {
+  fadeUp, stagger, Reveal, Overline, EditorialHero,
+} from "@/components/marketing/editorial";
 
 const DOMAINS = [
   { id: "close", n: "01", c: "Close & Controllership", sub: "Month-end close, reconciliations, accruals, variance analysis",
@@ -20,7 +24,7 @@ const DOMAINS = [
     how: "Agent matches payments to invoices using AI-read remittance, prioritizes collections by risk, sends smart dunning and validates revenue against contracts.",
     output: "Applied cash with match evidence, prioritized collections worklist, dispute dashboard and credit scorecards with early warnings.",
     workflows: ["Cash application","Collections prioritization","Customer aging analysis","Dispute & deduction tracking","Revenue validation","Contract-based billing checks","Credit risk monitoring","AR anomaly detection"],
-    stats: [["11 days","DSO reduction"],["85%","Payments auto-matched"],["3x","Faster dispute resolution"],["−60%","Manual cash-app effort"]] },
+    stats: [["11 days","DSO reduction"],["85%","Payments auto-matched"],["3×","Faster dispute resolution"],["−60%","Manual cash-app effort"]] },
   { id: "treasury", n: "04", c: "Treasury & FP&A", sub: "Cash management, forecasting, scenario planning, working capital",
     problem: "Rolling forecast takes a week and is stale by the time the board sees it. Cash positioning is manual and next-day at best.",
     how: "Agent rebuilds the forecast nightly against actuals, auto-detects variance drivers, consolidates cash positions in real time and models scenarios.",
@@ -47,84 +51,105 @@ export default function UseCasesPage() {
 
   return (
     <>
-      <section className="border-b border-[#e5e5e5] bg-[#f8f9fa]">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8 py-20 lg:py-28">
-          <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-[#555] font-semibold mb-6">Use cases — deep dives</div>
-          <h1 className="text-5xl sm:text-6xl font-bold tracking-tighter leading-[1.03] max-w-4xl">AI agents that execute <span className="text-[#0020C2]">your finance workflows</span></h1>
-          <p className="mt-6 text-lg text-[#555] max-w-2xl">End-to-end execution with accuracy, control and trust — across every finance domain, on Oracle Fusion, Oracle EBS, Dynamics 365 and IFS.</p>
-        </div>
-      </section>
+      <EditorialHero
+        eyebrow="Use cases · deep dives"
+        title="AI agents that execute"
+        italic="your finance workflows."
+        sub="End-to-end execution with accuracy, control and trust — across every finance domain, on Oracle Fusion, Oracle EBS, Dynamics 365 and IFS."
+      />
 
-      <section className="py-16 sm:py-24">
+      <section className="bg-[#0B1733] py-20 sm:py-28 border-t border-white/10">
         <div className="max-w-7xl mx-auto px-6 lg:px-8 grid lg:grid-cols-[260px_1fr] gap-12">
-          {/* side nav */}
+          {/* sticky side nav */}
           <aside className="hidden lg:block">
             <div className="sticky top-24 space-y-1">
               {DOMAINS.map((d) => (
                 <button key={d.id} onClick={() => setOpen(d.id)} data-testid={`uc-nav-${d.id}`}
-                  className={`w-full text-left px-4 py-3 text-sm border-l-2 transition-colors ${open === d.id ? "border-[#0020C2] text-[#0020C2] bg-[#f8f9fa] font-semibold" : "border-transparent text-[#555] hover:text-[#111]"}`}>
-                  <span className="font-mono text-xs mr-2">{d.n}</span>{d.c}
+                  className={`w-full text-left px-4 py-3 text-sm border-l-2 transition-all rounded-r-md ${
+                    open === d.id
+                      ? "border-[#C9A84C] text-[#C9A84C] bg-white/[0.04] font-semibold"
+                      : "border-white/10 text-white/60 hover:text-white hover:border-white/30"
+                  }`}>
+                  <span className="font-mono text-xs mr-2 text-[#C9A84C]/70">{d.n}</span>{d.c}
                 </button>
               ))}
             </div>
           </aside>
 
           {/* accordion */}
-          <div className="border-t border-[#e5e5e5]">
+          <motion.div className="border-t border-white/10"
+            initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-80px" }} variants={stagger}>
             {DOMAINS.map((d) => {
               const isOpen = open === d.id;
               return (
-                <div key={d.id} className="border-b border-[#e5e5e5]">
+                <motion.div key={d.id} variants={fadeUp} className="border-b border-white/10">
                   <button onClick={() => setOpen(isOpen ? "" : d.id)} data-testid={`uc-toggle-${d.id}`}
-                    className="w-full flex items-center justify-between gap-4 py-6 text-left">
-                    <div className="flex items-baseline gap-4">
-                      <span className="font-mono text-sm text-[#0020C2]">{d.n}</span>
+                    className="w-full flex items-center justify-between gap-4 py-8 text-left group">
+                    <div className="flex items-baseline gap-5">
+                      <span className="font-serif text-2xl text-[#C9A84C]/80 font-light">{d.n}</span>
                       <span>
-                        <span className="block text-2xl font-bold tracking-tight">{d.c}</span>
-                        <span className="block text-sm text-[#555] mt-0.5">{d.sub}</span>
+                        <span className="block font-serif text-2xl sm:text-3xl font-light tracking-tight text-white group-hover:text-[#C9A84C] transition-colors">{d.c}</span>
+                        <span className="block text-sm text-white/55 mt-1 font-light">{d.sub}</span>
                       </span>
                     </div>
-                    <CaretDown size={20} weight="bold" className={`shrink-0 transition-transform ${isOpen ? "rotate-180" : ""} text-[#555]`} />
+                    <CaretDown size={20} weight="bold" className={`shrink-0 transition-transform text-[#C9A84C] ${isOpen ? "rotate-180" : ""}`} />
                   </button>
                   {isOpen && (
-                    <div className="pb-10 grid lg:grid-cols-2 gap-8" data-testid={`uc-panel-${d.id}`}>
-                      <div className="space-y-5">
-                        {[["Problem", d.problem],["How it works", d.how],["Output", d.output]].map(([h, t]) => (
+                    <div className="pb-12 grid lg:grid-cols-2 gap-10" data-testid={`uc-panel-${d.id}`}>
+                      <div className="space-y-6">
+                        {[["Problem", d.problem], ["How it works", d.how], ["Output", d.output]].map(([h, t]) => (
                           <div key={h}>
-                            <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#0020C2] font-semibold">{h}</div>
-                            <p className="text-sm text-[#555] mt-1.5 leading-relaxed">{t}</p>
+                            <Overline>{h}</Overline>
+                            <p className="text-sm text-white/70 mt-2 leading-relaxed font-light">{t}</p>
                           </div>
                         ))}
                         <div>
-                          <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#0020C2] font-semibold">Workflows covered</div>
-                          <div className="flex flex-wrap gap-2 mt-2">
-                            {d.workflows.map((w) => (<span key={w} className="text-xs border border-[#e5e5e5] px-2.5 py-1 font-mono text-[#555]">{w}</span>))}
+                          <Overline>Workflows covered</Overline>
+                          <div className="flex flex-wrap gap-2 mt-3">
+                            {d.workflows.map((w) => (
+                              <span key={w} className="text-xs border border-white/15 bg-white/[0.03] rounded-full px-3 py-1 font-mono text-white/70">{w}</span>
+                            ))}
                           </div>
                         </div>
                       </div>
-                      <div className="grid grid-cols-2 gap-px bg-[#e5e5e5] border border-[#e5e5e5] self-start">
+                      <div className="grid grid-cols-2 gap-3 self-start">
                         {d.stats.map(([n, l]) => (
-                          <div key={l} className="bg-white p-6"><div className="font-mono font-bold text-3xl text-[#0020C2]">{n}</div><div className="text-xs text-[#555] mt-1">{l}</div></div>
+                          <div key={l} className="rounded-xl border border-white/10 bg-white/[0.02] p-6">
+                            <div className="font-serif font-light text-4xl text-[#C9A84C]">{n}</div>
+                            <div className="text-xs text-white/55 mt-2 font-light">{l}</div>
+                          </div>
                         ))}
                       </div>
                     </div>
                   )}
-                </div>
+                </motion.div>
               );
             })}
-          </div>
+          </motion.div>
         </div>
       </section>
 
-      <div className="border-t border-[#e5e5e5] bg-[#111111] text-white">
-        <div className="max-w-7xl mx-auto px-6 lg:px-8 py-20 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div>
-            <h2 className="text-3xl font-bold tracking-tight">See how this works in your environment</h2>
-            <p className="text-white/70 mt-2">We plug into a sandbox of your ERP, run one workflow end-to-end on your data, and send you the output.</p>
-          </div>
-          <button onClick={openDemo} data-testid="usecases-cta-demo" className="bg-white text-[#111] px-6 py-3 font-semibold whitespace-nowrap inline-flex items-center gap-2"><Check size={18} weight="bold" className="text-[#0020C2]" /> Book a working session</button>
+      {/* CTA band */}
+      <section className="bg-[#FFFEFB] py-24 sm:py-28 border-t border-[#0B1733]/10">
+        <div className="max-w-5xl mx-auto px-6 lg:px-8 text-center">
+          <Reveal>
+            <div className="text-[11px] font-mono uppercase tracking-[0.25em] font-semibold text-[#0020C2]">A working session, not a slideshow</div>
+            <h2 className="mt-6 font-serif text-4xl sm:text-5xl lg:text-6xl font-light tracking-tighter text-[#0B1733] leading-[1.02]">
+              See it run in <span className="italic text-[#C9A84C]">your environment</span>.
+            </h2>
+            <p className="mt-6 text-lg text-[#0B1733]/70 font-light max-w-2xl mx-auto leading-relaxed">
+              We plug into a sandbox of your ERP, run one workflow end-to-end on your data, and send you the output.
+            </p>
+            <div className="mt-8">
+              <button onClick={openDemo} data-testid="usecases-cta-demo"
+                className="group bg-[#0B1733] text-white rounded-full px-8 py-4 font-semibold hover:bg-[#0020C2] transition-all hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(11,23,51,0.25)] inline-flex items-center gap-2">
+                <Check size={18} weight="bold" className="text-[#C9A84C]" /> Book a working session
+                <ArrowRight size={16} weight="bold" className="group-hover:translate-x-1 transition-transform" />
+              </button>
+            </div>
+          </Reveal>
         </div>
-      </div>
+      </section>
     </>
   );
 }

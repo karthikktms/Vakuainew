@@ -16,6 +16,13 @@
 
 
 ## Implemented (Jun 2026 — fork)
+- **Inner Marketing Pages Editorial Polish (Feb 2026)** — Extended the cinematic editorial style from the homepage to `/products`, `/use-cases`, and `/partners`. Created a shared module `components/marketing/editorial.jsx` exporting reusable primitives: `fadeUp`, `stagger`, `Reveal`, `Overline`, `EditorialHero` (full-bleed navy hero with ambient gold/blue glows + serif H1 with italic gold accent), `SectionHeader`, `GlassCard`.
+  - **ProductsPage**: Editorial hero + stacked rounded-glass capability cards with `Check` bullets + glass suite grid + 3-step "How Vaku works" cards + cream "See it run on *your data*" CTA.
+  - **UseCasesPage**: Editorial hero + sticky left-nav with gold active-state + dark accordion with serif chapter titles + gold-numbered overlines + glass stat cards with massive serif gold numerals + cream CTA.
+  - **PartnersPage**: Editorial hero + ERP integration glass cards + alliance program tiers + high-contrast cream application section with elevated rounded form card.
+  - ProductTourPage left intact — it was already on the dark navy palette with a bespoke 90s slideshow that we don't want to disturb.
+  - All `data-testid`s preserved (verified by lint + screenshots). Framer-motion reveals on every section using the cinematic `[0.22, 1, 0.36, 1]` easing.
+
 - **Marketing Landing Page Redesign (Feb 2026)** — Reworked `pages/marketing/HomePage.jsx` from a flat two-column hero into a cinematic Isha-inspired editorial layout, per the design subagent's blueprint at `/app/design_guidelines.json`.
   - **Tagline**: removed all "powered by DigiTrans" copy from the logo subtitle, footer, hero badge, and Partners page. New tagline: "The Only AI for your organization" (short form in nav + hero badge) / "The Only AI for your organization, across applications, departments, integrations, reporting and analytics" (long form in hero body + footer).
   - **Hero**: full-bleed cinematic Unsplash background with multi-stop overlay + soft gold ambient glow, 1.12→1.0 scale-in animation, large Cormorant Garamond serif H1 with italic gold "Start speaking." accent, gold pill CTA "Book a Demo" with hover-lift shadow.

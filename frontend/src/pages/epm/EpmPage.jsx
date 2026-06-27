@@ -13,6 +13,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import api from "@/lib/api";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Plus, Trash, Play, UploadSimple, CheckCircle } from "@phosphor-icons/react";
+import PlanTab from "./PlanTab";
 
 const QUALIFIERS = ["Company", "Cost Center", "Intercompany", "Account", "Sub-Account", "Reporting"];
 const SOURCES = ["manual", "fusion", "ebs"];
@@ -30,6 +31,7 @@ export default function EpmPage() {
           ["coa", "1 · Chart of Accounts"], ["values", "2 · Segment Values"],
           ["ledgers", "3 · Ledgers"], ["tb", "4 · Trial Balances"],
           ["cons", "5 · Consolidation Setup"], ["run", "6 · Run & Output"],
+          ["plan", "7 · Planning & Budgeting"],
         ].map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} data-testid={`epm-tab-${k}`}
             className={`px-4 py-2.5 text-[12px] font-bold uppercase tracking-wider rounded-t-lg border-b-2 transition-colors ${
@@ -46,6 +48,7 @@ export default function EpmPage() {
         {tab === "tb" && <TbTab />}
         {tab === "cons" && <ConsTab />}
         {tab === "run" && <RunTab />}
+        {tab === "plan" && <PlanTab />}
       </div>
     </div>
   );

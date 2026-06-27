@@ -21,6 +21,7 @@ from oracle_epm_client import resolve_oracle_auth, fusion_get, fusion_get_all
 from oracle_otbi import parse_report
 from oracle_epm_client import _VERIFY_ORACLE_SSL
 from oracle_bip_catalog import list_tb_reports
+from epm_planning import compute_plan, FormulaError
 
 
 # Per-account cache TTL (seconds). When the operator re-pulls a TB in
@@ -880,6 +881,240 @@ def register(api: APIRouter, db, get_current_user, *, new_id,
         return await db.epm_consolidation_runs.find(
             {"tenant_id": _tid(user), "consolidation_id": cons_id}, {"_id": 0}
         ).sort("ran_at", -1).to_list(50)
+
+    # ===== Planning & Budgeting =============================================
+    # Versioned plan scenarios with driver tables + driver-based line formulas.
+    # Formula language is documented in ``epm_planning.evaluate`` — supports
+    # @driver references, #account refs, arithmetic, and built-ins
+    # (min/max/abs/round). Each scenario carries its own drivers + lines and
+    # can be cloned to create a "FY26 Best Case" / "FY26 Worst Case" branch.
+
+    @api.get("/epm/plans")
+    async def list_plans(user: dict = Depends(get_current_user)):
+        return await db.epm_plan_scenarios.find(
+            {"tenant_id": _tid(user)}, {"_id": 0}
+        ).sort([("fiscal_year", -1), ("created_at", -1)]).to_list(200)
+
+    @api.post("/epm/plans")
+    async def create_plan(body: dict = Body(...),
+                           user: dict = Depends(get_current_user)):
+        """Body: ``{name, fiscal_year, currency?, periods?[]}``.
+
+        ``periods`` defaults to the 12 months of ``fiscal_year`` if omitted —
+        operators rarely want a non-monthly cadence and we don't need to
+        force them through that decision."""
+        tid = _tid(user)
+        name = (body.get("name") or "").strip()
+        fy = body.get("fiscal_year")
+        if not name or not fy:
+            raise HTTPException(400, "name and fiscal_year are required")
+        periods = body.get("periods") or [
+            f"{int(fy)}-{m:02d}" for m in range(1, 13)]
+        doc = {
+            "id":          new_id(),
+            "tenant_id":   tid,
+            "name":        name,
+            "fiscal_year": int(fy),
+            "currency":    (body.get("currency") or "USD").upper(),
+            "periods":     periods,
+            "status":      body.get("status", "draft"),  # draft|published|archived
+            "locked":      False,
+            "version":     1,
+            "parent_id":   None,
+            "created_by":  user.get("email", ""),
+            "created_at":  _iso_now(),
+            "updated_at":  _iso_now(),
+        }
+        await db.epm_plan_scenarios.insert_one(dict(doc))
+        return doc
+
+    @api.get("/epm/plans/{plan_id}")
+    async def get_plan(plan_id: str, user: dict = Depends(get_current_user)):
+        tid = _tid(user)
+        plan = await db.epm_plan_scenarios.find_one(
+            {"id": plan_id, "tenant_id": tid}, {"_id": 0})
+        if not plan:
+            raise HTTPException(404, "Plan not found")
+        drivers = await db.epm_plan_drivers.find(
+            {"plan_id": plan_id, "tenant_id": tid}, {"_id": 0}
+        ).sort("key", 1).to_list(500)
+        lines = await db.epm_plan_lines.find(
+            {"plan_id": plan_id, "tenant_id": tid}, {"_id": 0}
+        ).sort("sort_order", 1).to_list(1000)
+        return {"plan": plan, "drivers": drivers, "lines": lines}
+
+    @api.put("/epm/plans/{plan_id}")
+    async def update_plan(plan_id: str, body: dict = Body(...),
+                           user: dict = Depends(get_current_user)):
+        tid = _tid(user)
+        plan = await db.epm_plan_scenarios.find_one(
+            {"id": plan_id, "tenant_id": tid})
+        if not plan:
+            raise HTTPException(404, "Plan not found")
+        if plan.get("locked") and not body.get("locked") in (False, None):
+            # The only field a locked plan can mutate is "unlock".
+            allowed = {"locked"}
+            if not set(body.keys()) <= allowed:
+                raise HTTPException(409, "Plan is locked; unlock it first")
+        updates = {k: v for k, v in body.items()
+                    if k in ("name", "status", "periods", "currency", "locked")}
+        updates["updated_at"] = _iso_now()
+        await db.epm_plan_scenarios.update_one(
+            {"id": plan_id, "tenant_id": tid}, {"$set": updates})
+        return await db.epm_plan_scenarios.find_one(
+            {"id": plan_id, "tenant_id": tid}, {"_id": 0})
+
+    @api.delete("/epm/plans/{plan_id}")
+    async def delete_plan(plan_id: str, user: dict = Depends(get_current_user)):
+        tid = _tid(user)
+        await db.epm_plan_scenarios.delete_one({"id": plan_id, "tenant_id": tid})
+        await db.epm_plan_drivers.delete_many({"plan_id": plan_id, "tenant_id": tid})
+        await db.epm_plan_lines.delete_many({"plan_id": plan_id, "tenant_id": tid})
+        return {"ok": True}
+
+    @api.post("/epm/plans/{plan_id}/clone")
+    async def clone_plan(plan_id: str, body: dict = Body(default={}),
+                          user: dict = Depends(get_current_user)):
+        """Create a new scenario branched from ``plan_id``. All drivers and
+        lines are copied; the new scenario starts as ``draft`` and points back
+        at the source via ``parent_id`` so the version chain is queryable.
+        """
+        tid = _tid(user)
+        src = await db.epm_plan_scenarios.find_one(
+            {"id": plan_id, "tenant_id": tid}, {"_id": 0})
+        if not src:
+            raise HTTPException(404, "Source plan not found")
+        new_pid = new_id()
+        clone_name = (body or {}).get("name") or f"{src['name']} (copy)"
+        clone = {**src,
+                  "id":         new_pid,
+                  "name":       clone_name,
+                  "status":     "draft",
+                  "locked":     False,
+                  "version":    int(src.get("version", 1)) + 1,
+                  "parent_id":  src["id"],
+                  "created_by": user.get("email", ""),
+                  "created_at": _iso_now(),
+                  "updated_at": _iso_now()}
+        await db.epm_plan_scenarios.insert_one(dict(clone))
+        # Copy drivers
+        src_drivers = await db.epm_plan_drivers.find(
+            {"plan_id": plan_id, "tenant_id": tid}, {"_id": 0}).to_list(500)
+        for d in src_drivers:
+            await db.epm_plan_drivers.insert_one(
+                {**d, "id": new_id(), "plan_id": new_pid})
+        # Copy lines
+        src_lines = await db.epm_plan_lines.find(
+            {"plan_id": plan_id, "tenant_id": tid}, {"_id": 0}).to_list(1000)
+        for line in src_lines:
+            await db.epm_plan_lines.insert_one(
+                {**line, "id": new_id(), "plan_id": new_pid})
+        return clone
+
+    @api.post("/epm/plans/{plan_id}/drivers")
+    async def upsert_plan_driver(plan_id: str, body: dict = Body(...),
+                                   user: dict = Depends(get_current_user)):
+        """Body: ``{id?, key, label, unit?, values_by_period: {period: float}}``."""
+        tid = _tid(user)
+        plan = await db.epm_plan_scenarios.find_one(
+            {"id": plan_id, "tenant_id": tid})
+        if not plan:
+            raise HTTPException(404, "Plan not found")
+        if plan.get("locked"):
+            raise HTTPException(409, "Plan is locked")
+        key = (body.get("key") or "").strip()
+        if not key:
+            raise HTTPException(400, "key required")
+        doc = {
+            "id":               body.get("id") or new_id(),
+            "tenant_id":        tid,
+            "plan_id":          plan_id,
+            "key":              key,
+            "label":            (body.get("label") or key).strip(),
+            "unit":             (body.get("unit") or "").strip(),
+            "values_by_period": {k: float(v) for k, v in (body.get("values_by_period") or {}).items()},
+            "updated_at":       _iso_now(),
+        }
+        await db.epm_plan_drivers.update_one(
+            {"id": doc["id"], "tenant_id": tid}, {"$set": doc}, upsert=True)
+        return doc
+
+    @api.delete("/epm/plans/{plan_id}/drivers/{driver_id}")
+    async def delete_plan_driver(plan_id: str, driver_id: str,
+                                   user: dict = Depends(get_current_user)):
+        await db.epm_plan_drivers.delete_one(
+            {"id": driver_id, "plan_id": plan_id, "tenant_id": _tid(user)})
+        return {"ok": True}
+
+    @api.post("/epm/plans/{plan_id}/lines")
+    async def upsert_plan_line(plan_id: str, body: dict = Body(...),
+                                user: dict = Depends(get_current_user)):
+        """Body: ``{id?, account, label, type ('income'|'expense'|'memo'),
+                    formula, sort_order?}``."""
+        tid = _tid(user)
+        plan = await db.epm_plan_scenarios.find_one(
+            {"id": plan_id, "tenant_id": tid})
+        if not plan:
+            raise HTTPException(404, "Plan not found")
+        if plan.get("locked"):
+            raise HTTPException(409, "Plan is locked")
+        ltype = (body.get("type") or "memo").lower()
+        if ltype not in ("income", "expense", "memo"):
+            raise HTTPException(400, "type must be income/expense/memo")
+        doc = {
+            "id":         body.get("id") or new_id(),
+            "tenant_id":  tid,
+            "plan_id":    plan_id,
+            "account":    (body.get("account") or "").strip(),
+            "label":      (body.get("label") or "").strip(),
+            "type":       ltype,
+            "formula":    body.get("formula") or "",
+            "sort_order": int(body.get("sort_order", 0)),
+            "updated_at": _iso_now(),
+        }
+        await db.epm_plan_lines.update_one(
+            {"id": doc["id"], "tenant_id": tid}, {"$set": doc}, upsert=True)
+        return doc
+
+    @api.delete("/epm/plans/{plan_id}/lines/{line_id}")
+    async def delete_plan_line(plan_id: str, line_id: str,
+                                user: dict = Depends(get_current_user)):
+        await db.epm_plan_lines.delete_one(
+            {"id": line_id, "plan_id": plan_id, "tenant_id": _tid(user)})
+        return {"ok": True}
+
+    @api.post("/epm/plans/{plan_id}/compute")
+    async def compute_plan_endpoint(plan_id: str,
+                                      user: dict = Depends(get_current_user)):
+        """Evaluate every line across every period and persist
+        ``values_by_period`` on each line. Returns the computed values + totals
+        + per-line errors (formulas with bad refs are recorded but do not stop
+        the rest of the compute)."""
+        tid = _tid(user)
+        plan = await db.epm_plan_scenarios.find_one(
+            {"id": plan_id, "tenant_id": tid}, {"_id": 0})
+        if not plan:
+            raise HTTPException(404, "Plan not found")
+        drivers = await db.epm_plan_drivers.find(
+            {"plan_id": plan_id, "tenant_id": tid}, {"_id": 0}).to_list(500)
+        lines = await db.epm_plan_lines.find(
+            {"plan_id": plan_id, "tenant_id": tid}, {"_id": 0}).to_list(1000)
+        try:
+            out = compute_plan(periods=plan["periods"],
+                                drivers=drivers, lines=lines)
+        except FormulaError as e:
+            raise HTTPException(400, f"Cannot compute plan: {e}") from e
+        # Persist computed values back onto each line so a subsequent GET
+        # shows the latest snapshot without re-running.
+        for lid, vals in out["values"].items():
+            await db.epm_plan_lines.update_one(
+                {"id": lid, "tenant_id": tid},
+                {"$set": {"values_by_period": vals, "computed_at": _iso_now()}})
+        await db.epm_plan_scenarios.update_one(
+            {"id": plan_id, "tenant_id": tid},
+            {"$set": {"last_computed_at": _iso_now(),
+                       "last_totals": out["totals"]}})
+        return {"plan_id": plan_id, "periods": plan["periods"], **out}
 
     # ===== Scheduler tick (called every 60s by server.py) ====================
     async def tb_monitor_tick() -> None:

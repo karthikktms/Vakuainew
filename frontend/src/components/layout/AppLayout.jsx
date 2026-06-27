@@ -108,19 +108,21 @@ export default function AppLayout({ children }) {
   const canSee = (k) => allowedMenus.includes(k);
 
   const navItemClass = ({ isActive }) =>
-    `flex items-center gap-3 px-3 py-2.5 text-sm font-medium transition-colors ${
-      isActive ? "bg-gray-900 text-white" : "text-gray-700 hover:bg-gray-100"
+    `flex items-center gap-3 px-3 py-2.5 text-[13px] font-medium rounded-md transition-colors mx-2 ${
+      isActive
+        ? "bg-[#2563EB] text-white"
+        : "text-gray-300 hover:bg-white/[0.06] hover:text-white"
     }`;
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-[#F5F7FB]">
       {/* Mobile top bar */}
-      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between border-b border-gray-200 bg-white px-4 h-14">
+      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between border-b border-[#1F2A40] bg-[#1A2238] px-4 h-14 text-white">
         <Link to="/dashboard" className="flex items-center gap-2" data-testid="app-mobile-brand">
           <img src="/vaku-logo.png" alt="Vaku" className="h-11 w-11 rounded-lg object-cover" />
-          <span className="font-black text-base tracking-tight">Vaku</span>
+          <span className="font-black text-base tracking-tight text-white">Vaku</span>
         </Link>
-        <button onClick={() => setMobileOpen(true)} data-testid="app-mobile-menu-toggle" aria-label="Open menu">
+        <button onClick={() => setMobileOpen(true)} data-testid="app-mobile-menu-toggle" aria-label="Open menu" className="text-gray-200">
           <List size={24} weight="bold" />
         </button>
       </header>
@@ -131,33 +133,34 @@ export default function AppLayout({ children }) {
       )}
 
       <div className="lg:flex">
-        {/* Sidebar — static on desktop, slide-in drawer on mobile */}
+        {/* Sidebar — Zoho-inspired dark navy theme */}
         <aside
           data-testid="app-sidebar"
-          className={`fixed lg:static inset-y-0 left-0 z-50 w-64 lg:w-60 shrink-0 border-r border-gray-200 bg-white flex flex-col transition-transform duration-200 ease-out lg:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
+          className={`fixed lg:static inset-y-0 left-0 z-50 w-64 lg:w-64 shrink-0 bg-[#1A2238] text-gray-200 flex flex-col transition-transform duration-200 ease-out lg:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
         >
-          <div className="px-6 py-5 border-b border-gray-200 flex items-center justify-between">
+          <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
             <Link to="/dashboard" className="flex items-center gap-3" data-testid="brand-link" onClick={closeMobile}>
-              <img src="/vaku-logo.png" alt="Vaku" className="h-14 w-14 rounded-lg object-cover" />
+              <img src="/vaku-logo.png" alt="Vaku" className="h-10 w-10 rounded-lg object-cover" />
               <div>
-                <div className="text-[10px] tracking-[0.2em] uppercase text-gray-500">the Only AI</div>
+                <div className="text-[18px] font-bold tracking-tight text-white leading-none">Vaku</div>
+                <div className="text-[9px] tracking-[0.18em] uppercase text-gray-400 mt-1">the only AI</div>
               </div>
             </Link>
-            <button onClick={closeMobile} className="lg:hidden text-gray-500" data-testid="app-sidebar-close" aria-label="Close menu">
+            <button onClick={closeMobile} className="lg:hidden text-gray-300" data-testid="app-sidebar-close" aria-label="Close menu">
               <X size={20} weight="bold" />
             </button>
           </div>
           <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
             {/* 0) Admin Console group — product_admin only */}
             {isProductAdmin && canSee("admin") && (
-              <div className="pb-3 mb-2 border-b border-gray-200">
+              <div className="pb-3 mb-2 border-b border-white/10">
                 <button
                   onClick={() => setAdminOpen((o) => !o)}
                   data-testid="admin-group-toggle"
-                  className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-[#0020C2] hover:text-gray-900"
+                  className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 hover:text-white"
                 >
                   <span className="flex items-center gap-2">
-                    <Gear size={14} weight="fill" className="text-[#0020C2]" /> Admin Console
+                    <Gear size={14} weight="fill" className="text-amber-400" /> Admin Console
                   </span>
                   <CaretDown size={12} weight="bold" className={`transition-transform ${adminOpen ? "" : "-rotate-90"}`} />
                 </button>
@@ -196,10 +199,10 @@ export default function AppLayout({ children }) {
               <button
                 onClick={() => setErpOpen((o) => !o)}
                 data-testid="erp-agents-group-toggle"
-                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 hover:text-gray-900"
+                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 hover:text-white"
               >
                 <span className="flex items-center gap-2">
-                  <Sparkle size={14} weight="fill" className="text-[#0020C2]" /> ERP AI Agents
+                  <Sparkle size={14} weight="fill" className="text-amber-400" /> ERP AI Agents
                 </span>
                 <CaretDown size={12} weight="bold" className={`transition-transform ${erpOpen ? "" : "-rotate-90"}`} />
               </button>
@@ -212,10 +215,10 @@ export default function AppLayout({ children }) {
                         key={key}
                         data-testid={`agent-${key}`}
                         onClick={() => { closeMobile(); launchAgent(key); }}
-                        className="w-full flex items-center gap-3 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors text-left"
+                        className="w-full flex items-center gap-3 px-3 py-2 mx-2 rounded-md text-[13px] font-medium text-gray-300 hover:bg-white/[0.06] hover:text-white transition-colors text-left"
                         title={label}
                       >
-                        <Icon size={16} weight="bold" className="shrink-0 text-gray-500" />
+                        <Icon size={16} weight="bold" className="shrink-0 text-gray-400" />
                         <span className="truncate">{label}</span>
                       </button>
                     );
@@ -227,9 +230,9 @@ export default function AppLayout({ children }) {
 
             {/* P2P Compliance group */}
             {canSee("p2p_compliance") && (
-            <div className="pt-4 mt-2 border-t border-gray-200" data-testid="p2p-group">
-              <div className="px-3 py-1.5 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 flex items-center gap-1.5">
-                <ShieldWarning size={11} weight="fill" className="text-[#0020C2]" />
+            <div className="pt-4 mt-2 border-t border-white/10" data-testid="p2p-group">
+              <div className="px-3 py-1.5 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 flex items-center gap-1.5">
+                <ShieldWarning size={11} weight="fill" className="text-amber-400" />
                 Procure to Pay Compliance
               </div>
               <NavLink to="/p2p-compliance" data-testid="nav-p2p-compliance"
@@ -242,9 +245,9 @@ export default function AppLayout({ children }) {
 
             {/* EPM group */}
             {canSee("epm") && (
-            <div className="pt-4 mt-2 border-t border-gray-200" data-testid="epm-group">
-              <div className="px-3 py-1.5 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 flex items-center gap-1.5">
-                <ChartLineUp size={11} weight="fill" className="text-[#0020C2]" />
+            <div className="pt-4 mt-2 border-t border-white/10" data-testid="epm-group">
+              <div className="px-3 py-1.5 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 flex items-center gap-1.5">
+                <ChartLineUp size={11} weight="fill" className="text-amber-400" />
                 EPM
               </div>
               <NavLink to="/epm/consolidation" data-testid="nav-epm-consolidation"
@@ -257,14 +260,14 @@ export default function AppLayout({ children }) {
 
             {/* 2) Finance Efficiency agents (GL + subledger drill-down) */}
             {canSee("finance_efficiency") && (
-            <div className="pt-4 mt-2 border-t border-gray-200">
+            <div className="pt-4 mt-2 border-t border-white/10">
               <button
                 onClick={() => setFinOpen((o) => !o)}
                 data-testid="finance-eff-group-toggle"
-                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 hover:text-gray-900"
+                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 hover:text-white"
               >
                 <span className="flex items-center gap-2">
-                  <ChartLine size={14} weight="fill" className="text-[#0020C2]" /> Finance Efficiency
+                  <ChartLine size={14} weight="fill" className="text-amber-400" /> Finance Efficiency
                 </span>
                 <CaretDown size={12} weight="bold" className={`transition-transform ${finOpen ? "" : "-rotate-90"}`} />
               </button>
@@ -277,10 +280,10 @@ export default function AppLayout({ children }) {
                         key={key}
                         data-testid={`agent-${key}`}
                         onClick={() => { closeMobile(); launchAgent(key); }}
-                        className="w-full flex items-center gap-3 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors text-left"
+                        className="w-full flex items-center gap-3 px-3 py-2 mx-2 rounded-md text-[13px] font-medium text-gray-300 hover:bg-white/[0.06] hover:text-white transition-colors text-left"
                         title={label}
                       >
-                        <Icon size={16} weight="bold" className="shrink-0 text-gray-500" />
+                        <Icon size={16} weight="bold" className="shrink-0 text-gray-400" />
                         <span className="truncate">{label}</span>
                       </button>
                     );
@@ -301,14 +304,14 @@ export default function AppLayout({ children }) {
 
             {/* 3) Telecom Solution for ERP group — currently houses ALM; more telecom solutions can be added here */}
             {canSee("telecom") && (
-            <div className="pt-4 mt-2 border-t border-gray-200">
+            <div className="pt-4 mt-2 border-t border-white/10">
               <button
                 onClick={() => setAlmOpen((o) => !o)}
                 data-testid="telecom-group-toggle"
-                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 hover:text-gray-900"
+                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 hover:text-white"
               >
                 <span className="flex items-center gap-2">
-                  <Broadcast size={14} weight="fill" className="text-[#0020C2]" /> Telecom Solution
+                  <Broadcast size={14} weight="fill" className="text-amber-400" /> Telecom Solution
                 </span>
                 <CaretDown size={12} weight="bold" className={`transition-transform ${almOpen ? "" : "-rotate-90"}`} />
               </button>
@@ -347,14 +350,14 @@ export default function AppLayout({ children }) {
 
             {/* 4) Dashboard & Treasury menu */}
             {canSee("treasury") && (
-            <div className="pt-4 mt-2 border-t border-gray-200" data-testid="treasury-group">
+            <div className="pt-4 mt-2 border-t border-white/10" data-testid="treasury-group">
               <button
                 onClick={() => setTreasuryOpen((o) => !o)}
                 data-testid="treasury-group-toggle"
-                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 hover:text-gray-900"
+                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 hover:text-white"
               >
                 <span className="flex items-center gap-2">
-                  <ChartLine size={14} weight="fill" className="text-[#0020C2]" /> Dashboard &amp; Treasury
+                  <ChartLine size={14} weight="fill" className="text-amber-400" /> Dashboard &amp; Treasury
                 </span>
                 <CaretDown size={12} weight="bold" className={`transition-transform ${treasuryOpen ? "" : "-rotate-90"}`} />
               </button>
@@ -371,21 +374,21 @@ export default function AppLayout({ children }) {
             </div>
             )}
           </nav>
-          <div className="border-t border-gray-200 p-4">
-            <div className="text-[10px] tracking-[0.2em] uppercase text-gray-500 mb-1">User</div>
-            <div className="text-sm font-semibold truncate" data-testid="user-email">{user?.email}</div>
-            <div className="mt-1 inline-block text-[9px] tracking-[0.2em] uppercase font-bold border border-gray-300 px-1.5 py-0.5" data-testid="user-role">{user?.role || "user"}</div>
+          <div className="border-t border-white/10 p-4">
+            <div className="text-[10px] tracking-[0.2em] uppercase text-gray-400 mb-1">User</div>
+            <div className="text-sm font-semibold truncate text-white" data-testid="user-email">{user?.email}</div>
+            <div className="mt-1 inline-block text-[9px] tracking-[0.2em] uppercase font-bold border border-white/20 text-gray-300 px-1.5 py-0.5 rounded" data-testid="user-role">{user?.role || "user"}</div>
             <button
               data-testid="open-oracle-profile-btn"
               onClick={() => { closeMobile(); setSetupOpen(true); }}
-              className="mt-3 w-full flex items-center justify-center gap-2 bg-[#0020C2] text-white px-3 py-2 text-xs font-semibold uppercase tracking-wider hover:bg-[#001ab3]"
+              className="mt-3 w-full flex items-center justify-center gap-2 bg-[#2563EB] text-white px-3 py-2 text-xs font-semibold uppercase tracking-wider rounded-md hover:bg-[#1D4ED8]"
             >
               <PlugsConnected size={14} weight="bold" /> Oracle Profile
             </button>
             <button
               data-testid="logout-btn"
               onClick={async () => { closeMobile(); await logout(); nav("/login"); }}
-              className="mt-2 w-full flex items-center justify-center gap-2 border border-gray-300 px-3 py-2 text-xs font-semibold uppercase tracking-wider hover:bg-gray-50"
+              className="mt-2 w-full flex items-center justify-center gap-2 border border-white/20 text-gray-200 px-3 py-2 text-xs font-semibold uppercase tracking-wider rounded-md hover:bg-white/[0.06]"
             >
               <SignOut size={14} weight="bold" /> Sign out
             </button>

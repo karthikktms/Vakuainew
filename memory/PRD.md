@@ -16,6 +16,9 @@
 
 
 ## Implemented (Jun 2026 — fork)
+- **Zoho-style Dark Navy Sidebar (Feb 2026)** — Restyled `AppLayout.jsx` left navigation with a Zoho-inspired dark navy theme (`#1A2238`). Group headers use amber/gold accent icons, menu items use `text-gray-300` with `hover:bg-white/[0.06]` and `#2563EB` active state. Fixed contrast on ERP Agent / Finance Efficiency action buttons (previously invisible `text-gray-700` on dark background). Verified via screenshot at `/dashboard`.
+
+
 - **Vakuai Database Explorer (Feb 2026)** — New product_admin-only page (`/admin/database`) that surfaces every Mongo collection in the system as a tenant-scoped, searchable browser.
   - **Backend** (`/app/backend/routes/vakuai_db.py`):
     - `GET /api/vakuai-db/collections` — every collection with `{group, label, total_rows, tenant_rows}`. Grouped into ERP Agents / Telecom Solution / Treasury / Admin / Other via `COLLECTION_META`. `product_admin` can override scope via `?tenant_id=`.

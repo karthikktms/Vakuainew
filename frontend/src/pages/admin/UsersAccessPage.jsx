@@ -3,7 +3,7 @@ import api from "@/lib/api";
 import { PageHeader } from "@/components/layout/PageHeader";
 import {
   CheckCircle, Prohibit, ShieldCheck, X, ArrowCounterClockwise,
-  SquaresFour, UserPlus, Trash, MagnifyingGlass,
+  SquaresFour, UserPlus, Trash, MagnifyingGlass, Key, Copy,
 } from "@phosphor-icons/react";
 
 const ROLE_COLOR = {
@@ -37,6 +37,135 @@ const RolePicker = ({ user, onChanged }) => {
     >
       {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
     </select>
+  );
+};
+
+// ----- Reset-password modal ---------------------------------------------------
+const ResetPasswordModal = ({ user, onClose }) => {
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [done, setDone] = useState(false);
+
+  const generate = () => {
+    // Generate a 14-char random password with mixed alphabet + digits + symbol
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+    const sym = "!@#$%&*";
+    let out = "";
+    for (let i = 0; i < 12; i++) out += chars[Math.floor(Math.random() * chars.length)];
+    out += sym[Math.floor(Math.random() * sym.length)];
+    out += Math.floor(Math.random() * 90 + 10);
+    setPassword(out);
+    setConfirm(out);
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setErr("");
+    if (password.length < 6) { setErr("Password must be at least 6 characters"); return; }
+    if (password !== confirm) { setErr("Passwords don't match"); return; }
+    setBusy(true);
+    try {
+      await api.put(`/erp-agents/admin/users/${user.id}/password`, { password });
+      setDone(true);
+    } catch (e2) {
+      setErr(e2?.response?.data?.detail || "Reset failed");
+    } finally { setBusy(false); }
+  };
+
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(password); } catch { /* ignore */ }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/60 z-[70] flex items-center justify-center p-6" onClick={onClose}>
+      <form onSubmit={submit} onClick={(e) => e.stopPropagation()}
+        className="bg-white text-gray-900 max-w-md w-full border border-gray-300"
+        data-testid="reset-password-modal">
+        <div className="p-5 border-b border-gray-200 flex items-start justify-between">
+          <div>
+            <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-[#0020C2] flex items-center gap-1.5">
+              <Key size={12} weight="fill" /> Reset Password
+            </div>
+            <h3 className="text-xl font-black tracking-tight mt-1">{user.name || user.email}</h3>
+            <div className="text-[11px] text-gray-500 font-mono mt-0.5">{user.email}</div>
+          </div>
+          <button type="button" onClick={onClose}><X size={18} /></button>
+        </div>
+
+        {done ? (
+          <div className="p-5 space-y-3" data-testid="reset-password-done">
+            <div className="flex items-center gap-2 text-emerald-700 font-bold text-sm">
+              <CheckCircle size={18} weight="fill" /> Password updated.
+            </div>
+            <div className="text-[12px] text-gray-700">
+              Share this with <span className="font-mono">{user.email}</span> over a secure channel — no email is sent.
+            </div>
+            <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 px-3 py-2">
+              <code className="flex-1 text-sm font-mono break-all" data-testid="reset-password-final">{password}</code>
+              <button type="button" onClick={copy}
+                data-testid="reset-password-copy"
+                className="text-gray-500 hover:text-[#0020C2]">
+                <Copy size={14} weight="bold" />
+              </button>
+            </div>
+            <div className="pt-2 flex justify-end">
+              <button type="button" onClick={onClose}
+                data-testid="reset-password-close"
+                className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider bg-[#0020C2] text-white">
+                Done
+              </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="p-5 space-y-3">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[10px] tracking-[0.18em] uppercase font-bold text-gray-500">New password</label>
+                  <button type="button" onClick={generate}
+                    data-testid="reset-password-generate"
+                    className="text-[10px] tracking-[0.18em] uppercase font-bold text-[#0020C2] hover:underline">
+                    Generate strong
+                  </button>
+                </div>
+                <input
+                  required type="text" value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  data-testid="reset-password-input"
+                  className="w-full border border-gray-300 px-3 py-2 text-sm font-mono focus:outline-none focus:border-[#0020C2]"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] tracking-[0.18em] uppercase font-bold text-gray-500">Confirm password</label>
+                <input
+                  required type="text" value={confirm}
+                  onChange={(e) => setConfirm(e.target.value)}
+                  data-testid="reset-password-confirm"
+                  className="mt-1 w-full border border-gray-300 px-3 py-2 text-sm font-mono focus:outline-none focus:border-[#0020C2]"
+                />
+              </div>
+              {err && <div className="text-[12px] text-[#DC2626] font-semibold" data-testid="reset-password-error">{err}</div>}
+              <div className="text-[11px] text-gray-500">
+                Minimum 6 characters. The user will need to log out and back in.
+              </div>
+            </div>
+            <div className="p-5 border-t border-gray-200 flex items-center justify-end gap-2">
+              <button type="button" onClick={onClose}
+                className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider border border-gray-300">
+                Cancel
+              </button>
+              <button type="submit" disabled={busy}
+                data-testid="reset-password-submit"
+                className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider bg-[#0020C2] text-white disabled:opacity-60">
+                {busy ? "Resetting…" : "Reset password"}
+              </button>
+            </div>
+          </>
+        )}
+      </form>
+    </div>
   );
 };
 
@@ -282,6 +411,7 @@ export default function UsersAccessPage() {
   const [loading, setLoading] = useState(true);
   const [selectedUser, setSelectedUser] = useState(null);
   const [showInvite, setShowInvite] = useState(false);
+  const [resetUser, setResetUser] = useState(null);
   const [search, setSearch] = useState("");
 
   const load = useCallback(async () => {
@@ -407,6 +537,11 @@ export default function UsersAccessPage() {
                         className="text-[11px] font-bold uppercase tracking-wider text-[#0020C2] hover:underline">
                         Manage →
                       </button>
+                      <button onClick={() => setResetUser(u)} data-testid={`user-reset-password-${u.id}`}
+                        title="Reset password"
+                        className="text-gray-400 hover:text-[#0020C2]">
+                        <Key size={14} weight="bold" />
+                      </button>
                       <button onClick={() => onDelete(u)} data-testid={`user-delete-${u.id}`}
                         title="Delete user"
                         className="text-gray-400 hover:text-[#DC2626]">
@@ -430,6 +565,7 @@ export default function UsersAccessPage() {
           onClose={() => setSelectedUser(null)} onSaved={load} />
       )}
       {showInvite && <InviteModal onClose={() => setShowInvite(false)} onInvited={load} />}
+      {resetUser && <ResetPasswordModal user={resetUser} onClose={() => setResetUser(null)} />}
     </div>
   );
 }

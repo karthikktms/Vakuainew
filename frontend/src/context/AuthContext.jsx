@@ -21,22 +21,24 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = async (email, password) => {
+    // Token is stored server-side as an HttpOnly cookie (set by /auth/login).
+    // We deliberately do NOT keep the JWT in localStorage to avoid XSS exposure.
     const { data } = await api.post("/auth/login", { email, password });
-    if (data.token) localStorage.setItem("treasury_token", data.token);
     setUser(data.user);
     return data.user;
   };
 
   const register = async (payload) => {
+    // Same as login: rely on the HttpOnly cookie, do not persist token client-side.
     const { data } = await api.post("/auth/register", payload);
-    if (data.token) localStorage.setItem("treasury_token", data.token);
     setUser(data.user);
     return data.user;
   };
 
   const logout = async () => {
     try { await api.post("/auth/logout"); } catch { /* noop */ }
-    localStorage.removeItem("treasury_token");
+    // Best-effort cleanup of any legacy localStorage token from older builds.
+    try { localStorage.removeItem("treasury_token"); } catch { /* ignore */ }
     setUser(false);
   };
 

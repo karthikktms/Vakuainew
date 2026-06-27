@@ -85,6 +85,19 @@ def create_token(user_id: str, email: str, ttl_minutes: int = 60 * 24) -> str:
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGO)
 
+
+# Cookie defaults for the access token. We deliberately keep these centralised
+# so every set / delete site uses identical attributes (otherwise some browsers
+# refuse to delete the cookie). `secure=True` is safe because both preview and
+# production are served over HTTPS — local pytest hits the same HTTPS URL.
+ACCESS_COOKIE_KWARGS = dict(
+    httponly=True,
+    samesite="lax",
+    secure=True,
+    max_age=86400,
+    path="/",
+)
+
 async def get_current_user(request: Request) -> dict:
     token = request.cookies.get("access_token")
     if not token:
@@ -133,7 +146,7 @@ async def register(body: RegisterIn, response: Response):
     }
     await db.users.insert_one(user)
     token = create_token(user["id"], email)
-    response.set_cookie("access_token", token, httponly=True, samesite="lax", max_age=86400, path="/")
+    response.set_cookie("access_token", token, **ACCESS_COOKIE_KWARGS)
     user.pop("password_hash")
     user.pop("_id", None)
     return {"user": user, "token": token}
@@ -145,7 +158,7 @@ async def login(body: LoginIn, response: Response):
     if not user or not verify_password(body.password, user["password_hash"]):
         raise HTTPException(401, "Invalid credentials")
     token = create_token(user["id"], email)
-    response.set_cookie("access_token", token, httponly=True, samesite="lax", max_age=86400, path="/")
+    response.set_cookie("access_token", token, **ACCESS_COOKIE_KWARGS)
     user.pop("password_hash", None)
     user.pop("_id", None)
     return {"user": user, "token": token}
@@ -468,7 +481,11 @@ _safe_register("p2p", register_p2p, api, db, get_current_user,
                oracle_base=os.environ.get("ORACLE_FUSION_BASE_URL", ""),
                oracle_user=os.environ.get("ORACLE_FUSION_USERNAME", ""),
                oracle_pass=os.environ.get("ORACLE_FUSION_PASSWORD", ""))
-_safe_register("epm", register_epm, api, db, get_current_user, new_id=new_id)
+_safe_register("epm", register_epm, api, db, get_current_user, new_id=new_id,
+               jwt_secret=JWT_SECRET,
+               oracle_base=os.environ.get("ORACLE_FUSION_BASE_URL", "").rstrip("/"),
+               oracle_user=os.environ.get("ORACLE_FUSION_USERNAME", ""),
+               oracle_pass=os.environ.get("ORACLE_FUSION_PASSWORD", ""))
 _safe_register("telecom", register_telecom, api, db, get_current_user, iso=iso, now_utc=now_utc)
 _erp_tick_fn = _safe_register(
     "erp_agents", register_erp_agents,

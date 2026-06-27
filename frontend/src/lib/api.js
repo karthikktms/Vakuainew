@@ -5,14 +5,14 @@ export const API = `${BACKEND_URL}/api`;
 
 const api = axios.create({
   baseURL: API,
+  // Auth is carried by the HttpOnly `access_token` cookie set by the backend.
+  // Sending credentials lets it flow on every API call.
   withCredentials: true,
 });
 
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("treasury_token");
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
+// Migration safety: clear any legacy token left over in localStorage from
+// earlier builds that stored the JWT client-side (XSS-exposed).
+try { localStorage.removeItem("treasury_token"); } catch { /* ignore */ }
 
 export default api;
 

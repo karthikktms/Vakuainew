@@ -15,6 +15,8 @@ from typing import Optional
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
+from oracle_epm_client import resolve_oracle_auth, fusion_get, fusion_get_all
+
 
 def _tid(user: dict) -> str:
     comp = (user.get("company") or "").strip().lower()
@@ -25,7 +27,11 @@ def _iso_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
+def register(api: APIRouter, db, get_current_user, *, new_id,
+             jwt_secret: str = "",
+             oracle_base: str = "",
+             oracle_user: str = "",
+             oracle_pass: str = "") -> None:
 
     # ===== Chart of Accounts =================================================
     @api.get("/epm/coa")
@@ -177,6 +183,266 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         await db.epm_trial_balances.delete_one({"id": tb_id, "tenant_id": tid})
         await db.epm_trial_balance_lines.delete_many({"tb_id": tb_id, "tenant_id": tid})
         return {"ok": True}
+
+    # ===== Oracle Fusion live connector =======================================
+    @api.post("/epm/coa/pull-oracle")
+    async def pull_coa_from_oracle(body: dict = Body(default={}),
+                                    user: dict = Depends(get_current_user)):
+        """Pull Chart of Accounts + Ledgers from Oracle Fusion (live).
+
+        Calls two Fusion REST endpoints and joins them:
+          GET ``/fscmRestApi/resources/11.13.18.05/chartOfAccountsLOV``
+          GET ``/fscmRestApi/resources/11.13.18.05/ledgersLOV``
+
+        For every Fusion chart of accounts we upsert an `epm_coa_structures`
+        row, and for every Fusion ledger we upsert an `epm_ledgers` row linked
+        to the matching COA. Records imported in a previous run are matched by
+        their Oracle ``StructureInstanceId`` / ``LedgerId`` and updated in
+        place — running this endpoint repeatedly is safe and idempotent.
+        """
+        tid = _tid(user)
+        base, u, p = await resolve_oracle_auth(
+            db, user, jwt_secret=jwt_secret,
+            env_base=oracle_base, env_user=oracle_user, env_pass=oracle_pass)
+
+        coa_path = (body or {}).get("coa_path") or "/fscmRestApi/resources/11.13.18.05/chartOfAccountsLOV"
+        ledger_path = (body or {}).get("ledger_path") or "/fscmRestApi/resources/11.13.18.05/ledgersLOV"
+
+        coas = await fusion_get_all(base, coa_path, auth=(u, p))
+        ledgers = await fusion_get_all(base, ledger_path, auth=(u, p))
+
+        default_segments = [
+            {"key": "company",      "label": "Company",         "qualifier": "BS", "order": 1},
+            {"key": "cost_center",  "label": "Cost Center",     "qualifier": "BS", "order": 2},
+            {"key": "account",      "label": "Natural Account", "qualifier": "NA", "order": 3},
+            {"key": "intercompany", "label": "Intercompany",    "qualifier": "IC", "order": 4},
+            {"key": "sub_account",  "label": "Sub Account",     "qualifier": "BS", "order": 5},
+        ]
+
+        coa_by_external: dict[str, dict] = {}
+        for it in coas:
+            ext = str(it.get("StructureInstanceId") or it.get("StructureInstanceNumber") or "")
+            name = (it.get("Name") or it.get("Description") or "").strip()
+            if not ext or not name:
+                continue
+            existing = await db.epm_coa_structures.find_one(
+                {"tenant_id": tid, "external_id": ext}, {"_id": 0})
+            doc = {
+                "id":           (existing or {}).get("id") or new_id(),
+                "tenant_id":    tid,
+                "name":         name,
+                "external_id":  ext,
+                "source":       "oracle",
+                "segments":     (existing or {}).get("segments") or default_segments,
+                "structure_code": it.get("StructureInstanceCode", ""),
+                "updated_at":   _iso_now(),
+                "updated_by":   user.get("email", ""),
+            }
+            await db.epm_coa_structures.update_one(
+                {"id": doc["id"], "tenant_id": tid}, {"$set": doc}, upsert=True)
+            coa_by_external[ext] = doc
+
+        ledgers_imported: list[dict] = []
+        for it in ledgers:
+            ext_ledger = str(it.get("LedgerId") or "")
+            name = (it.get("Name") or "").strip()
+            if not ext_ledger or not name:
+                continue
+            coa_ext = str(it.get("ChartOfAccountsId") or "")
+            coa_doc = coa_by_external.get(coa_ext)
+            if not coa_doc:
+                # Ledger references a COA we didn't get from chartOfAccountsLOV
+                # (e.g. permissions filter) — fabricate a stub COA so the ledger
+                # is still usable in EPM.
+                stub = {
+                    "id":          new_id(),
+                    "tenant_id":   tid,
+                    "name":        f"COA-{coa_ext}" if coa_ext else "COA (Oracle)",
+                    "external_id": coa_ext,
+                    "source":      "oracle",
+                    "segments":    default_segments,
+                    "updated_at":  _iso_now(),
+                }
+                await db.epm_coa_structures.update_one(
+                    {"id": stub["id"], "tenant_id": tid}, {"$set": stub}, upsert=True)
+                coa_by_external[coa_ext or stub["id"]] = stub
+                coa_doc = stub
+
+            existing_l = await db.epm_ledgers.find_one(
+                {"tenant_id": tid, "external_id": ext_ledger})
+            ledger_doc = {
+                "id":           (existing_l or {}).get("id") or new_id(),
+                "tenant_id":    tid,
+                "name":         name,
+                "coa_id":       coa_doc["id"],
+                "currency":     (it.get("CurrencyCode") or "USD").strip() or "USD",
+                "company_code": "",
+                "source":       "oracle",
+                "external_id":  ext_ledger,
+                "category":     it.get("LedgerCategoryCode", ""),
+                "ledger_type":  it.get("LedgerTypeCode", ""),
+                "period_set":   it.get("PeriodSetName", ""),
+                "updated_at":   _iso_now(),
+            }
+            await db.epm_ledgers.update_one(
+                {"id": ledger_doc["id"], "tenant_id": tid}, {"$set": ledger_doc}, upsert=True)
+            ledgers_imported.append({
+                "id": ledger_doc["id"], "name": name,
+                "currency": ledger_doc["currency"], "coa_name": coa_doc["name"],
+            })
+
+        return {
+            "ok": True,
+            "source": "oracle",
+            "coa_path": coa_path,
+            "ledger_path": ledger_path,
+            "coa_count": len(coa_by_external),
+            "ledger_count": len(ledgers_imported),
+            "ledgers": ledgers_imported,
+        }
+
+    @api.post("/epm/trial-balances/pull-oracle")
+    async def pull_tb_from_oracle(body: dict = Body(...),
+                                   user: dict = Depends(get_current_user)):
+        """Pull a Trial Balance from Oracle Fusion for one ledger + period.
+
+        Fusion's ``/ledgerBalances`` REST endpoint uses the
+        ``AccountBalanceFinder`` and **requires** an account combination per
+        call. So this endpoint takes an explicit list of account combinations
+        and fetches them in parallel, aggregating them into a TB record.
+
+        Body:
+          ledger_id  (required): Vakuai ledger id (must have `external_id` set
+                                  by a prior COA pull, OR you can pass
+                                  ``ledger_name`` directly to bypass that).
+          period     (required): ``YYYY-MM`` Vakuai period.
+          period_name (optional): Fusion period label, default derived
+                                  (``Apr-26`` from ``2026-04``).
+          accounts   (required, non-empty): list of full account combination
+                                  strings as Fusion expects (e.g.
+                                  ``"01-001-1110-00-000-000"``).
+          amount_type (optional, default ``PTD``): ``PTD``, ``QTD`` or ``YTD``.
+          currency_type (optional, default ``Total``).
+          mode       (optional, default ``Detail``): ``Detail`` or ``Summary``.
+          path       (optional): override the Fusion REST path.
+        """
+        tid = _tid(user)
+        ledger_id = body.get("ledger_id")
+        period = body.get("period")
+        accounts = body.get("accounts") or []
+        if not (ledger_id and period):
+            raise HTTPException(400, "ledger_id and period are required")
+        if not isinstance(accounts, list) or not accounts:
+            raise HTTPException(400, "`accounts` must be a non-empty list of "
+                                     "Oracle account combinations")
+        ledger = await db.epm_ledgers.find_one({"id": ledger_id, "tenant_id": tid})
+        if not ledger:
+            raise HTTPException(404, "Ledger not found in this tenant")
+
+        base, u, p = await resolve_oracle_auth(
+            db, user, jwt_secret=jwt_secret,
+            env_base=oracle_base, env_user=oracle_user, env_pass=oracle_pass)
+        path = body.get("path") or "/fscmRestApi/resources/11.13.18.05/ledgerBalances"
+
+        # Derive Fusion period label like "Apr-26" from "2026-04" unless given.
+        period_name = body.get("period_name")
+        if not period_name:
+            try:
+                yr, mo = period.split("-")
+                period_name = (
+                    ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug",
+                     "Sep", "Oct", "Nov", "Dec"][int(mo) - 1]
+                    + "-" + yr[-2:]
+                )
+            except (ValueError, IndexError):
+                period_name = period
+
+        ledger_name = body.get("ledger_name") or ledger.get("name") or ""
+        currency = body.get("currency") or ledger.get("currency") or "USD"
+        currency_type = body.get("currency_type", "Total")
+        amount_type = body.get("amount_type", "PTD")
+        mode = body.get("mode", "Detail")  # Fusion accepts "Detail" / "Summary"
+
+        # Fetch each account combination
+        url = base.rstrip("/") + path
+        lines = []
+        errors = []
+        for combo in accounts:
+            finder = (f"AccountBalanceFinder;"
+                      f"accountCombination={combo},"
+                      f"accountingPeriod={period_name},"
+                      f"amountType={amount_type},"
+                      f"currency={currency},"
+                      f"currencyType={currency_type},"
+                      f"ledgerName={ledger_name},"
+                      f"mode={mode}")
+            try:
+                data = await fusion_get(url, auth=(u, p),
+                                         params={"finder": finder,
+                                                  "onlyData": "true",
+                                                  "limit": 200})
+            except HTTPException as e:
+                errors.append({"combo": combo, "error": str(e.detail)[:200]})
+                continue
+            for row in data.get("items") or []:
+                debit = float(row.get("BeginningBalanceDr")
+                              or row.get("PeriodActivityDr")
+                              or row.get("DebitAmount") or 0)
+                credit = float(row.get("BeginningBalanceCr")
+                               or row.get("PeriodActivityCr")
+                               or row.get("CreditAmount") or 0)
+                if debit == 0 and credit == 0:
+                    net = float(row.get("CurrentPeriodBalance")
+                                or row.get("PeriodNet") or 0)
+                    if net >= 0:
+                        debit = net
+                    else:
+                        credit = -net
+                lines.append({
+                    "company":      "",
+                    "cost_center":  "",
+                    "intercompany": "",
+                    "account":      combo,
+                    "sub_account":  "",
+                    "description":  str(row.get("AccountName") or ""),
+                    "debit":  debit,
+                    "credit": credit,
+                })
+
+        # Upsert TB header (one per ledger+period+source=oracle)
+        total_dr = sum(l["debit"] for l in lines)
+        total_cr = sum(l["credit"] for l in lines)
+        existing_header = await db.epm_trial_balances.find_one(
+            {"tenant_id": tid, "ledger_id": ledger_id,
+             "period": period, "source": "oracle"})
+        tb_id = (existing_header or {}).get("id") or new_id()
+        header = {
+            "id":          tb_id,
+            "tenant_id":   tid,
+            "ledger_id":   ledger_id,
+            "ledger_name": ledger["name"],
+            "period":      period,
+            "currency":    currency,
+            "source":      "oracle",
+            "line_count":  len(lines),
+            "total_debit":  total_dr,
+            "total_credit": total_cr,
+            "balanced":    abs(total_dr - total_cr) < 0.01,
+            "uploaded_at": _iso_now(),
+            "uploaded_by": user.get("email", ""),
+            "oracle_path": path,
+            "oracle_period_name": period_name,
+            "oracle_account_count": len(accounts),
+            "fetch_errors": errors,
+        }
+        await db.epm_trial_balances.update_one(
+            {"id": tb_id, "tenant_id": tid}, {"$set": header}, upsert=True)
+        await db.epm_trial_balance_lines.delete_many({"tb_id": tb_id, "tenant_id": tid})
+        if lines:
+            await db.epm_trial_balance_lines.insert_many([{
+                "id": new_id(), "tenant_id": tid, "tb_id": tb_id, **l,
+            } for l in lines])
+        return header
 
     # ===== Consolidation Setup ===============================================
     @api.get("/epm/consolidation")

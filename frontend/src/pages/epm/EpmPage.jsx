@@ -56,6 +56,7 @@ const CoaTab = () => {
   const [items, setItems] = useState([]);
   const [draft, setDraft] = useState({ name: "", source: "manual",
     segments: [{ key: "company", label: "Company", qualifier: "Company", order: 1 }] });
+  const [pull, setPull] = useState({ loading: false, result: null, error: null });
   const load = () => api.get("/epm/coa").then((r) => setItems(r.data));
   useEffect(() => { load(); }, []);
   const save = async () => {
@@ -63,9 +64,21 @@ const CoaTab = () => {
     setDraft({ name: "", source: "manual", segments: [{ key: "company", label: "Company", qualifier: "Company", order: 1 }] });
     load();
   };
+  const pullFromOracle = async () => {
+    setPull({ loading: true, result: null, error: null });
+    try {
+      const { data } = await api.post("/epm/coa/pull-oracle", {});
+      setPull({ loading: false, result: data, error: null });
+      load();
+    } catch (e) {
+      setPull({ loading: false, result: null,
+                error: e?.response?.data?.detail || e.message });
+    }
+  };
   const addSeg = () => setDraft({ ...draft, segments: [...draft.segments, { key: "", label: "", qualifier: "Account", order: draft.segments.length + 1 }] });
   return (
     <div className="space-y-6">
+      <OracleCoaPullCard pull={pull} onPull={pullFromOracle} />
       <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-5" data-testid="coa-editor">
         <h3 className="font-bold tracking-tight mb-3">New / edit chart of accounts</h3>
         <div className="grid grid-cols-2 gap-3 mb-3">
@@ -109,6 +122,171 @@ const CoaTab = () => {
 };
 const updateSeg = (draft, setDraft, i, k, v) => {
   const next = [...draft.segments]; next[i] = { ...next[i], [k]: v }; setDraft({ ...draft, segments: next });
+};
+
+// ------------------------------------------------------ Oracle Pull Cards --
+// Card shown at the top of the COA tab — single click pulls every Fusion COA
+// + linked Ledger via the live Oracle Fusion REST API.
+const OracleCoaPullCard = ({ pull, onPull }) => (
+  <div className="rounded-xl border border-[#0020C2]/20 bg-gradient-to-br from-[#0020C2]/[0.04] to-white shadow-sm p-5"
+       data-testid="coa-oracle-pull">
+    <div className="flex items-start gap-4">
+      <div className="flex-1">
+        <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-[#0020C2] mb-1">
+          Oracle Fusion · live connector
+        </div>
+        <h3 className="font-bold tracking-tight mb-1">Pull Chart of Accounts + Ledgers</h3>
+        <p className="text-[12px] text-gray-600 leading-relaxed max-w-2xl">
+          One click reads every COA structure and primary ledger from your
+          configured Fusion instance and upserts them here. Safe to re-run —
+          existing records are matched by their Oracle ID and updated in place.
+        </p>
+      </div>
+      <button onClick={onPull} disabled={pull.loading}
+              data-testid="coa-pull-oracle-btn"
+              className="bg-[#0020C2] text-white px-4 py-2 text-[11px] font-bold uppercase tracking-wider disabled:opacity-60 inline-flex items-center gap-2">
+        {pull.loading ? "Pulling…" : "Pull from Oracle"}
+      </button>
+    </div>
+    {pull.result && (
+      <div className="mt-4 rounded-md bg-emerald-50 border border-emerald-200 p-3 text-[12px]"
+           data-testid="coa-pull-success">
+        <span className="font-semibold text-emerald-800">Imported </span>
+        <span className="font-mono text-emerald-900">{pull.result.coa_count}</span>
+        <span className="text-emerald-800"> chart{pull.result.coa_count === 1 ? "" : "s"} of accounts and </span>
+        <span className="font-mono text-emerald-900">{pull.result.ledger_count}</span>
+        <span className="text-emerald-800"> ledger{pull.result.ledger_count === 1 ? "" : "s"} from Fusion.</span>
+      </div>
+    )}
+    {pull.error && (
+      <div className="mt-4 rounded-md bg-red-50 border border-red-200 p-3 text-[12px] text-red-800"
+           data-testid="coa-pull-error">
+        {String(pull.error)}
+      </div>
+    )}
+  </div>
+);
+
+// Card shown at the top of the TB tab — operator picks a ledger + period and
+// supplies a list of account combinations (newline / comma separated). We call
+// the live Fusion `ledgerBalances` endpoint per combination and aggregate the
+// rows into a Vakuai TB.
+const OracleTbPullCard = ({ ledgers, onLoaded }) => {
+  const [form, setForm] = useState({
+    ledger_id: "", period: "", accounts_text: "",
+    amount_type: "PTD", currency: "", period_name: "",
+  });
+  const [state, setState] = useState({ loading: false, result: null, error: null });
+  const pull = async () => {
+    setState({ loading: true, result: null, error: null });
+    try {
+      const accounts = form.accounts_text.split(/[,\n]+/).map((s) => s.trim()).filter(Boolean);
+      if (!form.ledger_id || !form.period || accounts.length === 0) {
+        setState({ loading: false, result: null,
+                   error: "Pick a ledger, enter a period (YYYY-MM), and add at least one account combination." });
+        return;
+      }
+      const payload = {
+        ledger_id: form.ledger_id, period: form.period,
+        accounts, amount_type: form.amount_type || "PTD",
+      };
+      if (form.currency)    payload.currency = form.currency;
+      if (form.period_name) payload.period_name = form.period_name;
+      const { data } = await api.post("/epm/trial-balances/pull-oracle", payload);
+      setState({ loading: false, result: data, error: null });
+      onLoaded && onLoaded();
+    } catch (e) {
+      setState({ loading: false, result: null,
+                 error: e?.response?.data?.detail || e.message });
+    }
+  };
+  const oracleLedgers = ledgers.filter((l) => l.source === "oracle" && l.external_id);
+  return (
+    <div className="rounded-xl border border-[#0020C2]/20 bg-gradient-to-br from-[#0020C2]/[0.04] to-white shadow-sm p-5"
+         data-testid="tb-oracle-pull">
+      <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-[#0020C2] mb-1">
+        Oracle Fusion · live connector
+      </div>
+      <h3 className="font-bold tracking-tight mb-2">Pull Trial Balance from Fusion</h3>
+      {oracleLedgers.length === 0 ? (
+        <p className="text-[12px] text-gray-600">
+          No Oracle-linked ledger found. Run <strong>Pull from Oracle</strong> on the
+          Chart of Accounts tab first to import ledgers.
+        </p>
+      ) : (
+        <>
+          <div className="grid grid-cols-4 gap-3 mb-3">
+            <select value={form.ledger_id} onChange={(e) => setForm({ ...form, ledger_id: e.target.value })}
+                    data-testid="tb-oracle-ledger"
+                    className="border border-gray-300 px-2 py-1.5 text-sm bg-white">
+              <option value="">— Oracle ledger —</option>
+              {oracleLedgers.map((l) => (
+                <option key={l.id} value={l.id}>{l.name} ({l.currency})</option>
+              ))}
+            </select>
+            <input placeholder="period YYYY-MM" value={form.period}
+                   onChange={(e) => setForm({ ...form, period: e.target.value })}
+                   data-testid="tb-oracle-period"
+                   className="border border-gray-300 px-2 py-1.5 text-sm" />
+            <select value={form.amount_type} onChange={(e) => setForm({ ...form, amount_type: e.target.value })}
+                    className="border border-gray-300 px-2 py-1.5 text-sm bg-white">
+              <option value="PTD">PTD · Period</option>
+              <option value="QTD">QTD · Quarter</option>
+              <option value="YTD">YTD · Year</option>
+            </select>
+            <input placeholder="period label (e.g. Jan-25, optional)" value={form.period_name}
+                   onChange={(e) => setForm({ ...form, period_name: e.target.value })}
+                   className="border border-gray-300 px-2 py-1.5 text-sm" />
+          </div>
+          <textarea placeholder="Account combinations — one per line, e.g. 01-001-1110-00-000-000"
+                    value={form.accounts_text} rows={4}
+                    onChange={(e) => setForm({ ...form, accounts_text: e.target.value })}
+                    data-testid="tb-oracle-accounts"
+                    className="w-full border border-gray-300 px-2 py-1.5 text-[12px] font-mono mb-3" />
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] text-gray-500">
+              Detail mode · {form.currency || "ledger currency"} · {form.amount_type}
+            </span>
+            <button onClick={pull} disabled={state.loading}
+                    data-testid="tb-pull-oracle-btn"
+                    className="ml-auto bg-[#0020C2] text-white px-4 py-2 text-[11px] font-bold uppercase tracking-wider disabled:opacity-60">
+              {state.loading ? "Pulling…" : "Pull from Oracle"}
+            </button>
+          </div>
+        </>
+      )}
+      {state.result && (
+        <div className="mt-4 rounded-md bg-emerald-50 border border-emerald-200 p-3 text-[12px]"
+             data-testid="tb-pull-success">
+          <div>
+            <span className="font-semibold text-emerald-800">Pulled </span>
+            <span className="font-mono text-emerald-900">{state.result.line_count}</span>
+            <span className="text-emerald-800"> line{state.result.line_count === 1 ? "" : "s"} · </span>
+            <span className="text-emerald-800">DR </span>
+            <span className="font-mono text-emerald-900">{state.result.total_debit?.toFixed(2)}</span>
+            <span className="text-emerald-800"> · CR </span>
+            <span className="font-mono text-emerald-900">{state.result.total_credit?.toFixed(2)}</span>
+            <span className="text-emerald-800"> · </span>
+            <span className={state.result.balanced ? "font-semibold text-emerald-800" : "font-semibold text-red-700"}>
+              {state.result.balanced ? "balanced" : "UNBALANCED"}
+            </span>
+          </div>
+          {(state.result.fetch_errors || []).length > 0 && (
+            <div className="mt-2 text-[11px] text-amber-800">
+              {state.result.fetch_errors.length} account{state.result.fetch_errors.length === 1 ? "" : "s"} failed —
+              first error: <span className="font-mono">{state.result.fetch_errors[0].error}</span>
+            </div>
+          )}
+        </div>
+      )}
+      {state.error && (
+        <div className="mt-4 rounded-md bg-red-50 border border-red-200 p-3 text-[12px] text-red-800"
+             data-testid="tb-pull-error">
+          {String(state.error)}
+        </div>
+      )}
+    </div>
+  );
 };
 
 // ------------------------------------------------------------- Segment Vals --
@@ -212,6 +390,7 @@ const TbTab = () => {
   const upd = (i, k, v) => { const next = [...draft.lines]; next[i] = { ...next[i], [k]: v }; setDraft({ ...draft, lines: next }); };
   return (
     <div className="space-y-6">
+      <OracleTbPullCard ledgers={ledgers} onLoaded={load} />
       <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-5">
         <h3 className="font-bold tracking-tight mb-3">Load / enter trial balance</h3>
         <div className="grid grid-cols-4 gap-3 mb-4">

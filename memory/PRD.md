@@ -16,6 +16,13 @@
 
 
 ## Implemented (Jun 2026 — fork)
+- **Telecom Dashboards → DB-backed Real-Data Endpoints (Feb 2026)** — Replaced the 4 hardcoded mock-data Telecom endpoints with DB-backed, tenant-scoped collections:
+  - New collections: `telecom_finance_bss`, `telecom_revenue_assurance`, `telecom_spectrum`, `telecom_slicing` — each carries `{tenant_id, kpis/summary/..., is_seed, updated_at, updated_by}`.
+  - **Seed-on-first-read**: first GET for a tenant auto-seeds the realistic baseline payload so the UI is never blank on day one.
+  - **Admin PUT endpoints** (`PUT /api/telecom/{key}` where key ∈ `finance_bss|ra|spectrum|slicing`): admins (or `product_admin`) replace the tenant's full payload with a JSON body. Wire BSS / network / spectrum pipelines to POST here, or edit via the Vakuai Database Explorer.
+  - Response shape now includes `source: "seeded" | "live"` and `as_of` timestamp — the frontend `Callout` flips between the amber "Seeded baseline data" message and a blue "Live tenant data — last updated …" message accordingly.
+  - **Tests**: new `tests/test_telecom_db.py` with 5/5 passing tests covering seed-on-first-read, PUT round-trip flipping `source` to `live`, unknown-key 404, empty-payload 400, and all 4 GET endpoints.
+
 - **Inner Marketing Pages Editorial Polish (Feb 2026)** — Extended the cinematic editorial style from the homepage to `/products`, `/use-cases`, and `/partners`. Created a shared module `components/marketing/editorial.jsx` exporting reusable primitives: `fadeUp`, `stagger`, `Reveal`, `Overline`, `EditorialHero` (full-bleed navy hero with ambient gold/blue glows + serif H1 with italic gold accent), `SectionHeader`, `GlassCard`.
   - **ProductsPage**: Editorial hero + stacked rounded-glass capability cards with `Check` bullets + glass suite grid + 3-step "How Vaku works" cards + cream "See it run on *your data*" CTA.
   - **UseCasesPage**: Editorial hero + sticky left-nav with gold active-state + dark accordion with serif chapter titles + gold-numbered overlines + glass stat cards with massive serif gold numerals + cream CTA.

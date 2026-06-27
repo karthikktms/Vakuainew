@@ -140,8 +140,12 @@ export function FinanceBssPage() {
             </tbody>
           </table>
         </SectionCard>
-        <Callout tone="amber" icon={Warning}>
-          <strong>Demo data.</strong> Connect your BSS revenue feed (Amdocs / Comverse / Optiva) to replace these numbers with live data.
+        <Callout tone={d.source === "live" ? "blue" : "amber"} icon={d.source === "live" ? Lightning : Warning}>
+          {d.source === "live" ? (
+            <><strong>Live tenant data.</strong> Last updated {(d.as_of || "").slice(0, 19).replace("T", " ")} UTC. Edit via the Database Explorer or push to <code className="text-[10px] font-mono">PUT /api/telecom/finance_bss</code>.</>
+          ) : (
+            <><strong>Seeded baseline data.</strong> Connect your BSS revenue feed (Amdocs / Comverse / Optiva) via <code className="text-[10px] font-mono">PUT /api/telecom/finance_bss</code> to replace with live numbers.</>
+          )}
         </Callout>
       </div>
     )} />;

@@ -74,7 +74,7 @@ export default function PartnersPage() {
             <h2 className="text-3xl sm:text-4xl font-bold tracking-tight mt-3">Apply to the Vaku partner network</h2>
             <p className="text-[#555] mt-4 leading-relaxed">Tell us about your firm and the platforms you work with. Our partnerships team will reach out within 24 hours.</p>
             <ul className="mt-8 space-y-4">
-              {["Co-sell and co-market with the DigiTrans team","Early access to new ERP & EPM connectors","Dedicated enablement and certification"].map((t) => (
+              {["Co-sell and co-market with the Vaku partnerships team","Early access to new ERP & EPM connectors","Dedicated enablement and certification"].map((t) => (
                 <li key={t} className="flex gap-3 text-[#555]"><Check size={20} weight="bold" className="text-[#0020C2] shrink-0" />{t}</li>
               ))}
             </ul>

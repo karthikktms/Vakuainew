@@ -63,7 +63,7 @@ export default function MarketingLayout({ children }) {
               <img src="/vaku-logo.png" alt="Vaku" className="h-12 w-12 rounded-lg object-cover" />
               <div className="leading-none">
                 <div className="font-black text-lg tracking-tight text-white">Vaku</div>
-                <div className="text-[9px] font-mono tracking-[0.18em] uppercase text-[#C9A84C]">powered by DigiTrans</div>
+                <div className="text-[9px] font-mono tracking-[0.18em] uppercase text-[#C9A84C]">The Only AI for your organization</div>
               </div>
             </Link>
 
@@ -125,8 +125,8 @@ export default function MarketingLayout({ children }) {
               <div>
                 <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/50 mb-4">Company</div>
                 <ul className="space-y-2 text-sm text-white/80">
-                  <li>powered by DigiTrans</li>
                   <li><button onClick={openDemo} className="hover:text-white" data-testid="footer-book-demo">Book a Demo</button></li>
+                  <li><a href="mailto:hello@vakuai.com" className="hover:text-white">hello@vakuai.com</a></li>
                 </ul>
               </div>
               <div>
@@ -138,7 +138,7 @@ export default function MarketingLayout({ children }) {
             </div>
             <div className="mt-16 pt-8 border-t border-white/10 flex flex-col md:flex-row items-start md:items-end justify-between gap-6">
               <div className="text-[clamp(3rem,12vw,9rem)] font-black leading-none tracking-tighter">VĀKU</div>
-              <div className="text-xs text-white/40 font-mono">© {new Date().getFullYear()} Vaku · powered by DigiTrans · the Only AI for your organization</div>
+              <div className="text-xs text-white/40 font-mono">© {new Date().getFullYear()} Vaku · The Only AI for your organization · across applications, departments, integrations, reporting and analytics</div>
             </div>
           </div>
         </footer>

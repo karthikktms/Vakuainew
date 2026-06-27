@@ -16,7 +16,17 @@
 
 
 ## Implemented (Jun 2026 — fork)
-- **`AgentRunModal.jsx` Refactor (Feb 2026)** — Split the 577-line god-component into 4 focused files. `AgentRunModal.jsx` reduced to **302 lines (-48%)** and now cleanly orchestrates state + callbacks. New siblings: `SavedQueriesPanel.jsx` (144 lines — saved queries column + inline schedule create/toggle/delete sub-form), `SuggestionsPanel.jsx` (63 lines — LLM-suggestion chips with apply-all + per-chip apply), `AgentResultPanel.jsx` (79 lines — status, AI insights, email result, parsed payload, Oracle response), `AgentRunHelpers.js` (23 lines — pure utils `DOW`, `timeUntil`, `describeSchedule`). All sub-components are pure props-driven (no internal state). Testing agent (iteration_7) verified all data-testids render in the new tree, validation flow + close/reopen state reset + suggestion debounce all work, 4 smoke pages have 0 console errors, and the full backend pytest suite stays at 59/59 ✅.
+- **Marketing Landing Page Redesign (Feb 2026)** — Reworked `pages/marketing/HomePage.jsx` from a flat two-column hero into a cinematic Isha-inspired editorial layout, per the design subagent's blueprint at `/app/design_guidelines.json`.
+  - **Tagline**: removed all "powered by DigiTrans" copy from the logo subtitle, footer, hero badge, and Partners page. New tagline: "The Only AI for your organization" (short form in nav + hero badge) / "The Only AI for your organization, across applications, departments, integrations, reporting and analytics" (long form in hero body + footer).
+  - **Hero**: full-bleed cinematic Unsplash background with multi-stop overlay + soft gold ambient glow, 1.12→1.0 scale-in animation, large Cormorant Garamond serif H1 with italic gold "Start speaking." accent, gold pill CTA "Book a Demo" with hover-lift shadow.
+  - **Integrations strip**: `react-fast-marquee` of 7 ERP labels with gold-on-hover.
+  - **Stats band**: three massive (`clamp(4rem,9vw,8rem)`) serif gold numerals with editorial section headline.
+  - **Capabilities**: bento grid (`col-span-7`/`col-span-5`/`col-span-4`×3) of dark glass cards with gold icon pills + royal-blue glow on hover.
+  - **Use Cases**: sticky-scrollytelling layout — left col holds an elegant finance-team image with gradient overlay, right col scrolls 6 scenarios with gold numbered overlines + serif headings + gold left-border.
+  - **Pricing teaser**: high-contrast cream section with massive serif "See payback in *months*."
+  - **Trust/Security**: new section with 3 capabilities (AES-256, audit trails, human-in-the-loop).
+  - **Motion**: every section uses `framer-motion` `whileInView` reveals with stagger (`0.8s` duration, `[0.22, 1, 0.36, 1]` easing).
+  - New deps: `framer-motion`, `react-fast-marquee`. New font: Cormorant Garamond (Google Fonts, mapped to `font-serif` in `tailwind.config.js`).
 
 
 - **Vakuai Database Explorer (Feb 2026)** — New product_admin-only page (`/admin/database`) that surfaces every Mongo collection in the system as a tenant-scoped, searchable browser.

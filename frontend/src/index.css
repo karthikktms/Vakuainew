@@ -71,3 +71,70 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
   outline: 2px solid #0020C2;
   outline-offset: 2px;
 }
+
+/* ============================================================
+   DARK MODE — global tone remap.
+   Rather than touch every component, we override the most-used
+   Tailwind utility classes when html.dark is present. Sidebar
+   already uses #1A2238 directly so it's unaffected.
+   ============================================================ */
+html.dark body {
+  background-color: #0B1226;
+  color: #E5E7EB;
+}
+
+/* Surfaces */
+html.dark .bg-white { background-color: #131B33 !important; }
+html.dark .bg-gray-50 { background-color: #1A2238 !important; }
+html.dark .bg-gray-50\/60 { background-color: rgba(26, 34, 56, 0.85) !important; }
+html.dark .bg-\[\#F5F7FB\] { background-color: #0B1226 !important; }
+
+/* Borders */
+html.dark .border-gray-100,
+html.dark .border-gray-200,
+html.dark .border-gray-300 { border-color: #2A3654 !important; }
+html.dark .divide-gray-100 > :not([hidden]) ~ :not([hidden]) { border-color: #2A3654 !important; }
+
+/* Text */
+html.dark .text-gray-900 { color: #F3F4F6 !important; }
+html.dark .text-gray-800 { color: #E5E7EB !important; }
+html.dark .text-gray-700 { color: #D1D5DB !important; }
+html.dark .text-gray-600 { color: #9CA3AF !important; }
+html.dark .text-gray-500 { color: #9CA3AF !important; }
+html.dark .text-gray-400 { color: #6B7280 !important; }
+
+/* Hover backgrounds */
+html.dark .hover\:bg-gray-50:hover { background-color: #1F2A44 !important; }
+html.dark .hover\:bg-gray-100:hover { background-color: #243152 !important; }
+
+/* Subtle gradients used in section headers */
+html.dark .from-gray-50 { --tw-gradient-from: #1A2238 var(--tw-gradient-from-position) !important; }
+html.dark .to-white { --tw-gradient-to: #131B33 var(--tw-gradient-to-position) !important; }
+
+/* Inputs */
+html.dark input, html.dark select, html.dark textarea {
+  background-color: #1A2238;
+  border-color: #2A3654;
+  color: #F3F4F6;
+}
+html.dark input::placeholder, html.dark textarea::placeholder { color: #6B7280; }
+
+/* Banners stay legible — keep coloured tints but darken their backgrounds */
+html.dark .bg-amber-50 { background-color: rgba(251, 191, 36, 0.08) !important; }
+html.dark .bg-emerald-50 { background-color: rgba(16, 185, 129, 0.08) !important; }
+html.dark .bg-blue-50 { background-color: rgba(37, 99, 235, 0.08) !important; }
+html.dark .bg-red-50 { background-color: rgba(220, 38, 38, 0.08) !important; }
+html.dark .bg-purple-50 { background-color: rgba(168, 85, 247, 0.08) !important; }
+html.dark .bg-yellow-50 { background-color: rgba(234, 179, 8, 0.08) !important; }
+html.dark .bg-indigo-50 { background-color: rgba(99, 102, 241, 0.08) !important; }
+html.dark .bg-rose-50 { background-color: rgba(244, 63, 94, 0.08) !important; }
+html.dark .bg-fuchsia-50 { background-color: rgba(217, 70, 239, 0.08) !important; }
+html.dark .bg-teal-50 { background-color: rgba(20, 184, 166, 0.08) !important; }
+
+/* Custom scrollbar in dark */
+html.dark ::-webkit-scrollbar-track { background: #131B33; }
+html.dark ::-webkit-scrollbar-thumb { background: #2A3654; }
+html.dark ::-webkit-scrollbar-thumb:hover { background: #3D4D75; }
+
+/* Smooth theme transitions */
+html, body, [data-testid="app-sidebar"], main { transition: background-color 0.2s ease, color 0.2s ease; }

@@ -16,11 +16,7 @@
 
 
 ## Implemented (Jun 2026 — fork)
-- **Landing Pages Polish — P2P, EPM, Telecom (Feb 2026)** — Extended the dashboard's tier-1 SaaS treatment across all module landing pages.
-  - **Telecom** (`TelecomPages.jsx`): New shared primitives `KPI` (gradient accent bars + tinted icon pills + hover lift), `SectionCard`, `SectionHeader` (gradient header bar), `Callout` (amber/blue/purple gradient banners), `EmptyState` (circular icon badge), and a friendlier `<Page>` loader/error state. All 4 sub-pages (Finance×BSS, Revenue Assurance, Spectrum, 5G Slicing) now share these primitives. Utilization bar in Spectrum uses a `from-[#0020C2] to-[#3B5BFF]` gradient fill.
-  - **P2P Compliance** (`P2PCompliancePage.jsx`): Catalog buttons now have rounded-xl card containers, selected item gets a 4-pixel blue accent border on the left. Findings panel header has a tinted icon pill + gradient bar. Empty state replaced with circular icon badge + helper copy. CTA button uses gradient + shadow + translate-y on hover. Success states use gradient backgrounds.
-  - **EPM** (`EpmPage.jsx`): Tab strip got a gradient backdrop and active tab is elevated (white card + shadow + rounded-t-lg). All 8 inline cards across the 6 tabs now have `rounded-xl shadow-sm`.
-  - Verified via screenshots on Spectrum, RA, P2P, and EPM — every page now has the gradient KPI accents, soft shadows, rounded corners, and smoother empty/error states.
+- **Global Dark Mode (Feb 2026)** — App-wide light/dark toggle in the sidebar footer (sun/moon icon) with persistence via `localStorage["theme"]`. Implemented as a low-touch CSS override in `index.css` that remaps the most-used Tailwind utility classes (`bg-white` → `#131B33`, `bg-gray-50/60`, `border-gray-200`, `text-gray-700/900`, `hover:bg-gray-50`, all `bg-*-50` tints, scrollbar) when `html.dark` is present. Avoids touching every component while supporting the full dashboard, P2P, EPM, Telecom (×4), and Users & Access pages. Theme is applied at module-load via `applyStoredTheme()` to prevent a light-flash on hard reload. Pre-existing dark sidebar (`#1A2238`) blends seamlessly in both modes. Verified end-to-end: click toggle → dark applies, reload → persists, click again → light restored. Smooth 200ms transition on `body`, `main`, and sidebar.
 
 
 - **Vakuai Database Explorer (Feb 2026)** — New product_admin-only page (`/admin/database`) that surfaces every Mongo collection in the system as a tenant-scoped, searchable browser.

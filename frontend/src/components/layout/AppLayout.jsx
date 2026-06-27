@@ -21,9 +21,32 @@ import {
   Broadcast,
   Lightning,
   Warning,
+  Sun,
+  Moon,
 } from "@phosphor-icons/react";
 import ProfileSetupModal from "@/components/erp/ProfileSetupModal";
 import AgentRunModal from "@/components/erp/AgentRunModal";
+
+// Apply persisted theme as early as possible so we avoid a light-flash
+// on first paint after a hard reload.
+const applyStoredTheme = () => {
+  try {
+    const v = localStorage.getItem("theme");
+    document.documentElement.classList.toggle("dark", v === "dark");
+  } catch { /* ignore */ }
+};
+applyStoredTheme();
+
+function useTheme() {
+  const [theme, setTheme] = React.useState(() => {
+    try { return localStorage.getItem("theme") === "dark" ? "dark" : "light"; } catch { return "light"; }
+  });
+  React.useEffect(() => {
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    try { localStorage.setItem("theme", theme); } catch { /* ignore */ }
+  }, [theme]);
+  return [theme, () => setTheme((t) => (t === "dark" ? "light" : "dark"))];
+}
 
 const NAV = [
   { to: "/dashboard", label: "Dashboard", icon: ChartLine, testid: "nav-dashboard" },
@@ -85,6 +108,7 @@ export default function AppLayout({ children }) {
   const { user, logout } = useAuth();
   const { launchAgent, agents, setSetupOpen } = useErp();
   const nav = useNavigate();
+  const [theme, toggleTheme] = useTheme();
 
   // Sidebar group expand/collapse — collapsed by default, persisted to
   // localStorage so the user's choice survives reloads & navigation.
@@ -423,13 +447,25 @@ export default function AppLayout({ children }) {
             >
               <PlugsConnected size={14} weight="bold" /> Oracle Profile
             </button>
-            <button
-              data-testid="logout-btn"
-              onClick={async () => { closeMobile(); await logout(); nav("/login"); }}
-              className="mt-2 w-full flex items-center justify-center gap-2 border border-white/20 text-gray-200 px-3 py-2 text-xs font-semibold uppercase tracking-wider rounded-md hover:bg-white/[0.06]"
-            >
-              <SignOut size={14} weight="bold" /> Sign out
-            </button>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <button
+                data-testid="theme-toggle-btn"
+                onClick={toggleTheme}
+                title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                className="flex items-center justify-center gap-2 border border-white/20 text-gray-200 px-2 py-2 text-[11px] font-semibold uppercase tracking-wider rounded-md hover:bg-white/[0.06]"
+              >
+                {theme === "dark"
+                  ? <><Sun size={13} weight="bold" data-testid="theme-icon-sun" /> Light</>
+                  : <><Moon size={13} weight="bold" data-testid="theme-icon-moon" /> Dark</>}
+              </button>
+              <button
+                data-testid="logout-btn"
+                onClick={async () => { closeMobile(); await logout(); nav("/login"); }}
+                className="flex items-center justify-center gap-2 border border-white/20 text-gray-200 px-2 py-2 text-[11px] font-semibold uppercase tracking-wider rounded-md hover:bg-white/[0.06]"
+              >
+                <SignOut size={13} weight="bold" /> Sign out
+              </button>
+            </div>
           </div>
         </aside>
 

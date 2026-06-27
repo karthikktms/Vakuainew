@@ -25,15 +25,17 @@ export default function EpmPage() {
       <PageHeader eyebrow="EPM" title="Entity Consolidation"
         subtitle="Define your chart of accounts, ledgers, trial balances, consolidation rules, and run multi-currency consolidations with intercompany eliminations."
         testid="epm-title" />
-      <div className="px-8 pt-4 border-b border-gray-200 flex flex-wrap gap-1" data-testid="epm-tabs">
+      <div className="px-8 pt-4 flex flex-wrap gap-1 bg-gradient-to-b from-white to-gray-50 border-b border-gray-200" data-testid="epm-tabs">
         {[
           ["coa", "1 · Chart of Accounts"], ["values", "2 · Segment Values"],
           ["ledgers", "3 · Ledgers"], ["tb", "4 · Trial Balances"],
           ["cons", "5 · Consolidation Setup"], ["run", "6 · Run & Output"],
         ].map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} data-testid={`epm-tab-${k}`}
-            className={`px-4 py-2 text-[12px] font-bold uppercase tracking-wider border-b-2 ${
-              tab === k ? "border-[#0020C2] text-[#0020C2]" : "border-transparent text-gray-500 hover:text-gray-800"
+            className={`px-4 py-2.5 text-[12px] font-bold uppercase tracking-wider rounded-t-lg border-b-2 transition-colors ${
+              tab === k
+                ? "border-[#0020C2] text-[#0020C2] bg-white shadow-sm"
+                : "border-transparent text-gray-500 hover:text-gray-800 hover:bg-white/60"
             }`}>{l}</button>
         ))}
       </div>
@@ -64,7 +66,7 @@ const CoaTab = () => {
   const addSeg = () => setDraft({ ...draft, segments: [...draft.segments, { key: "", label: "", qualifier: "Account", order: draft.segments.length + 1 }] });
   return (
     <div className="space-y-6">
-      <div className="border border-gray-200 bg-white p-5" data-testid="coa-editor">
+      <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-5" data-testid="coa-editor">
         <h3 className="font-bold tracking-tight mb-3">New / edit chart of accounts</h3>
         <div className="grid grid-cols-2 gap-3 mb-3">
           <Field label="COA name"><input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })}
@@ -129,7 +131,7 @@ const ValuesTab = () => {
         </select>
       </div>
       {coa && (
-        <div className="border border-gray-200 bg-white p-5">
+        <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-5">
           <h3 className="font-bold tracking-tight mb-3">Add segment value</h3>
           <div className="grid grid-cols-[1fr_1fr_2fr_60px] gap-2 items-center">
             <select value={draft.segment_key} onChange={(e) => setDraft({ ...draft, segment_key: e.target.value })} className="border border-gray-300 px-2 py-1.5 text-sm bg-white">
@@ -162,7 +164,7 @@ const LedgerTab = () => {
   const save = async () => { if (!draft.name || !draft.coa_id) return; await api.post("/epm/ledgers", draft); setDraft({ name: "", coa_id: draft.coa_id, currency: "USD", company_code: "", source: "manual" }); load(); };
   return (
     <div className="space-y-6">
-      <div className="border border-gray-200 bg-white p-5">
+      <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-5">
         <h3 className="font-bold tracking-tight mb-3">Add ledger</h3>
         <div className="grid grid-cols-5 gap-2">
           <input placeholder="name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} data-testid="ledger-name" className="border border-gray-300 px-2 py-1.5 text-sm" />
@@ -210,7 +212,7 @@ const TbTab = () => {
   const upd = (i, k, v) => { const next = [...draft.lines]; next[i] = { ...next[i], [k]: v }; setDraft({ ...draft, lines: next }); };
   return (
     <div className="space-y-6">
-      <div className="border border-gray-200 bg-white p-5">
+      <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-5">
         <h3 className="font-bold tracking-tight mb-3">Load / enter trial balance</h3>
         <div className="grid grid-cols-4 gap-3 mb-4">
           <select value={draft.ledger_id} onChange={(e) => setDraft({ ...draft, ledger_id: e.target.value })} data-testid="tb-ledger" className="border border-gray-300 px-2 py-1.5 text-sm bg-white">
@@ -282,7 +284,7 @@ const ConsTab = () => {
     ? draft.child_ledger_ids.filter((x) => x !== id) : [...draft.child_ledger_ids, id] });
   return (
     <div className="grid lg:grid-cols-2 gap-6">
-      <div className="border border-gray-200 bg-white p-5">
+      <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-5">
         <h3 className="font-bold tracking-tight mb-3">Consolidation ledger</h3>
         <div className="space-y-2">
           <input placeholder="name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} data-testid="cons-name" className="w-full border border-gray-300 px-2 py-1.5 text-sm" />
@@ -316,7 +318,7 @@ const ConsTab = () => {
         </div>
       </div>
 
-      <div className="border border-gray-200 bg-white p-5">
+      <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-5">
         <h3 className="font-bold tracking-tight mb-3">Elimination rules</h3>
         <div className="space-y-2">
           <input placeholder="rule name" value={elim.name} onChange={(e) => setElim({ ...elim, name: e.target.value })} className="w-full border border-gray-300 px-2 py-1.5 text-sm" />
@@ -365,7 +367,7 @@ const RunTab = () => {
   };
   return (
     <div className="space-y-6">
-      <div className="border border-gray-200 bg-white p-5">
+      <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-5">
         <h3 className="font-bold tracking-tight mb-3">Run consolidation</h3>
         <div className="grid grid-cols-[1fr_120px_2fr_120px] gap-2">
           <select value={selected} onChange={(e) => setSelected(e.target.value)} data-testid="run-cons" className="border border-gray-300 px-2 py-1.5 text-sm bg-white">
@@ -381,7 +383,7 @@ const RunTab = () => {
         {err && <div className="mt-3 text-[12px] text-[#DC2626]">{err}</div>}
       </div>
       {result && (
-        <div className="border border-gray-200 bg-white p-5" data-testid="run-result">
+        <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-5" data-testid="run-result">
           <h3 className="font-bold tracking-tight mb-2">Consolidated output</h3>
           <div className="text-[12px] mb-3">
             <span className="font-bold">{result.target_currency}</span> · Period {result.period} ·

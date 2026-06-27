@@ -16,7 +16,11 @@
 
 
 ## Implemented (Jun 2026 — fork)
-- **Sidebar Polish + Dashboard Visual Upgrade (Feb 2026)** — Sidebar groups (Admin, ERP, P2P, EPM, Finance, Telecom, Treasury) now default to **collapsed** and the user's expand/collapse choices persist in `localStorage` (key `sb:{group}`). P2P and EPM (single-item groups) became toggleable like the rest. Dashboard KPIs got gradient accent bars (blue/emerald/red/amber/violet), tinted icon backgrounds, soft shadows, and hover lift. Section cards (`Top Agents`, `Upcoming Runs`, `Recent Runs`) became `rounded-xl` with subtle shadows. New `EmptyState` component replaces dashed-border placeholders with a friendly circular icon badge + helper copy. Bar chart bars got `radius={[6,6,0,0]}` for rounded tops. Verified via screenshots (collapsed → toggle → reload → state preserved).
+- **Landing Pages Polish — P2P, EPM, Telecom (Feb 2026)** — Extended the dashboard's tier-1 SaaS treatment across all module landing pages.
+  - **Telecom** (`TelecomPages.jsx`): New shared primitives `KPI` (gradient accent bars + tinted icon pills + hover lift), `SectionCard`, `SectionHeader` (gradient header bar), `Callout` (amber/blue/purple gradient banners), `EmptyState` (circular icon badge), and a friendlier `<Page>` loader/error state. All 4 sub-pages (Finance×BSS, Revenue Assurance, Spectrum, 5G Slicing) now share these primitives. Utilization bar in Spectrum uses a `from-[#0020C2] to-[#3B5BFF]` gradient fill.
+  - **P2P Compliance** (`P2PCompliancePage.jsx`): Catalog buttons now have rounded-xl card containers, selected item gets a 4-pixel blue accent border on the left. Findings panel header has a tinted icon pill + gradient bar. Empty state replaced with circular icon badge + helper copy. CTA button uses gradient + shadow + translate-y on hover. Success states use gradient backgrounds.
+  - **EPM** (`EpmPage.jsx`): Tab strip got a gradient backdrop and active tab is elevated (white card + shadow + rounded-t-lg). All 8 inline cards across the 6 tabs now have `rounded-xl shadow-sm`.
+  - Verified via screenshots on Spectrum, RA, P2P, and EPM — every page now has the gradient KPI accents, soft shadows, rounded corners, and smoother empty/error states.
 
 
 - **Vakuai Database Explorer (Feb 2026)** — New product_admin-only page (`/admin/database`) that surfaces every Mongo collection in the system as a tenant-scoped, searchable browser.

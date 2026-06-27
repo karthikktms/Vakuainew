@@ -75,21 +75,21 @@ export default function P2PCompliancePage() {
                 <ShieldWarning size={11} weight="fill" /> {d}
                 <span className="text-gray-400 font-mono">({(grouped[d] || []).length})</span>
               </div>
-              <div className="border border-gray-200 divide-y divide-gray-100 bg-white">
+              <div className="rounded-xl border border-gray-200 divide-y divide-gray-100 bg-white shadow-sm overflow-hidden">
                 {(grouped[d] || []).map((u) => (
                   <button key={u.id} onClick={() => run(u)}
                     data-testid={`p2p-uc-${u.id}`}
-                    className={`w-full text-left px-3 py-2 hover:bg-gray-50 ${selected?.id === u.id ? "bg-blue-50" : ""}`}>
+                    className={`w-full text-left px-3 py-2.5 transition-colors ${selected?.id === u.id ? "bg-blue-50 border-l-4 border-[#0020C2]" : "border-l-4 border-transparent hover:bg-gray-50"}`}>
                     <div className="flex items-center justify-between gap-2">
                       <div className="text-[12px] font-medium truncate">{u.name}</div>
-                      <span className={`shrink-0 text-[9px] font-bold tracking-wider uppercase border px-1.5 py-0.5 ${RISK_COLOR[u.risk] || RISK_COLOR.Low}`}>
+                      <span className={`shrink-0 text-[9px] font-bold tracking-wider uppercase border rounded-md px-1.5 py-0.5 ${RISK_COLOR[u.risk] || RISK_COLOR.Low}`}>
                         {u.risk}
                       </span>
                     </div>
                     <div className="text-[10px] font-mono text-gray-500 mt-0.5 flex items-center gap-1.5">
                       <span>{u.id} · {u.priority}</span>
                       {u.has_detector && (
-                        <span className="inline-flex items-center gap-0.5 text-[8px] font-bold tracking-wider uppercase text-emerald-700 bg-emerald-50 border border-emerald-200 px-1 py-px rounded-sm">
+                        <span className="inline-flex items-center gap-0.5 text-[8px] font-bold tracking-wider uppercase text-emerald-700 bg-emerald-50 border border-emerald-200 px-1 py-px rounded">
                           <Sparkle size={8} weight="fill" /> AI rule
                         </span>
                       )}
@@ -104,13 +104,16 @@ export default function P2PCompliancePage() {
         {/* Right — selected use case + results */}
         <section className="min-w-0">
           {!selected ? (
-            <div className="border border-dashed border-gray-300 p-12 text-center text-sm text-gray-500" data-testid="p2p-empty">
-              <ShieldWarning size={32} weight="thin" className="mx-auto mb-3 text-gray-400" />
-              Pick a use case from the left to fetch live Fusion data.
+            <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-12 text-center" data-testid="p2p-empty">
+              <div className="mb-3 inline-block p-3 rounded-full bg-gradient-to-br from-blue-50 to-indigo-50 ring-1 ring-blue-100">
+                <ShieldWarning size={28} weight="duotone" className="text-[#0020C2]" />
+              </div>
+              <div className="text-sm font-semibold text-gray-900">Pick a use case to start scanning</div>
+              <div className="text-xs text-gray-500 mt-1 max-w-sm mx-auto">Choose any of the 39 compliance use cases from the left to fetch live Oracle Fusion data and run its AI rule.</div>
             </div>
           ) : (
             <>
-              <div className="border border-gray-200 bg-white p-6" data-testid="p2p-detail">
+              <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-6 hover:shadow-md transition-shadow" data-testid="p2p-detail">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-[#0020C2]">
@@ -119,7 +122,7 @@ export default function P2PCompliancePage() {
                     <h2 className="text-2xl font-black tracking-tight mt-1">{selected.name}</h2>
                     <p className="text-sm text-gray-700 mt-2 leading-relaxed">{selected.description}</p>
                   </div>
-                  <span className={`shrink-0 text-[10px] font-bold tracking-wider uppercase border px-2 py-1 ${RISK_COLOR[selected.risk]}`}>
+                  <span className={`shrink-0 text-[10px] font-bold tracking-wider uppercase border rounded-md px-2 py-1 ${RISK_COLOR[selected.risk]}`}>
                     {selected.risk} risk
                   </span>
                 </div>
@@ -132,7 +135,7 @@ export default function P2PCompliancePage() {
                 <div className="mt-5 flex items-center gap-3 flex-wrap">
                   <button onClick={() => run(selected)} disabled={busy}
                     data-testid="p2p-run-btn"
-                    className="inline-flex items-center gap-1.5 bg-[#0020C2] text-white px-4 py-2 text-[11px] font-bold uppercase tracking-wider disabled:opacity-60">
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#0020C2] to-[#3B5BFF] text-white px-4 py-2 text-[11px] font-bold uppercase tracking-wider shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all disabled:opacity-60 disabled:translate-y-0">
                     <Play size={12} weight="fill" /> {busy ? "Fetching from Fusion…" : "Run on Fusion"}
                   </button>
                   {result && (
@@ -150,10 +153,12 @@ export default function P2PCompliancePage() {
 
               {/* Findings — anomaly detection results */}
               {result && result.finding_count > 0 && (
-                <div className="mt-4 border border-red-300 bg-white" data-testid="p2p-findings">
-                  <div className="bg-gradient-to-r from-red-50 to-amber-50 px-4 py-3 border-b border-red-200 flex items-center justify-between">
+                <div className="mt-4 rounded-xl border border-red-200 bg-white shadow-sm overflow-hidden" data-testid="p2p-findings">
+                  <div className="bg-gradient-to-r from-red-50 via-rose-50 to-amber-50 px-4 py-3 border-b border-red-200 flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <Warning size={18} weight="fill" className="text-[#DC2626]" />
+                      <div className="p-2 rounded-lg bg-red-100/70">
+                        <Warning size={18} weight="fill" className="text-[#DC2626]" />
+                      </div>
                       <div>
                         <div className="text-sm font-black tracking-tight text-[#DC2626]">
                           {result.finding_count} anomaly finding{result.finding_count === 1 ? "" : "s"}
@@ -167,7 +172,7 @@ export default function P2PCompliancePage() {
                       {Object.entries(result.severity_counts || {}).map(([sev, count]) => (
                         <span key={sev}
                           data-testid={`p2p-severity-${sev.toLowerCase()}`}
-                          className={`text-[10px] font-bold uppercase tracking-wider text-white px-2 py-1 rounded-sm ${SEVERITY_BG[sev] || SEVERITY_BG.Low}`}>
+                          className={`text-[10px] font-bold uppercase tracking-wider text-white px-2 py-1 rounded-md shadow-sm ${SEVERITY_BG[sev] || SEVERITY_BG.Low}`}>
                           {sev} · {count}
                         </span>
                       ))}
@@ -175,10 +180,10 @@ export default function P2PCompliancePage() {
                   </div>
                   <div className="divide-y divide-gray-100 max-h-[55vh] overflow-y-auto">
                     {result.findings.map((f, i) => (
-                      <details key={i} className="px-4 py-3 group" data-testid={`p2p-finding-${i}`}>
+                      <details key={i} className="px-4 py-3 group hover:bg-gray-50/60 transition-colors" data-testid={`p2p-finding-${i}`}>
                         <summary className="cursor-pointer flex items-start justify-between gap-3">
                           <div className="flex items-start gap-3 min-w-0">
-                            <span className={`shrink-0 mt-0.5 text-[9px] font-bold uppercase tracking-wider text-white px-1.5 py-0.5 rounded-sm ${SEVERITY_BG[f.severity] || SEVERITY_BG.Low}`}>
+                            <span className={`shrink-0 mt-0.5 text-[9px] font-bold uppercase tracking-wider text-white px-1.5 py-0.5 rounded-md ${SEVERITY_BG[f.severity] || SEVERITY_BG.Low}`}>
                               {f.severity}
                             </span>
                             <div className="min-w-0">
@@ -192,7 +197,7 @@ export default function P2PCompliancePage() {
                           </div>
                           <CaretRight size={12} weight="bold" className="shrink-0 transition-transform group-open:rotate-90 mt-1" />
                         </summary>
-                        <pre className="mt-2 text-[11px] font-mono bg-[#0B1733] text-emerald-300 p-3 overflow-x-auto whitespace-pre-wrap break-words">
+                        <pre className="mt-2 text-[11px] font-mono bg-[#0B1733] text-emerald-300 p-3 rounded-md overflow-x-auto whitespace-pre-wrap break-words">
                           {JSON.stringify(f.record, null, 2)}
                         </pre>
                       </details>
@@ -203,8 +208,10 @@ export default function P2PCompliancePage() {
 
               {/* When detector ran but found nothing */}
               {result && result.detector && result.finding_count === 0 && result.items && result.items.length > 0 && (
-                <div className="mt-4 border border-emerald-200 bg-emerald-50 p-4 text-[12px] text-emerald-800 flex items-center gap-3" data-testid="p2p-no-findings">
-                  <CheckCircle size={18} weight="fill" className="text-emerald-600" />
+                <div className="mt-4 rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50 p-4 text-[12px] text-emerald-800 flex items-center gap-3 shadow-sm" data-testid="p2p-no-findings">
+                  <div className="p-2 rounded-lg bg-emerald-100/70">
+                    <CheckCircle size={18} weight="fill" className="text-emerald-600" />
+                  </div>
                   <div>
                     <div className="font-semibold">No anomalies detected.</div>
                     <div className="text-[11px] text-emerald-700 mt-0.5">
@@ -216,21 +223,21 @@ export default function P2PCompliancePage() {
 
               {/* Note for use cases without a programmatic detector */}
               {result && !result.detector && result.note && (
-                <div className="mt-4 border border-blue-200 bg-blue-50 p-4 text-[12px] text-[#0020C2] flex items-start gap-3" data-testid="p2p-no-detector">
+                <div className="mt-4 rounded-xl border border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 p-4 text-[12px] text-[#0020C2] flex items-start gap-3 shadow-sm" data-testid="p2p-no-detector">
                   <Sparkle size={14} weight="fill" className="shrink-0 mt-0.5" />
                   <div>{result.note}</div>
                 </div>
               )}
 
               {err && (
-                <div className="mt-4 border border-red-200 bg-red-50 p-4 text-[12px] text-[#DC2626] flex items-start gap-3" data-testid="p2p-error">
+                <div className="mt-4 rounded-xl border border-red-200 bg-gradient-to-r from-red-50 to-rose-50 p-4 text-[12px] text-[#DC2626] flex items-start gap-3 shadow-sm" data-testid="p2p-error">
                   <Warning size={14} weight="fill" className="shrink-0 mt-0.5" />
                   <div className="flex-1">
                     <div>{err}</div>
                     {profileMissing && (
                       <button onClick={() => setSetupOpen(true)}
                         data-testid="p2p-configure-oracle"
-                        className="mt-2 inline-flex items-center gap-1.5 bg-[#DC2626] text-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider hover:bg-[#B91C1C]">
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[#DC2626] text-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider shadow-sm hover:bg-[#B91C1C]">
                         <Gear size={12} weight="bold" /> Configure Oracle Profile
                       </button>
                     )}
@@ -239,20 +246,20 @@ export default function P2PCompliancePage() {
               )}
 
               {result && result.items && result.items.length > 0 && (
-                <div className="mt-4 border border-gray-200 bg-white" data-testid="p2p-result-list">
-                  <div className="bg-gray-50 px-4 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 border-b border-gray-200">
+                <div className="mt-4 rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden" data-testid="p2p-result-list">
+                  <div className="bg-gradient-to-r from-gray-50 to-white px-4 py-2.5 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 border-b border-gray-200">
                     Sample records · {result.items.length} of {result.fetched}
                   </div>
                   <div className="divide-y divide-gray-100 max-h-[55vh] overflow-y-auto">
                     {result.items.map((it, i) => (
-                      <details key={i} className="px-4 py-2.5 group">
+                      <details key={i} className="px-4 py-2.5 group hover:bg-gray-50/60 transition-colors">
                         <summary className="cursor-pointer text-[12px] font-medium text-gray-800 flex items-center justify-between gap-3">
                           <span className="truncate font-mono">
                             {Object.entries(it).slice(0, 4).map(([k, v]) => `${k}: ${String(v).slice(0, 40)}`).join("  ·  ")}
                           </span>
                           <CaretRight size={12} weight="bold" className="shrink-0 transition-transform group-open:rotate-90" />
                         </summary>
-                        <pre className="mt-2 text-[11px] font-mono bg-[#0B1733] text-emerald-300 p-3 overflow-x-auto whitespace-pre-wrap break-words">
+                        <pre className="mt-2 text-[11px] font-mono bg-[#0B1733] text-emerald-300 p-3 rounded-md overflow-x-auto whitespace-pre-wrap break-words">
                           {JSON.stringify(it, null, 2)}
                         </pre>
                       </details>
@@ -261,9 +268,11 @@ export default function P2PCompliancePage() {
                 </div>
               )}
               {result && (!result.items || result.items.length === 0) && (
-                <div className="mt-4 border border-emerald-200 bg-emerald-50 p-6 text-center text-sm text-emerald-800" data-testid="p2p-empty-results">
-                  <CheckCircle size={24} weight="fill" className="text-emerald-600 mx-auto mb-2" />
-                  <div className="font-semibold">Fusion responded — no matching records.</div>
+                <div className="mt-4 rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-teal-50 p-6 text-center shadow-sm" data-testid="p2p-empty-results">
+                  <div className="inline-block p-3 rounded-full bg-emerald-100/70 mb-2">
+                    <CheckCircle size={24} weight="fill" className="text-emerald-600" />
+                  </div>
+                  <div className="font-semibold text-sm text-emerald-900">Fusion responded — no matching records.</div>
                   <div className="text-[12px] text-emerald-700 mt-1">
                     Your Oracle profile is working. This use case&apos;s filter didn&apos;t match any rows in this Fusion instance — try another use case or a different tenant.
                   </div>

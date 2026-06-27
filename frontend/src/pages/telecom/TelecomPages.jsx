@@ -1,17 +1,56 @@
 import React, { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { ChartLine, Warning, Broadcast, Lightning, TrendUp } from "@phosphor-icons/react";
 
 const fmt = (n) => new Intl.NumberFormat("en-AE").format(n);
 const aed = (n) => `AED ${fmt(n)}`;
 
-const KPI = ({ label, value, delta }) => (
-  <div className="border border-gray-200 bg-white p-5">
-    <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">{label}</div>
+// Curated gradient palette so each KPI tile has a distinct accent
+const GRADIENTS = [
+  "from-[#0020C2] to-[#3B5BFF]",
+  "from-emerald-500 to-emerald-400",
+  "from-amber-500 to-amber-300",
+  "from-violet-500 to-fuchsia-400",
+  "from-rose-500 to-rose-400",
+  "from-cyan-500 to-sky-400",
+];
+
+const KPI = ({ label, value, delta, idx = 0, icon: Icon }) => (
+  <div className="group relative overflow-hidden rounded-xl border border-gray-200 bg-white p-5 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all">
+    <div className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${GRADIENTS[idx % GRADIENTS.length]} opacity-80`} />
+    <div className="flex items-center justify-between">
+      <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">{label}</div>
+      {Icon && (
+        <div className="p-1.5 rounded-lg bg-gray-50 text-gray-400 group-hover:scale-110 transition-transform">
+          <Icon size={14} weight="bold" />
+        </div>
+      )}
+    </div>
     <div className="mt-2 text-2xl font-black font-mono tracking-tight text-gray-900">{value}</div>
     {delta && <div className={`text-xs mt-1 font-mono ${delta.startsWith("−") || delta.startsWith("-") ? "text-emerald-700" : "text-[#0020C2]"}`}>{delta}</div>}
   </div>
 );
+
+const SectionCard = ({ children, ...rest }) => (
+  <div {...rest} className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
+    {children}
+  </div>
+);
+
+const Callout = ({ tone = "amber", icon: Icon, children }) => {
+  const styles = {
+    amber: "border-amber-200 bg-gradient-to-r from-amber-50 to-amber-100/50 text-amber-900",
+    blue:  "border-blue-200 bg-gradient-to-r from-blue-50 to-indigo-50 text-[#0020C2]",
+    purple: "border-purple-200 bg-gradient-to-r from-purple-50 to-fuchsia-50 text-purple-900",
+  };
+  return (
+    <div className={`flex items-start gap-3 rounded-lg border px-4 py-3 text-xs ${styles[tone]}`}>
+      {Icon && <Icon size={16} weight="fill" className="shrink-0 mt-0.5" />}
+      <div className="flex-1">{children}</div>
+    </div>
+  );
+};
 
 const Badge = ({ tone, children }) => {
   const tones = {
@@ -22,22 +61,45 @@ const Badge = ({ tone, children }) => {
     watch:   "border-amber-300 bg-amber-50 text-amber-700",
     breach:  "border-red-300 bg-red-50 text-[#DC2626]",
   };
-  return <span className={`text-[10px] font-bold tracking-wider uppercase border px-1.5 py-0.5 ${tones[tone] || tones.low}`}>{children}</span>;
+  return <span className={`inline-block text-[10px] font-bold tracking-wider uppercase border rounded-md px-2 py-0.5 ${tones[tone] || tones.low}`}>{children}</span>;
 };
+
+const SectionHeader = ({ eyebrow, title, sub, right }) => (
+  <div className="px-6 py-4 border-b border-gray-200 bg-gradient-to-r from-gray-50 to-white flex items-start justify-between">
+    <div>
+      {eyebrow && <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">{eyebrow}</div>}
+      <h3 className="text-xl font-black tracking-tight mt-0.5">{title}</h3>
+      {sub && <div className="text-[11px] font-mono text-gray-500 mt-1">{sub}</div>}
+    </div>
+    {right}
+  </div>
+);
+
+const EmptyState = ({ icon: Icon, title, body }) => (
+  <div className="flex flex-col items-center justify-center py-14 px-6 text-center">
+    <div className="mb-3 p-3 rounded-full bg-gradient-to-br from-blue-50 to-indigo-50 ring-1 ring-blue-100">
+      <Icon size={24} weight="duotone" className="text-[#0020C2]" />
+    </div>
+    <div className="text-sm font-semibold text-gray-900">{title}</div>
+    {body && <div className="text-xs text-gray-500 mt-1 max-w-sm">{body}</div>}
+  </div>
+);
 
 function Page({ title, eyebrow, subtitle, endpoint, render, testid }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState(false);
   useEffect(() => {
-    api.get(endpoint).then(({ data }) => setData(data)).finally(() => setLoading(false));
+    api.get(endpoint).then(({ data }) => setData(data)).catch(() => setErr(true)).finally(() => setLoading(false));
   }, [endpoint]);
   return (
     <div>
       <PageHeader eyebrow={eyebrow} title={title} subtitle={subtitle} testid={testid} />
       <div className="p-8">
-        {loading ? <div className="text-sm text-gray-500">Loading…</div> :
-         data    ? render(data)
-                 : <div className="text-sm text-[#DC2626]">Failed to load.</div>}
+        {loading ? <EmptyState icon={Lightning} title="Loading…" body="Pulling live telecom KPIs from your tenant." /> :
+         err ? <EmptyState icon={Warning} title="Couldn't load data" body="Please refresh or check your tenant's connector." /> :
+         data ? render(data) :
+                <EmptyState icon={Warning} title="No data yet" body="No records returned for this view." />}
       </div>
     </div>
   );
@@ -51,22 +113,22 @@ export function FinanceBssPage() {
     render={(d) => (
       <div className="space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {d.kpis.map((k) => <KPI key={k.label} {...k} />)}
+          {d.kpis.map((k, i) => <KPI key={k.label} idx={i} icon={ChartLine} {...k} />)}
         </div>
-        <div className="border border-gray-200 bg-white" data-testid="telecom-finance-bss-table">
-          <div className="px-6 py-4 border-b border-gray-200">
-            <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">Segment Join Breakdown</div>
-            <h3 className="text-xl font-black tracking-tight mt-0.5">Fusion GL vs BSS Revenue</h3>
-            <div className="text-[11px] font-mono text-gray-500 mt-1">Sources: {d.sources_connected.join(" · ")}</div>
-          </div>
+        <SectionCard data-testid="telecom-finance-bss-table">
+          <SectionHeader
+            eyebrow="Segment Join Breakdown"
+            title="Fusion GL vs BSS Revenue"
+            sub={`Sources: ${d.sources_connected.join(" · ")}`}
+          />
           <table className="w-full text-sm">
-            <thead className="bg-gray-50"><tr className="text-left">
+            <thead className="bg-gray-50/60"><tr className="text-left">
               {["Segment", "Fusion GL (AED)", "BSS Ledger (AED)", "Gap %"].map((h) =>
-                <th key={h} className="px-4 py-3 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 border-b border-gray-300">{h}</th>)}
+                <th key={h} className="px-4 py-3 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 border-b border-gray-200">{h}</th>)}
             </tr></thead>
             <tbody>
               {d.join_breakdown.map((r) => (
-                <tr key={r.segment} className="border-b border-gray-100 hover:bg-gray-50">
+                <tr key={r.segment} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
                   <td className="px-4 py-3 font-medium">{r.segment}</td>
                   <td className="px-4 py-3 font-mono text-right">{fmt(r.fusion)}</td>
                   <td className="px-4 py-3 font-mono text-right">{fmt(r.bss)}</td>
@@ -77,10 +139,10 @@ export function FinanceBssPage() {
               ))}
             </tbody>
           </table>
-        </div>
-        <div className="border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-800">
-          ⓘ <strong>Demo data.</strong> Connect your BSS revenue feed (Amdocs / Comverse / Optiva) to replace these numbers with live data.
-        </div>
+        </SectionCard>
+        <Callout tone="amber" icon={Warning}>
+          <strong>Demo data.</strong> Connect your BSS revenue feed (Amdocs / Comverse / Optiva) to replace these numbers with live data.
+        </Callout>
       </div>
     )} />;
 }
@@ -93,23 +155,21 @@ export function RevenueAssurancePage() {
     render={(d) => (
       <div className="space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <KPI label="Total Leakage (Apr-26)" value={aed(d.summary.total_leakage_aed)} />
-          <KPI label="Open Alerts"           value={d.summary.alerts_open} />
-          <KPI label="Resolved (last 90d)"   value={d.summary.alerts_resolved} />
-          <KPI label="Est. Monthly Savings"  value={d.summary.estimated_monthly_savings} />
+          <KPI idx={0} icon={Warning}   label="Total Leakage (Apr-26)" value={aed(d.summary.total_leakage_aed)} />
+          <KPI idx={1} icon={Lightning} label="Open Alerts"             value={d.summary.alerts_open} />
+          <KPI idx={2} icon={ChartLine} label="Resolved (last 90d)"     value={d.summary.alerts_resolved} />
+          <KPI idx={3} icon={TrendUp}   label="Est. Monthly Savings"    value={d.summary.estimated_monthly_savings} />
         </div>
-        <div className="border border-gray-200 bg-white" data-testid="telecom-ra-table">
-          <div className="px-6 py-4 border-b border-gray-200">
-            <h3 className="text-xl font-black tracking-tight">Open Leakage Alerts</h3>
-          </div>
+        <SectionCard data-testid="telecom-ra-table">
+          <SectionHeader eyebrow="AI Detection" title="Open Leakage Alerts" />
           <table className="w-full text-sm">
-            <thead className="bg-gray-50"><tr className="text-left">
+            <thead className="bg-gray-50/60"><tr className="text-left">
               {["Alert ID", "Rule", "Amount", "Subscribers", "Severity", "Opened"].map((h) =>
-                <th key={h} className="px-4 py-3 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 border-b border-gray-300">{h}</th>)}
+                <th key={h} className="px-4 py-3 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 border-b border-gray-200">{h}</th>)}
             </tr></thead>
             <tbody>
               {d.alerts.map((a) => (
-                <tr key={a.id} className="border-b border-gray-100 hover:bg-gray-50">
+                <tr key={a.id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
                   <td className="px-4 py-3 font-mono text-xs">{a.id}</td>
                   <td className="px-4 py-3 font-medium">{a.rule}</td>
                   <td className="px-4 py-3 font-mono text-right">{aed(a.amount_aed)}</td>
@@ -120,7 +180,7 @@ export function RevenueAssurancePage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </SectionCard>
       </div>
     )} />;
 }
@@ -133,16 +193,17 @@ export function SpectrumPage() {
     render={(d) => (
       <div className="space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <KPI label="Total Licences"      value={d.summary.total_licences} />
-          <KPI label="Expiring in 180 days"value={d.summary.expiring_180d} />
-          <KPI label="Annual Fee"           value={aed(d.summary.annual_fee_aed)} />
-          <KPI label="Avg Utilisation"     value={`${d.summary.avg_utilisation_pct}%`} />
+          <KPI idx={0} icon={Broadcast} label="Total Licences"        value={d.summary.total_licences} />
+          <KPI idx={1} icon={Warning}   label="Expiring in 180 days"  value={d.summary.expiring_180d} />
+          <KPI idx={2} icon={ChartLine} label="Annual Fee"            value={aed(d.summary.annual_fee_aed)} />
+          <KPI idx={3} icon={TrendUp}   label="Avg Utilisation"       value={`${d.summary.avg_utilisation_pct}%`} />
         </div>
-        <div className="border border-gray-200 bg-white" data-testid="telecom-spectrum-table">
+        <SectionCard data-testid="telecom-spectrum-table">
+          <SectionHeader eyebrow="Spectrum Inventory" title="Active Licences" />
           <table className="w-full text-sm">
-            <thead className="bg-gray-50"><tr className="text-left">
+            <thead className="bg-gray-50/60"><tr className="text-left">
               {["Code", "Band", "Tech", "Region", "Start", "End", "Annual Fee", "Utilisation"].map((h) =>
-                <th key={h} className="px-4 py-3 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 border-b border-gray-300">{h}</th>)}
+                <th key={h} className="px-4 py-3 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 border-b border-gray-200">{h}</th>)}
             </tr></thead>
             <tbody>
               {d.licences.map((l) => {
@@ -150,7 +211,7 @@ export function SpectrumPage() {
                 const daysLeft = Math.floor((end - today) / 86400000);
                 const expSoon = daysLeft < 365;
                 return (
-                  <tr key={l.code} className="border-b border-gray-100 hover:bg-gray-50">
+                  <tr key={l.code} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
                     <td className="px-4 py-3 font-mono text-xs font-bold">{l.code}</td>
                     <td className="px-4 py-3 font-mono text-xs">{l.band}</td>
                     <td className="px-4 py-3 text-xs">{l.tech}</td>
@@ -160,10 +221,10 @@ export function SpectrumPage() {
                     <td className="px-4 py-3 font-mono text-right">{fmt(l.annual_fee_aed)}</td>
                     <td className="px-4 py-3 font-mono text-right">
                       <div className="flex items-center justify-end gap-2">
-                        <div className="w-16 h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                          <div className="h-full bg-[#0020C2]" style={{ width: `${l.utilisation_pct}%` }} />
+                        <div className="w-20 h-1.5 bg-gray-200 rounded-full overflow-hidden">
+                          <div className="h-full bg-gradient-to-r from-[#0020C2] to-[#3B5BFF] rounded-full" style={{ width: `${l.utilisation_pct}%` }} />
                         </div>
-                        <span className="text-xs">{l.utilisation_pct}%</span>
+                        <span className="text-xs font-mono w-9 text-right">{l.utilisation_pct}%</span>
                       </div>
                     </td>
                   </tr>
@@ -171,10 +232,10 @@ export function SpectrumPage() {
               })}
             </tbody>
           </table>
-        </div>
-        <div className="border border-blue-300 bg-blue-50 px-4 py-3 text-xs text-[#0020C2]">
-          ✦ <strong>Unique to Vaku.</strong> No other ERP/BSS platform tracks spectrum licences as first-class assets. Renewal alerts hook into the existing automations engine.
-        </div>
+        </SectionCard>
+        <Callout tone="blue" icon={Lightning}>
+          <strong>Unique to Vaku.</strong> No other ERP/BSS platform tracks spectrum licences as first-class assets. Renewal alerts hook into the existing automations engine.
+        </Callout>
       </div>
     )} />;
 }
@@ -187,20 +248,21 @@ export function SlicingPage() {
     render={(d) => (
       <div className="space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <KPI label="Active Slices"          value={d.summary.active_slices} />
-          <KPI label="Monthly Slice Revenue"  value={aed(d.summary.monthly_slice_revenue)} />
-          <KPI label="SLA Breach Credits"     value={aed(d.summary.sla_breach_credits)} />
-          <KPI label="Avg Utilisation"        value={`${d.summary.avg_slice_utilisation}%`} />
+          <KPI idx={0} icon={Broadcast} label="Active Slices"          value={d.summary.active_slices} />
+          <KPI idx={1} icon={ChartLine} label="Monthly Slice Revenue"  value={aed(d.summary.monthly_slice_revenue)} />
+          <KPI idx={2} icon={Warning}   label="SLA Breach Credits"     value={aed(d.summary.sla_breach_credits)} />
+          <KPI idx={3} icon={TrendUp}   label="Avg Utilisation"        value={`${d.summary.avg_slice_utilisation}%`} />
         </div>
-        <div className="border border-gray-200 bg-white" data-testid="telecom-slicing-table">
+        <SectionCard data-testid="telecom-slicing-table">
+          <SectionHeader eyebrow="5G Slice Billing" title="Active Slices · Revenue & SLA" />
           <table className="w-full text-sm">
-            <thead className="bg-gray-50"><tr className="text-left">
+            <thead className="bg-gray-50/60"><tr className="text-left">
               {["Slice", "Type", "Tenant", "Subs", "Revenue (AED)", "SLA Target", "SLA Actual", "Status"].map((h) =>
-                <th key={h} className="px-4 py-3 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 border-b border-gray-300">{h}</th>)}
+                <th key={h} className="px-4 py-3 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 border-b border-gray-200">{h}</th>)}
             </tr></thead>
             <tbody>
               {d.slices.map((s) => (
-                <tr key={s.slice_id} className="border-b border-gray-100 hover:bg-gray-50">
+                <tr key={s.slice_id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
                   <td className="px-4 py-3 font-mono text-xs font-bold">{s.slice_id}</td>
                   <td className="px-4 py-3 font-mono text-xs">{s.type}</td>
                   <td className="px-4 py-3 font-medium">{s.tenant}</td>
@@ -213,10 +275,10 @@ export function SlicingPage() {
               ))}
             </tbody>
           </table>
-        </div>
-        <div className="border border-purple-300 bg-purple-50 px-4 py-3 text-xs text-purple-800">
-          ⚡ <strong>3-year competitive advantage.</strong> Slice-aware billing is required for 5G SA commercialisation — Vaku is the only ERP+BSS layer that handles eMBB / URLLC / mMTC pricing natively today.
-        </div>
+        </SectionCard>
+        <Callout tone="purple" icon={Lightning}>
+          <strong>3-year competitive advantage.</strong> Slice-aware billing is required for 5G SA commercialisation — Vaku is the only ERP+BSS layer that handles eMBB / URLLC / mMTC pricing natively today.
+        </Callout>
       </div>
     )} />;
 }

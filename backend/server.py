@@ -423,11 +423,23 @@ async def _start_erp_scheduler():
     async def _loop():
         # Initial small delay so startup completes cleanly before the first tick
         await asyncio.sleep(15)
+        # The EPM module exposes its own monitor tick on the imported register
+        # function — pick it up lazily so an import-order swap won't crash us.
+        try:
+            from routes import epm as _epm_module
+            epm_tick = getattr(_epm_module.register, "tb_monitor_tick", None)
+        except Exception:  # noqa: BLE001
+            epm_tick = None
         while True:
             try:
                 await _erp_tick_fn()
             except Exception as e:
                 log.error("ERP scheduler tick failed: %s", e)
+            if epm_tick is not None:
+                try:
+                    await epm_tick()
+                except Exception as e:  # noqa: BLE001
+                    log.error("EPM monitor tick failed: %s", e)
             await asyncio.sleep(60)
 
     asyncio.create_task(_loop())

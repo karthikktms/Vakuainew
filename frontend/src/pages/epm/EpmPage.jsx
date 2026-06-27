@@ -144,8 +144,185 @@ const DiffPill = ({ label, value, tone }) => {
   );
 };
 
+// ------------------------------------------------------ TB Monitors Card --
+// Saved monitors that re-run on a schedule and post to Slack/Teams when the
+// diff exceeds a threshold. Sits below the on-demand pull card on the TB tab.
+const TbMonitorsCard = ({ ledgers }) => {
+  const [list, setList] = useState([]);
+  const [creating, setCreating] = useState(false);
+  const blankDraft = {
+    name: "", ledger_id: "", period: "", report_url: "", accounts_text: "",
+    amount_type: "PTD", currency: "",
+    webhook_url: "", webhook_kind: "slack",
+    alert_on_new: 0, alert_on_changed: 5, alert_on_removed: 1,
+    frequency_minutes: 60, enabled: true,
+  };
+  const [draft, setDraft] = useState(blankDraft);
+  const [runState, setRunState] = useState({});
+  const load = () => api.get("/epm/tb-monitors").then((r) => setList(r.data));
+  useEffect(() => { load(); }, []);
+  const save = async () => {
+    if (!draft.name || !draft.ledger_id || !draft.period || !draft.webhook_url) return;
+    const accounts = (draft.accounts_text || "")
+      .split(/[,\n]+/).map((s) => s.trim()).filter(Boolean);
+    const payload = {
+      ...draft,
+      accounts: accounts.length ? accounts : undefined,
+      accounts_text: undefined,
+    };
+    await api.post("/epm/tb-monitors", payload);
+    setCreating(false); setDraft(blankDraft);
+    load();
+  };
+  const remove = async (id) => { await api.delete(`/epm/tb-monitors/${id}`); load(); };
+  const runNow = async (m) => {
+    setRunState({ ...runState, [m.id]: { loading: true } });
+    try {
+      const { data } = await api.post(`/epm/tb-monitors/${m.id}/run`);
+      setRunState({ ...runState, [m.id]: { loading: false, result: data } });
+      load();
+    } catch (e) {
+      setRunState({ ...runState, [m.id]: { loading: false,
+                                              error: e?.response?.data?.detail || e.message } });
+    }
+  };
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-5"
+         data-testid="tb-monitors-card">
+      <div className="flex items-center gap-3 mb-3">
+        <h3 className="font-bold tracking-tight">TB change-monitors</h3>
+        <span className="text-[11px] text-gray-500">
+          Auto-re-pull on a schedule and alert Slack / Teams when the TB drifts.
+        </span>
+        <button onClick={() => setCreating(!creating)}
+                data-testid="tb-monitor-new-btn"
+                className="ml-auto text-[11px] font-bold uppercase tracking-wider text-[#0020C2] inline-flex items-center gap-1">
+          <Plus size={12} /> {creating ? "Cancel" : "New monitor"}
+        </button>
+      </div>
+      {creating && (
+        <div className="rounded border border-dashed border-[#0020C2]/30 p-3 mb-4 space-y-2"
+             data-testid="tb-monitor-form">
+          <div className="grid grid-cols-3 gap-2">
+            <input placeholder="Monitor name" value={draft.name}
+                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                   className="border border-gray-300 px-2 py-1.5 text-sm" />
+            <select value={draft.ledger_id}
+                    onChange={(e) => setDraft({ ...draft, ledger_id: e.target.value })}
+                    className="border border-gray-300 px-2 py-1.5 text-sm bg-white">
+              <option value="">— Ledger —</option>
+              {ledgers.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>
+            <input placeholder="period YYYY-MM" value={draft.period}
+                   onChange={(e) => setDraft({ ...draft, period: e.target.value })}
+                   className="border border-gray-300 px-2 py-1.5 text-sm" />
+          </div>
+          <input placeholder="Report URL (paste OTBI/BIP) — leave blank to use account list"
+                 value={draft.report_url}
+                 onChange={(e) => setDraft({ ...draft, report_url: e.target.value })}
+                 className="w-full border border-gray-300 px-2 py-1.5 text-[12px] font-mono" />
+          <textarea placeholder="OR account combinations, one per line"
+                    rows={2} value={draft.accounts_text}
+                    onChange={(e) => setDraft({ ...draft, accounts_text: e.target.value })}
+                    className="w-full border border-gray-300 px-2 py-1.5 text-[12px] font-mono" />
+          <div className="grid grid-cols-3 gap-2">
+            <input placeholder="Webhook URL (Slack or Teams)" value={draft.webhook_url}
+                   onChange={(e) => setDraft({ ...draft, webhook_url: e.target.value })}
+                   className="border border-gray-300 px-2 py-1.5 text-[12px] font-mono" />
+            <select value={draft.webhook_kind}
+                    onChange={(e) => setDraft({ ...draft, webhook_kind: e.target.value })}
+                    className="border border-gray-300 px-2 py-1.5 text-sm bg-white">
+              <option value="slack">Slack</option>
+              <option value="teams">Microsoft Teams</option>
+            </select>
+            <input type="number" min="15" placeholder="Every N minutes (≥15)"
+                   value={draft.frequency_minutes}
+                   onChange={(e) => setDraft({ ...draft, frequency_minutes: +e.target.value })}
+                   className="border border-gray-300 px-2 py-1.5 text-sm" />
+          </div>
+          <div className="grid grid-cols-4 gap-2 items-center">
+            <label className="text-[10px] uppercase tracking-wider font-bold text-gray-500">Alert thresholds</label>
+            <input type="number" min="0" placeholder="≥ new" value={draft.alert_on_new}
+                   onChange={(e) => setDraft({ ...draft, alert_on_new: +e.target.value })}
+                   className="border border-gray-300 px-2 py-1.5 text-sm" />
+            <input type="number" min="0" placeholder="≥ changed" value={draft.alert_on_changed}
+                   onChange={(e) => setDraft({ ...draft, alert_on_changed: +e.target.value })}
+                   className="border border-gray-300 px-2 py-1.5 text-sm" />
+            <input type="number" min="0" placeholder="≥ removed" value={draft.alert_on_removed}
+                   onChange={(e) => setDraft({ ...draft, alert_on_removed: +e.target.value })}
+                   className="border border-gray-300 px-2 py-1.5 text-sm" />
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="text-[11px] inline-flex items-center gap-1.5">
+              <input type="checkbox" checked={draft.enabled}
+                     onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })}
+                     className="accent-[#0020C2]" />
+              Enabled
+            </label>
+            <button onClick={save} disabled={!draft.name || !draft.ledger_id || !draft.period || !draft.webhook_url}
+                    data-testid="tb-monitor-save-btn"
+                    className="ml-auto bg-[#0020C2] text-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider disabled:opacity-60">
+              Save monitor
+            </button>
+          </div>
+        </div>
+      )}
+      {list.length === 0 ? (
+        <div className="text-[12px] text-gray-500">No monitors yet.</div>
+      ) : (
+        <div className="space-y-2">
+          {list.map((m) => {
+            const rs = runState[m.id] || {};
+            const d = m.last_diff || {};
+            return (
+              <div key={m.id} className="border border-gray-200 rounded p-3"
+                   data-testid={`tb-monitor-row-${m.id}`}>
+                <div className="flex items-center gap-3">
+                  <div className="flex-1 min-w-0">
+                    <div className="font-semibold text-sm">{m.name}
+                      <span className="ml-2 text-[10px] font-mono text-gray-500">
+                        {m.ledger_name} · {m.period} · every {m.frequency_minutes}m
+                      </span>
+                      {!m.enabled && <span className="ml-2 text-[10px] text-amber-700">disabled</span>}
+                    </div>
+                    <div className="text-[11px] text-gray-600 truncate">
+                      {m.webhook_kind}:{(m.webhook_url || "").slice(0, 60)}…
+                      · thresholds: new≥{m.alert_on_new}, chg≥{m.alert_on_changed}, rem≥{m.alert_on_removed}
+                    </div>
+                    {m.last_run_at && (
+                      <div className="text-[10px] text-gray-500 mt-1">
+                        Last: {m.last_run_at.slice(0, 19)} · Δ new {d.new || 0} / changed {d.changed || 0} /
+                        removed {d.removed || 0}
+                        {m.last_alert_at ? " · webhook fired" : (m.last_alert_detail ? ` · ${m.last_alert_detail}` : "")}
+                      </div>
+                    )}
+                    {rs.result && (
+                      <div className="text-[10px] text-emerald-700 mt-1">
+                        Ran — alert {rs.result.alert?.alerted ? "sent" : "skipped"}
+                      </div>
+                    )}
+                    {rs.error && <div className="text-[10px] text-red-700 mt-1">{rs.error}</div>}
+                  </div>
+                  <button onClick={() => runNow(m)} disabled={rs.loading}
+                          data-testid={`tb-monitor-run-${m.id}`}
+                          className="text-[10px] font-bold uppercase tracking-wider text-[#0020C2] border border-[#0020C2] px-2 py-1 hover:bg-blue-50 disabled:opacity-60">
+                    {rs.loading ? "Running…" : "Run now"}
+                  </button>
+                  <button onClick={() => remove(m.id)} className="text-gray-400 hover:text-[#DC2626]">
+                    <Trash size={14} />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
 // Card shown at the top of the COA tab — single click pulls every Fusion COA
-// + linked Ledger via the live Oracle Fusion REST API.
+// and linked Ledger via the live Oracle Fusion REST API.
 const OracleCoaPullCard = ({ pull, onPull }) => (
   <div className="rounded-xl border border-[#0020C2]/20 bg-gradient-to-br from-[#0020C2]/[0.04] to-white shadow-sm p-5"
        data-testid="coa-oracle-pull">
@@ -544,6 +721,7 @@ const TbTab = () => {
   return (
     <div className="space-y-6">
       <OracleTbPullCard ledgers={ledgers} onLoaded={load} />
+      <TbMonitorsCard ledgers={ledgers} />
       <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-5">
         <h3 className="font-bold tracking-tight mb-3">Load / enter trial balance</h3>
         <div className="grid grid-cols-4 gap-3 mb-4">

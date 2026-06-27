@@ -397,6 +397,14 @@ def register(api: APIRouter, db, get_current_user, *, new_id,
                                    user: dict = Depends(get_current_user)):
         """Pull a Trial Balance from Oracle Fusion for one ledger + period.
 
+        Thin wrapper over ``_pull_tb_oracle_core`` so the monitor scheduler
+        and the HTTP route share one implementation. See the helper docstring
+        for the full body schema."""
+        return await _pull_tb_oracle_core(user, body)
+
+    async def _pull_tb_oracle_core(user: dict, body: dict) -> dict:
+        """Body schema:
+
         Two modes — pick **one** based on what your Fusion shop already has:
 
         **A. OTBI / BIP report URL** *(recommended for production)*
@@ -409,8 +417,6 @@ def register(api: APIRouter, db, get_current_user, *, new_id,
                                    JSON or BIP-XML). We GET it with the same
                                    Basic auth the rest of the connector uses
                                    and parse the response into TB lines.
-                                   Column-name aliases are tolerant — see
-                                   ``oracle_otbi._FIELD_ALIASES``.
 
         **B. Per-account iteration**
 
@@ -614,6 +620,129 @@ def register(api: APIRouter, db, get_current_user, *, new_id,
             } for l in lines])
         return header
 
+    # ===== TB change-monitors ================================================
+    # Operators save a "monitor" (ledger + period + report URL or account list
+    # + thresholds + Slack/Teams webhook). The scheduler tick re-runs each due
+    # monitor with ``force_refresh=true`` and posts to the webhook only when a
+    # threshold is crossed.
+
+    @api.get("/epm/tb-monitors")
+    async def list_tb_monitors(user: dict = Depends(get_current_user)):
+        return await db.epm_tb_monitors.find(
+            {"tenant_id": _tid(user)}, {"_id": 0}).sort("name", 1).to_list(200)
+
+    @api.post("/epm/tb-monitors")
+    async def upsert_tb_monitor(body: dict = Body(...),
+                                 user: dict = Depends(get_current_user)):
+        """body: {id?, name, ledger_id, period, report_url? or accounts[],
+                  amount_type?, currency?, period_name?,
+                  webhook_url, webhook_kind ('slack'|'teams'),
+                  alert_on_new, alert_on_changed, alert_on_removed,
+                  frequency_minutes (>=15), enabled}"""
+        tid = _tid(user)
+        ledger = await db.epm_ledgers.find_one({"id": body.get("ledger_id"),
+                                                  "tenant_id": tid})
+        if not ledger:
+            raise HTTPException(400, "Unknown ledger_id for this tenant")
+        if not body.get("name"):
+            raise HTTPException(400, "name required")
+        freq = max(15, int(body.get("frequency_minutes") or 60))
+        kind = (body.get("webhook_kind") or "slack").lower()
+        if kind not in ("slack", "teams"):
+            raise HTTPException(400, "webhook_kind must be 'slack' or 'teams'")
+        doc = {
+            "id":          body.get("id") or new_id(),
+            "tenant_id":   tid,
+            "name":        body["name"].strip(),
+            "ledger_id":   body["ledger_id"],
+            "ledger_name": ledger["name"],
+            "period":      body["period"],
+            "report_url":  (body.get("report_url") or "").strip(),
+            "accounts":    body.get("accounts") or [],
+            "amount_type": body.get("amount_type", "PTD"),
+            "currency":    body.get("currency", ""),
+            "period_name": body.get("period_name", ""),
+            "webhook_url":     (body.get("webhook_url") or "").strip(),
+            "webhook_kind":    kind,
+            "alert_on_new":     int(body.get("alert_on_new", 0) or 0),
+            "alert_on_changed": int(body.get("alert_on_changed", 5) or 0),
+            "alert_on_removed": int(body.get("alert_on_removed", 1) or 0),
+            "frequency_minutes": freq,
+            "enabled":         bool(body.get("enabled", True)),
+            "owner_user_id":   user["id"],
+            "owner_email":     user.get("email", ""),
+            "updated_at":      _iso_now(),
+            # Reset run schedule + status whenever the config changes.
+            "next_run_at":     _iso_now(),
+            "last_run_at":     "",
+            "last_diff":       {},
+            "last_alert_at":   "",
+            "last_alert_detail": "",
+        }
+        await db.epm_tb_monitors.update_one(
+            {"id": doc["id"], "tenant_id": tid}, {"$set": doc}, upsert=True)
+        return doc
+
+    @api.delete("/epm/tb-monitors/{mid}")
+    async def delete_tb_monitor(mid: str, user: dict = Depends(get_current_user)):
+        await db.epm_tb_monitors.delete_one({"id": mid, "tenant_id": _tid(user)})
+        return {"ok": True}
+
+    @api.post("/epm/tb-monitors/{mid}/run")
+    async def run_tb_monitor(mid: str, user: dict = Depends(get_current_user)):
+        """Manual trigger — pulls the TB and posts a webhook if any threshold
+        is breached. Operators use this to test the wiring on demand."""
+        monitor = await db.epm_tb_monitors.find_one(
+            {"id": mid, "tenant_id": _tid(user)}, {"_id": 0})
+        if not monitor:
+            raise HTTPException(404, "Monitor not found")
+        return await _run_monitor(monitor, user)
+
+    async def _run_monitor(monitor: dict, owner_user: dict) -> dict:
+        """Execute one monitor: re-pull the TB then maybe alert. Returns a
+        dict that's used both for the manual-run HTTP response and for the
+        scheduler's audit log."""
+        from tb_monitor import maybe_alert
+        body = {
+            "ledger_id":   monitor["ledger_id"],
+            "period":      monitor["period"],
+            "force_refresh": True,
+            "amount_type": monitor.get("amount_type", "PTD"),
+        }
+        if monitor.get("report_url"):
+            body["report_url"] = monitor["report_url"]
+        else:
+            body["accounts"] = monitor.get("accounts", [])
+        if monitor.get("currency"):    body["currency"] = monitor["currency"]
+        if monitor.get("period_name"): body["period_name"] = monitor["period_name"]
+        try:
+            header = await _pull_tb_oracle_core(owner_user, body)
+        except HTTPException as e:
+            await db.epm_tb_monitors.update_one(
+                {"id": monitor["id"], "tenant_id": monitor["tenant_id"]},
+                {"$set": {"last_run_at": _iso_now(),
+                           "last_alert_at": "",
+                           "last_alert_detail": f"pull failed: {e.detail}",
+                           "next_run_at": _iso_now()}})
+            return {"ok": False, "error": str(e.detail)}
+        diff = header.get("diff") or {}
+        alert_result = await maybe_alert(monitor, header, diff)
+        # Persist run telemetry and reschedule next run.
+        import datetime as _dt
+        now = datetime.now(timezone.utc)
+        next_at = (now + _dt.timedelta(minutes=int(monitor.get("frequency_minutes") or 60))).isoformat()
+        await db.epm_tb_monitors.update_one(
+            {"id": monitor["id"], "tenant_id": monitor["tenant_id"]},
+            {"$set": {"last_run_at": _iso_now(),
+                       "next_run_at": next_at,
+                       "last_diff": diff,
+                       "last_alert_at": _iso_now() if alert_result and alert_result.get("alerted") else "",
+                       "last_alert_detail": (alert_result or {}).get("detail", "") if alert_result
+                                            else "below thresholds"}})
+        return {"ok": True, "diff": diff, "alert": alert_result,
+                 "tb_id": header.get("id"), "ledger_name": header.get("ledger_name"),
+                 "period": header.get("period")}
+
     # ===== Consolidation Setup ===============================================
     @api.get("/epm/consolidation")
     async def list_consolidations(user: dict = Depends(get_current_user)):
@@ -751,3 +880,41 @@ def register(api: APIRouter, db, get_current_user, *, new_id,
         return await db.epm_consolidation_runs.find(
             {"tenant_id": _tid(user), "consolidation_id": cons_id}, {"_id": 0}
         ).sort("ran_at", -1).to_list(50)
+
+    # ===== Scheduler tick (called every 60s by server.py) ====================
+    async def tb_monitor_tick() -> None:
+        """Run every enabled monitor whose ``next_run_at`` is in the past.
+
+        We resolve the owner user (so the Oracle profile + credentials line
+        up) and call ``_run_monitor``. Failures are swallowed per-monitor —
+        one bad config must not stop the others.
+        """
+        now_iso = _iso_now()
+        due = await db.epm_tb_monitors.find(
+            {"enabled": True, "next_run_at": {"$lte": now_iso}},
+            {"_id": 0}).to_list(50)
+        for monitor in due:
+            owner = await db.users.find_one(
+                {"id": monitor.get("owner_user_id")},
+                {"_id": 0, "password_hash": 0}) or {}
+            if not owner:
+                # Owner deleted — push next_run_at forward so we don't loop.
+                import datetime as _dt
+                bump = (datetime.now(timezone.utc) + _dt.timedelta(hours=1)).isoformat()
+                await db.epm_tb_monitors.update_one(
+                    {"id": monitor["id"], "tenant_id": monitor["tenant_id"]},
+                    {"$set": {"next_run_at": bump,
+                               "last_alert_detail": "owner user no longer exists"}})
+                continue
+            try:
+                await _run_monitor(monitor, owner)
+            except Exception as e:  # noqa: BLE001
+                import datetime as _dt
+                bump = (datetime.now(timezone.utc) + _dt.timedelta(hours=1)).isoformat()
+                await db.epm_tb_monitors.update_one(
+                    {"id": monitor["id"], "tenant_id": monitor["tenant_id"]},
+                    {"$set": {"next_run_at": bump,
+                               "last_alert_detail": f"tick error: {e}"[:200]}})
+
+    # Expose the tick so server.py can call it from the 60-second scheduler.
+    register.tb_monitor_tick = tb_monitor_tick  # type: ignore[attr-defined]

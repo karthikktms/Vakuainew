@@ -40,7 +40,8 @@ def test_auth_register_dup_or_new(client):
     email = f"TEST_user_{int(time.time())}@example.com"
     r = requests.post(f"{API}/auth/register", json={"email": email, "password": "pass1234", "name": "T"}, timeout=30)
     assert r.status_code == 200
-    assert r.json()["user"]["email"] == email
+    # Backend normalises emails to lowercase, so compare case-insensitively.
+    assert r.json()["user"]["email"].lower() == email.lower()
 
 
 def test_currencies(client):

@@ -11,7 +11,8 @@ BASE = os.environ.get("REACT_APP_BACKEND_URL", "").rstrip("/") + "/api"
 @pytest.fixture(scope="module")
 def pa_token():
     r = requests.post(urljoin(BASE + "/", "auth/login"),
-                      json={"email": "product@digitrans.partners", "password": "product123"})
+                      json={"email": "product@digitrans.partners",
+                            "password": os.environ.get("PRODUCT_ADMIN_PASSWORD", "Karthikk2026$")})
     return r.json()["token"]
 
 

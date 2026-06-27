@@ -10,162 +10,19 @@ so we avoid circular imports while keeping a single Mongo client and auth dep.
 """
 import csv
 import io
-from datetime import datetime, timezone
-from typing import List, Literal, Optional
-import uuid
+from typing import Optional  # noqa: F401  (left for downstream type hints if needed)
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+
+from alm_helpers import _now_iso, _new_id  # noqa: F401  (re-exported)
+from alm_models import (  # noqa: F401  (re-exported for back-compat)
+    ALMProductIn, ALMSiteIn, ALMLocationIn, ALMProcurementPlanIn,
+    ALMReceiptIn, ALMAssetIn, ALMAssetGeoIn, ALMMovementIn,
+    ALMCapitalizationIn, ALMMaintenanceIn, ALMRetirementIn,
+)
 
 
-def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
-
-def _new_id() -> str:
-    return str(uuid.uuid4())
-
-
-# ---------- Pydantic models ----------
-class ALMProductIn(BaseModel):
-    code: str
-    name: str
-    description: Optional[str] = ""
-    classification: Optional[str] = ""
-    category: Optional[str] = ""
-    manufacturer: Optional[str] = ""
-    mfg_part_number: Optional[str] = ""
-    oss_mapping: Optional[str] = ""
-    uom: Optional[str] = "EA"
-    substitutes: Optional[List[str]] = []
-    cross_refs: Optional[List[str]] = []
-    attributes: Optional[dict] = {}
-    active: Optional[bool] = True
-
-
-class ALMSiteIn(BaseModel):
-    site_number: str
-    name: str
-    network_attributes: Optional[dict] = {}
-    property_location: Optional[str] = ""
-    asset_register_location: Optional[str] = ""
-    hr_location: Optional[str] = ""
-    inventory_location: Optional[str] = ""
-    address: Optional[str] = ""
-    country: Optional[str] = ""
-
-
-class ALMLocationIn(BaseModel):
-    code: str
-    name: str
-    address: Optional[str] = ""
-    hz_location: Optional[str] = ""
-    location_type: Optional[Literal["warehouse", "project_site", "office", "fixed_asset", "other"]] = "other"
-    mapped_site_id: Optional[str] = None
-
-
-class ALMProcurementPlanIn(BaseModel):
-    product_id: str
-    qty: float
-    project_code: Optional[str] = ""
-    plan_date: str
-    procurement_category: Optional[str] = ""
-    notes: Optional[str] = ""
-
-
-class ALMReceiptIn(BaseModel):
-    po_number: str
-    product_id: str
-    qty_received: float
-    serials: Optional[List[str]] = []
-    substitute_product_id: Optional[str] = None
-    receiving_location_id: Optional[str] = None
-    received_date: str
-    project_code: Optional[str] = ""
-    notes: Optional[str] = ""
-
-
-class GeoPoint(BaseModel):
-    latitude: float
-    longitude: float
-    accuracy_m: Optional[float] = None    # GPS accuracy in metres
-    captured_at: Optional[str] = ""        # ISO datetime — when this fix was taken
-    source: Optional[Literal["manual", "device_gps", "import", "survey"]] = "manual"
-
-
-class ALMAssetIn(BaseModel):
-    asset_tag: str
-    serial_number: Optional[str] = ""
-    product_id: str
-    current_location_id: Optional[str] = None
-    site_id: Optional[str] = None
-    project_code: Optional[str] = ""
-    status: Optional[Literal["in_stock", "in_service", "in_transit", "under_maintenance", "retired"]] = "in_stock"
-    acquired_date: Optional[str] = ""
-    cost: Optional[float] = 0.0
-    notes: Optional[str] = ""
-    # ---- Geo / linear extensions (telecom + facilities) ----
-    asset_form: Optional[Literal["point", "linear"]] = "point"
-    coords: Optional[GeoPoint] = None              # for point assets (tower, cabinet, generator)
-    start_coords: Optional[GeoPoint] = None        # for linear assets (fiber, pipeline, cable trench)
-    end_coords: Optional[GeoPoint] = None
-    route_coords: Optional[list[GeoPoint]] = None  # polyline waypoints — if omitted we'll draw start→end
-    length_m: Optional[float] = None               # measured length in metres (linear only)
-    span_label: Optional[str] = ""                  # e.g. "Burj Khalifa MDF → Etisalat Junction"
-
-
-class ALMAssetGeoIn(BaseModel):
-    """Lightweight body for the dedicated GPS update endpoint — used by mobile
-    technicians who only need to push a fresh fix to an existing asset."""
-    coords: Optional[GeoPoint] = None
-    start_coords: Optional[GeoPoint] = None
-    end_coords: Optional[GeoPoint] = None
-    route_coords: Optional[list[GeoPoint]] = None
-    length_m: Optional[float] = None
-
-
-class ALMMovementIn(BaseModel):
-    asset_id: str
-    from_location_id: Optional[str] = None
-    to_location_id: str
-    movement_date: str
-    reason: Optional[str] = ""
-    performed_by: Optional[str] = ""
-
-
-class ALMCapitalizationIn(BaseModel):
-    asset_id: str
-    cap_date: str
-    cost: float
-    depreciation_category: Optional[str] = ""
-    useful_life_years: Optional[float] = 5
-    cip_account: Optional[str] = ""
-    notes: Optional[str] = ""
-
-
-class ALMMaintenanceIn(BaseModel):
-    asset_id: str
-    work_order_no: str
-    maintenance_type: Literal["preventive", "corrective"] = "preventive"
-    description: Optional[str] = ""
-    labor_cost: Optional[float] = 0.0
-    material_cost: Optional[float] = 0.0
-    service_provider: Optional[str] = ""
-    scheduled_date: Optional[str] = ""
-    completed_date: Optional[str] = ""
-    status: Optional[Literal["open", "in_progress", "completed", "cancelled"]] = "open"
-    notes: Optional[str] = ""
-
-
-class ALMRetirementIn(BaseModel):
-    asset_id: str
-    retire_date: str
-    reason: Optional[str] = ""
-    salvage_value: Optional[float] = 0.0
-    disposal_method: Optional[Literal["sold", "scrapped", "donated", "lost", "other"]] = "other"
-    gain_loss: Optional[float] = 0.0
-    notes: Optional[str] = ""
 
 
 def register(api: APIRouter, db, get_current_user) -> None:
@@ -387,14 +244,14 @@ def register(api: APIRouter, db, get_current_user) -> None:
                 update[k] = payload[k]
         if not update:
             raise HTTPException(400, "No geo fields provided")
-        update["geo_updated_at"] = datetime.now(timezone.utc).isoformat()
+        update["geo_updated_at"] = _now_iso()
         update["geo_updated_by"] = user.get("email", "")
         await db.alm_assets.update_one({"id": aid}, {"$set": update})
         # Audit trail
         await db.alm_geo_history.insert_one({
             "id": _new_id(), "asset_id": aid, "snapshot": update,
             "captured_by": user.get("email", ""),
-            "created_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": _now_iso(),
         })
         return {"ok": True, "asset_id": aid, **update}
 
@@ -640,75 +497,8 @@ def register(api: APIRouter, db, get_current_user) -> None:
     # ----- PDF export: Asset Register -----
     @api.get("/alm/assets/export-pdf")
     async def alm_assets_export_pdf(user: dict = Depends(get_current_user)):
-        from reportlab.lib import colors
-        from reportlab.lib.pagesizes import landscape, A4
-        from reportlab.lib.styles import getSampleStyleSheet
-        from reportlab.lib.units import mm
-        from reportlab.platypus import (SimpleDocTemplate, Table, TableStyle,
-                                        Paragraph, Spacer)
-
-        # Build enriched asset rows (mirror the /alm/assets enrichment).
-        rows = await db.alm_assets.find({}, {"_id": 0}).sort("created_at", -1).to_list(5000)
-        pids = list({r.get("product_id") for r in rows if r.get("product_id")})
-        prods = {p["id"]: p for p in await db.alm_products.find({"id": {"$in": pids}}, {"_id": 0}).to_list(2000)} if pids else {}
-        lids = list({r.get("current_location_id") for r in rows if r.get("current_location_id")})
-        locs = {loc["id"]: loc for loc in await db.alm_locations.find({"id": {"$in": lids}}, {"_id": 0}).to_list(2000)} if lids else {}
-        sids = list({r.get("site_id") for r in rows if r.get("site_id")})
-        sites = {s["id"]: s for s in await db.alm_sites.find({"id": {"$in": sids}}, {"_id": 0}).to_list(2000)} if sids else {}
-
-        buf = io.BytesIO()
-        doc = SimpleDocTemplate(buf, pagesize=landscape(A4),
-                                leftMargin=15 * mm, rightMargin=15 * mm,
-                                topMargin=15 * mm, bottomMargin=15 * mm,
-                                title="Asset Register")
-        styles = getSampleStyleSheet()
-        story = [
-            Paragraph("<b>Asset Register</b>", styles["Title"]),
-            Paragraph(f"Generated {_now_iso()[:19].replace('T', ' ')} UTC · {len(rows)} assets · "
-                      f"by {user.get('email', '')}", styles["Normal"]),
-            Spacer(1, 6 * mm),
-        ]
-
-        header = ["Asset Tag", "Serial", "Product", "Location", "Site", "Project",
-                  "Status", "Cost", "Acquired"]
-        data = [header]
-        total_cost = 0.0
-        for r in rows:
-            p = prods.get(r.get("product_id"), {})
-            loc = locs.get(r.get("current_location_id"), {})
-            s = sites.get(r.get("site_id"), {})
-            cost = r.get("cost") or 0
-            total_cost += cost
-            data.append([
-                r.get("asset_tag", ""),
-                r.get("serial_number", "") or "—",
-                f"{p.get('code', '')} — {p.get('name', '')}".strip(" —"),
-                loc.get("name", "") or "—",
-                s.get("site_number", "") or "—",
-                r.get("project_code", "") or "—",
-                (r.get("status") or "").replace("_", " "),
-                f"{cost:,.2f}",
-                r.get("acquired_date", "") or "—",
-            ])
-        data.append(["", "", "", "", "", "", "TOTAL", f"{total_cost:,.2f}", ""])
-
-        table = Table(data, repeatRows=1, colWidths=[28*mm, 30*mm, 55*mm, 35*mm, 22*mm, 22*mm, 28*mm, 25*mm, 22*mm])
-        table.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0020C2")),
-            ("TEXTCOLOR",  (0, 0), (-1, 0), colors.white),
-            ("FONTNAME",   (0, 0), (-1, 0), "Helvetica-Bold"),
-            ("FONTSIZE",   (0, 0), (-1, -1), 8),
-            ("ALIGN",      (7, 1), (7, -1), "RIGHT"),
-            ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#F3F4F6")),
-            ("FONTNAME",   (0, -1), (-1, -1), "Helvetica-Bold"),
-            ("GRID",       (0, 0), (-1, -1), 0.25, colors.HexColor("#D1D5DB")),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -2), [colors.white, colors.HexColor("#F9FAFB")]),
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ]))
-        story.append(table)
-        doc.build(story)
-        buf.seek(0)
-        filename = f"asset-register-{_now_iso()[:10]}.pdf"
+        from alm_pdf import build_asset_register_pdf
+        buf, filename = await build_asset_register_pdf(db, user)
         return StreamingResponse(
             buf,
             media_type="application/pdf",

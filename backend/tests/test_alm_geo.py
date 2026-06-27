@@ -23,6 +23,8 @@ def _h(token):
 
 @pytest.fixture(scope="module")
 def product_id(admin_token):
+    # Ensure idempotent across runs: drop any leftover then recreate.
+    MONGO.alm_products.delete_many({"code": "FIBER-12C-T"})
     r = requests.post(f"{BASE}/alm/products",
                       json={"code": "FIBER-12C-T", "name": "Test 12-core fiber"},
                       headers=_h(admin_token))

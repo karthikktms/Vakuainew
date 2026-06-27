@@ -1,6 +1,6 @@
 import React from "react";
 import { Star, Trash, Lightning, Calendar, ToggleLeft, ToggleRight } from "@phosphor-icons/react";
-import { DOW, describeSchedule, timeUntil } from "./AgentRunHelpers";
+import { DOW, describeSchedule, timeUntil } from "@/components/erp/AgentRunHelpers";
 
 /**
  * Saved Queries column inside the agent run modal.

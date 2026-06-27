@@ -31,7 +31,7 @@ from erp_agents_catalog import (  # noqa: F401  (re-exported for back-compat)
 from erp_agents_models import (  # noqa: F401
     ErpAgentIn, OracleDefaultsIn, UserOracleProfileIn, TestConnectionIn,
     TenantAgentConfigIn, CustomAgentIn, UserAgentOverrideIn,
-    UserMenusIn, UserRoleIn, InviteUserIn,
+    UserMenusIn, UserRoleIn, UserPasswordIn, InviteUserIn,
     LlmChoiceIn, LlmProductSettingsIn, LlmTenantSettingsIn, ScheduleIn,
 )
 from erp_agents_helpers import _next_run, _defaults_text  # noqa: F401
@@ -677,6 +677,28 @@ def register(api: APIRouter, db, get_current_user, *,
             update["allowed_menus"] = [m for m in current_menus if m != "admin"]
         await db.users.update_one({"id": user_id}, {"$set": update})
         return {"ok": True, "role": new_role}
+
+    @api.put("/erp-agents/admin/users/{user_id}/password")
+    async def set_user_password(user_id: str, body: UserPasswordIn,
+                                user: dict = Depends(get_current_user)):
+        """Reset a user's password. ``product_admin`` only. The product_admin
+        shares the new password with the user manually — no email is sent."""
+        _require_product_admin(user)
+        if not body.password or len(body.password) < 6:
+            raise HTTPException(400, "Password must be at least 6 characters")
+        target = await db.users.find_one({"id": user_id}, {"_id": 0, "email": 1})
+        if not target:
+            raise HTTPException(404, "User not found")
+        from server import hash_password  # local import to avoid circulars
+        await db.users.update_one(
+            {"id": user_id},
+            {"$set": {
+                "password_hash": hash_password(body.password),
+                "password_updated_at": iso(now_utc()),
+                "password_updated_by": user.get("email", ""),
+            }},
+        )
+        return {"ok": True, "email": target.get("email", "")}
 
     @api.post("/erp-agents/admin/users")
     async def invite_user(body: InviteUserIn, user: dict = Depends(get_current_user)):

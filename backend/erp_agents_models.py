@@ -76,6 +76,10 @@ class UserRoleIn(BaseModel):
     role: Literal["product_admin", "admin", "maker", "checker", "user"]
 
 
+class UserPasswordIn(BaseModel):
+    password: str
+
+
 class InviteUserIn(BaseModel):
     email: str
     name: str

@@ -16,7 +16,7 @@
 
 
 ## Implemented (Jun 2026 — fork)
-- **`erp_agents.py` Refactor (Feb 2026)** — Split the 2288-line god-module into 4 focused files. Reduced primary file `routes/erp_agents.py` to 1737 lines (24% reduction). New sibling modules: `erp_agents_catalog.py` (420 lines — AGENT_MAP, AGENT_FIELDS, LOOKUP_CATALOG, LLM catalog, MENU_CATALOG, attachment/upload constants), `erp_agents_models.py` (114 lines — 14 Pydantic request models), `erp_agents_helpers.py` (49 lines — `_next_run` schedule cadence math, `_defaults_text` formatter). Public API preserved via re-exports; all external imports (`from routes.erp_agents import AGENT_MAP, register`) still work. Verified: 181 pre-existing + 79 focused tests pass, smoke screenshot confirms dashboard renders all 24 agents.
+- **Sidebar Polish + Dashboard Visual Upgrade (Feb 2026)** — Sidebar groups (Admin, ERP, P2P, EPM, Finance, Telecom, Treasury) now default to **collapsed** and the user's expand/collapse choices persist in `localStorage` (key `sb:{group}`). P2P and EPM (single-item groups) became toggleable like the rest. Dashboard KPIs got gradient accent bars (blue/emerald/red/amber/violet), tinted icon backgrounds, soft shadows, and hover lift. Section cards (`Top Agents`, `Upcoming Runs`, `Recent Runs`) became `rounded-xl` with subtle shadows. New `EmptyState` component replaces dashed-border placeholders with a friendly circular icon badge + helper copy. Bar chart bars got `radius={[6,6,0,0]}` for rounded tops. Verified via screenshots (collapsed → toggle → reload → state preserved).
 
 
 - **Vakuai Database Explorer (Feb 2026)** — New product_admin-only page (`/admin/database`) that surfaces every Mongo collection in the system as a tenant-scoped, searchable browser.

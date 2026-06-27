@@ -33,16 +33,32 @@ const OracleProfileBanner = () => {
   );
 };
 
-const KPI = ({ label, value, sub, testid, icon: Icon, accent }) => (
-  <div className="border border-gray-200 p-6 bg-white hover:-translate-y-0.5 hover:shadow-sm transition-all">
+const KPI = ({ label, value, sub, testid, icon: Icon, accent, accentBg }) => (
+  <div className="group relative overflow-hidden rounded-xl border border-gray-200 bg-white p-6 shadow-sm hover:-translate-y-1 hover:shadow-lg transition-all duration-200">
+    <div className={`absolute inset-x-0 top-0 h-1 ${accentBg || "bg-gradient-to-r from-[#0020C2] to-[#3B5BFF]"} opacity-80`} />
     <div className="flex items-center justify-between">
       <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">{label}</div>
-      {Icon && <Icon size={16} weight="bold" className={accent || "text-gray-400"} />}
+      {Icon && (
+        <div className={`p-2 rounded-lg ${accentBg ? "bg-white" : "bg-gray-50"} ${accent || "text-gray-400"} group-hover:scale-110 transition-transform`}>
+          <Icon size={16} weight="bold" />
+        </div>
+      )}
     </div>
-    <div className="mt-3 text-3xl font-black font-mono tracking-tight text-gray-900" data-testid={testid}>
+    <div className="mt-3 text-4xl font-black font-mono tracking-tight text-gray-900" data-testid={testid}>
       {value}
     </div>
     {sub && <div className="text-xs text-gray-500 mt-1">{sub}</div>}
+  </div>
+);
+
+const EmptyState = ({ icon: Icon = Sparkle, title, body, action }) => (
+  <div className="flex flex-col items-center justify-center py-12 px-6 text-center">
+    <div className="mb-3 p-3 rounded-full bg-gradient-to-br from-blue-50 to-indigo-50 ring-1 ring-blue-100">
+      <Icon size={24} weight="duotone" className="text-[#0020C2]" />
+    </div>
+    <div className="text-sm font-semibold text-gray-900">{title}</div>
+    {body && <div className="text-xs text-gray-500 mt-1 max-w-xs">{body}</div>}
+    {action}
   </div>
 );
 
@@ -158,11 +174,16 @@ export default function DashboardPage() {
 
         {/* KPIs */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-          <KPI testid="kpi-total-runs" label="Total Agent Runs" value={stats.total} sub="All-time across tenant" icon={Robot} accent="text-[#0020C2]" />
-          <KPI testid="kpi-success-runs" label="Successful" value={stats.success} sub={`${stats.total ? Math.round((stats.success / stats.total) * 100) : 0}% success rate`} icon={CheckCircle} accent="text-emerald-600" />
-          <KPI testid="kpi-failed-runs" label="Failed" value={stats.failed} sub="HTTP ≥ 400 from Oracle" icon={Warning} accent="text-[#DC2626]" />
-          <KPI testid="kpi-saved-queries" label="Saved Queries" value={savedQueries.length} sub="Ready to replay" icon={BookmarkSimple} accent="text-gray-700" />
-          <KPI testid="kpi-active-schedules" label="Active Schedules" value={activeSchedules} sub={dueNow > 0 ? `${dueNow} due now` : "Auto-runs configured"} icon={Clock} accent={dueNow > 0 ? "text-orange-500" : "text-gray-700"} />
+          <KPI testid="kpi-total-runs" label="Total Agent Runs" value={stats.total} sub="All-time across tenant" icon={Robot}
+            accent="text-[#0020C2]" accentBg="bg-gradient-to-r from-[#0020C2] to-[#3B5BFF]" />
+          <KPI testid="kpi-success-runs" label="Successful" value={stats.success} sub={`${stats.total ? Math.round((stats.success / stats.total) * 100) : 0}% success rate`} icon={CheckCircle}
+            accent="text-emerald-600" accentBg="bg-gradient-to-r from-emerald-500 to-emerald-400" />
+          <KPI testid="kpi-failed-runs" label="Failed" value={stats.failed} sub="HTTP ≥ 400 from Oracle" icon={Warning}
+            accent="text-[#DC2626]" accentBg="bg-gradient-to-r from-[#DC2626] to-rose-400" />
+          <KPI testid="kpi-saved-queries" label="Saved Queries" value={savedQueries.length} sub="Ready to replay" icon={BookmarkSimple}
+            accent="text-amber-600" accentBg="bg-gradient-to-r from-amber-500 to-amber-300" />
+          <KPI testid="kpi-active-schedules" label="Active Schedules" value={activeSchedules} sub={dueNow > 0 ? `${dueNow} due now` : "Auto-runs configured"} icon={Clock}
+            accent={dueNow > 0 ? "text-orange-500" : "text-violet-600"} accentBg="bg-gradient-to-r from-violet-500 to-fuchsia-400" />
         </div>
 
         {/* Latest AI Insight spotlight (only when present) */}
@@ -188,7 +209,7 @@ export default function DashboardPage() {
 
         {/* Runs by agent + Upcoming automations */}
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-          <div className="lg:col-span-3 border border-gray-200 bg-white p-6" data-testid="dashboard-runs-by-agent">
+          <div className="lg:col-span-3 rounded-xl border border-gray-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow" data-testid="dashboard-runs-by-agent">
             <div className="flex items-center justify-between mb-4">
               <div>
                 <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">Agent Usage</div>
@@ -197,9 +218,11 @@ export default function DashboardPage() {
               <div className="text-xs font-mono text-gray-500">Last {records.length} records</div>
             </div>
             {runsByAgent.length === 0 ? (
-              <div className="text-sm text-gray-500 py-12 text-center border border-dashed border-gray-300">
-                {loading ? "Loading…" : "No agent runs yet — pick an agent from the sidebar to get started."}
-              </div>
+              <EmptyState
+                icon={Robot}
+                title={loading ? "Loading agent activity…" : "No agent runs yet"}
+                body={loading ? null : "Pick an agent from the sidebar to launch your first Oracle Fusion run."}
+              />
             ) : (
               <ResponsiveContainer width="100%" height={260}>
                 <BarChart data={runsByAgent} margin={{ top: 10, right: 10, left: 0, bottom: 30 }}>
@@ -207,15 +230,15 @@ export default function DashboardPage() {
                   <XAxis dataKey="label" stroke="#9CA3AF" tick={{ fontSize: 10, fontFamily: "JetBrains Mono" }}
                     interval={0} angle={-20} textAnchor="end" height={50} />
                   <YAxis stroke="#9CA3AF" tick={{ fontSize: 11, fontFamily: "JetBrains Mono" }} allowDecimals={false} />
-                  <Tooltip contentStyle={{ borderRadius: 0, border: "1px solid #D1D5DB", fontSize: 12 }} />
-                  <Bar dataKey="runs" fill="#0020C2" />
-                  <Bar dataKey="fail" fill="#DC2626" />
+                  <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid #E5E7EB", fontSize: 12, boxShadow: "0 4px 12px rgba(0,0,0,0.08)" }} />
+                  <Bar dataKey="runs" fill="#0020C2" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="fail" fill="#DC2626" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             )}
           </div>
 
-          <div className="lg:col-span-2 border border-gray-200 bg-white p-6" data-testid="dashboard-upcoming-automations">
+          <div className="lg:col-span-2 rounded-xl border border-gray-200 bg-white p-6 shadow-sm hover:shadow-md transition-shadow" data-testid="dashboard-upcoming-automations">
             <div className="flex items-center justify-between mb-4">
               <div>
                 <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">Automations</div>
@@ -226,20 +249,24 @@ export default function DashboardPage() {
               </Link>
             </div>
             {upcoming.length === 0 ? (
-              <div className="text-sm text-gray-500 py-12 text-center border border-dashed border-gray-300">
-                No active schedules yet.
-              </div>
+              <EmptyState
+                icon={Clock}
+                title="No active schedules yet"
+                body="Save a query from any agent then schedule it to run daily, weekly, or monthly."
+              />
             ) : (
               <ul className="space-y-3">
                 {upcoming.map((s) => (
-                  <li key={s.id} className="border-b border-gray-100 pb-3 last:border-b-0 last:pb-0" data-testid={`dashboard-upcoming-${s.id}`}>
+                  <li key={s.id} className="border-b border-gray-100 pb-3 last:border-b-0 last:pb-0 hover:bg-gray-50 -mx-2 px-2 rounded-md transition-colors" data-testid={`dashboard-upcoming-${s.id}`}>
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="text-sm font-bold text-gray-900 truncate">{s.label || AGENT_LABEL[s.agent_key] || s.agent_key}</div>
                         <div className="text-[11px] text-gray-500 font-mono mt-0.5">{cadenceText(s)}</div>
                       </div>
-                      <div className={`shrink-0 text-[11px] font-mono font-bold ${
-                        new Date(s.next_run_at).getTime() <= nowMs ? "text-orange-600" : "text-gray-700"
+                      <div className={`shrink-0 text-[11px] font-mono font-bold px-2 py-1 rounded-md ${
+                        new Date(s.next_run_at).getTime() <= nowMs
+                          ? "text-orange-700 bg-orange-50 ring-1 ring-orange-200"
+                          : "text-gray-700 bg-gray-100"
                       }`}>
                         {timeUntil(s.next_run_at)}
                       </div>
@@ -252,8 +279,8 @@ export default function DashboardPage() {
         </div>
 
         {/* Recent Agent Runs table */}
-        <div className="border border-gray-200 bg-white">
-          <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+        <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
+          <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between bg-gradient-to-r from-gray-50 to-white">
             <div>
               <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">Activity</div>
               <h3 className="text-xl font-black tracking-tight mt-0.5">Recent Agent Runs</h3>

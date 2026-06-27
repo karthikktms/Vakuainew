@@ -85,11 +85,29 @@ export default function AppLayout({ children }) {
   const { user, logout } = useAuth();
   const { launchAgent, agents, setSetupOpen } = useErp();
   const nav = useNavigate();
-  const [erpOpen, setErpOpen] = React.useState(true);
-  const [finOpen, setFinOpen] = React.useState(true);
-  const [almOpen, setAlmOpen] = React.useState(true);
-  const [treasuryOpen, setTreasuryOpen] = React.useState(true);
-  const [adminOpen, setAdminOpen] = React.useState(true);
+
+  // Sidebar group expand/collapse — collapsed by default, persisted to
+  // localStorage so the user's choice survives reloads & navigation.
+  const useGroup = (key) => {
+    const [open, setOpen] = React.useState(() => {
+      try { return localStorage.getItem(`sb:${key}`) === "1"; } catch { return false; }
+    });
+    const toggle = React.useCallback(() => {
+      setOpen((o) => {
+        const next = !o;
+        try { localStorage.setItem(`sb:${key}`, next ? "1" : "0"); } catch { /* ignore */ }
+        return next;
+      });
+    }, [key]);
+    return [open, toggle];
+  };
+  const [erpOpen, toggleErp] = useGroup("erp");
+  const [finOpen, toggleFin] = useGroup("fin");
+  const [almOpen, toggleAlm] = useGroup("alm");
+  const [treasuryOpen, toggleTreasury] = useGroup("treasury");
+  const [adminOpen, toggleAdmin] = useGroup("admin");
+  const [p2pOpen, toggleP2p] = useGroup("p2p");
+  const [epmOpen, toggleEpm] = useGroup("epm");
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   const closeMobile = () => setMobileOpen(false);
@@ -155,7 +173,7 @@ export default function AppLayout({ children }) {
             {isProductAdmin && canSee("admin") && (
               <div className="pb-3 mb-2 border-b border-white/10">
                 <button
-                  onClick={() => setAdminOpen((o) => !o)}
+                  onClick={toggleAdmin}
                   data-testid="admin-group-toggle"
                   className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 hover:text-white"
                 >
@@ -197,7 +215,7 @@ export default function AppLayout({ children }) {
             {canSee("erp_agents") && (
             <div>
               <button
-                onClick={() => setErpOpen((o) => !o)}
+                onClick={toggleErp}
                 data-testid="erp-agents-group-toggle"
                 className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 hover:text-white"
               >
@@ -231,30 +249,50 @@ export default function AppLayout({ children }) {
             {/* P2P Compliance group */}
             {canSee("p2p_compliance") && (
             <div className="pt-4 mt-2 border-t border-white/10" data-testid="p2p-group">
-              <div className="px-3 py-1.5 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 flex items-center gap-1.5">
-                <ShieldWarning size={11} weight="fill" className="text-amber-400" />
-                Procure to Pay Compliance
-              </div>
-              <NavLink to="/p2p-compliance" data-testid="nav-p2p-compliance"
-                className={navItemClass} onClick={closeMobile}>
-                <ShieldWarning size={16} weight="bold" />
-                <span>Compliance Agent</span>
-              </NavLink>
+              <button
+                onClick={toggleP2p}
+                data-testid="p2p-group-toggle"
+                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 hover:text-white"
+              >
+                <span className="flex items-center gap-2">
+                  <ShieldWarning size={14} weight="fill" className="text-amber-400" /> Procure to Pay
+                </span>
+                <CaretDown size={12} weight="bold" className={`transition-transform ${p2pOpen ? "" : "-rotate-90"}`} />
+              </button>
+              {p2pOpen && (
+                <div className="mt-1 space-y-0.5">
+                  <NavLink to="/p2p-compliance" data-testid="nav-p2p-compliance"
+                    className={navItemClass} onClick={closeMobile}>
+                    <ShieldWarning size={16} weight="bold" />
+                    <span>Compliance Agent</span>
+                  </NavLink>
+                </div>
+              )}
             </div>
             )}
 
             {/* EPM group */}
             {canSee("epm") && (
             <div className="pt-4 mt-2 border-t border-white/10" data-testid="epm-group">
-              <div className="px-3 py-1.5 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 flex items-center gap-1.5">
-                <ChartLineUp size={11} weight="fill" className="text-amber-400" />
-                EPM
-              </div>
-              <NavLink to="/epm/consolidation" data-testid="nav-epm-consolidation"
-                className={navItemClass} onClick={closeMobile}>
-                <ChartLineUp size={16} weight="bold" />
-                <span>Entity Consolidation</span>
-              </NavLink>
+              <button
+                onClick={toggleEpm}
+                data-testid="epm-group-toggle"
+                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 hover:text-white"
+              >
+                <span className="flex items-center gap-2">
+                  <ChartLineUp size={14} weight="fill" className="text-amber-400" /> EPM
+                </span>
+                <CaretDown size={12} weight="bold" className={`transition-transform ${epmOpen ? "" : "-rotate-90"}`} />
+              </button>
+              {epmOpen && (
+                <div className="mt-1 space-y-0.5">
+                  <NavLink to="/epm/consolidation" data-testid="nav-epm-consolidation"
+                    className={navItemClass} onClick={closeMobile}>
+                    <ChartLineUp size={16} weight="bold" />
+                    <span>Entity Consolidation</span>
+                  </NavLink>
+                </div>
+              )}
             </div>
             )}
 
@@ -262,7 +300,7 @@ export default function AppLayout({ children }) {
             {canSee("finance_efficiency") && (
             <div className="pt-4 mt-2 border-t border-white/10">
               <button
-                onClick={() => setFinOpen((o) => !o)}
+                onClick={toggleFin}
                 data-testid="finance-eff-group-toggle"
                 className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 hover:text-white"
               >
@@ -306,7 +344,7 @@ export default function AppLayout({ children }) {
             {canSee("telecom") && (
             <div className="pt-4 mt-2 border-t border-white/10">
               <button
-                onClick={() => setAlmOpen((o) => !o)}
+                onClick={toggleAlm}
                 data-testid="telecom-group-toggle"
                 className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 hover:text-white"
               >
@@ -352,7 +390,7 @@ export default function AppLayout({ children }) {
             {canSee("treasury") && (
             <div className="pt-4 mt-2 border-t border-white/10" data-testid="treasury-group">
               <button
-                onClick={() => setTreasuryOpen((o) => !o)}
+                onClick={toggleTreasury}
                 data-testid="treasury-group-toggle"
                 className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 hover:text-white"
               >

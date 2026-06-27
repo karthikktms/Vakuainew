@@ -125,6 +125,25 @@ const updateSeg = (draft, setDraft, i, k, v) => {
 };
 
 // ------------------------------------------------------ Oracle Pull Cards --
+// Small visual pill used inside the TB pull success card to show how many
+// rows shifted vs. the previous pull. Tones are mapped to Tailwind colour
+// scales so future palette changes are a one-line edit here.
+const DiffPill = ({ label, value, tone }) => {
+  const map = {
+    emerald: "bg-emerald-100 text-emerald-800 border-emerald-200",
+    amber:   "bg-amber-100 text-amber-800 border-amber-200",
+    slate:   "bg-slate-100 text-slate-700 border-slate-200",
+    red:     "bg-red-100 text-red-800 border-red-200",
+  };
+  return (
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] ${map[tone] || map.slate}`}
+          data-testid={`tb-diff-${label}`}>
+      <span className="font-mono font-semibold">{value}</span>
+      <span className="uppercase tracking-wider text-[9px]">{label}</span>
+    </span>
+  );
+};
+
 // Card shown at the top of the COA tab — single click pulls every Fusion COA
 // + linked Ledger via the live Oracle Fusion REST API.
 const OracleCoaPullCard = ({ pull, onPull }) => (
@@ -177,8 +196,24 @@ const OracleTbPullCard = ({ ledgers, onLoaded }) => {
     ledger_id: "", period: "", report_url: "",
     accounts_text: "",
     amount_type: "PTD", currency: "", period_name: "",
+    force_refresh: false,
+    catalog_root: "/Custom",
   });
   const [state, setState] = useState({ loading: false, result: null, error: null });
+  const [catalog, setCatalog] = useState({ loading: false, reports: [], error: null, elapsed_s: 0 });
+  const browseCatalog = async () => {
+    setCatalog({ loading: true, reports: [], error: null, elapsed_s: 0 });
+    try {
+      const { data } = await api.get("/epm/oracle/bip-reports",
+                                       { params: { root: form.catalog_root || "/Custom",
+                                                    depth: 2 } });
+      setCatalog({ loading: false, reports: data.reports || [],
+                    error: null, elapsed_s: data.elapsed_s || 0 });
+    } catch (e) {
+      setCatalog({ loading: false, reports: [],
+                    error: e?.response?.data?.detail || e.message, elapsed_s: 0 });
+    }
+  };
   const pull = async () => {
     setState({ loading: true, result: null, error: null });
     try {
@@ -191,7 +226,7 @@ const OracleTbPullCard = ({ ledgers, onLoaded }) => {
       if (form.mode === "report") {
         if (!form.report_url.trim()) {
           setState({ loading: false, result: null,
-                     error: "Paste the OTBI / BIP report URL." });
+                     error: "Paste the OTBI / BIP report URL or pick one from the dropdown." });
           return;
         }
         payload.report_url = form.report_url.trim();
@@ -205,8 +240,9 @@ const OracleTbPullCard = ({ ledgers, onLoaded }) => {
         payload.accounts = accounts;
         payload.amount_type = form.amount_type || "PTD";
       }
-      if (form.currency)    payload.currency = form.currency;
-      if (form.period_name) payload.period_name = form.period_name;
+      if (form.currency)     payload.currency = form.currency;
+      if (form.period_name)  payload.period_name = form.period_name;
+      if (form.force_refresh) payload.force_refresh = true;
       const { data } = await api.post("/epm/trial-balances/pull-oracle", payload);
       setState({ loading: false, result: data, error: null });
       onLoaded && onLoaded();
@@ -266,16 +302,52 @@ const OracleTbPullCard = ({ ledgers, onLoaded }) => {
 
           {form.mode === "report" ? (
             <>
+              {/* Auto-discovery: browse the BIP catalog and pick a report. */}
+              <div className="rounded border border-dashed border-[#0020C2]/30 bg-white/60 p-3 mb-3"
+                   data-testid="tb-bip-catalog">
+                <div className="flex items-center gap-2 mb-2">
+                  <label className="text-[10px] uppercase tracking-wider font-bold text-gray-500">Catalog root</label>
+                  <input value={form.catalog_root}
+                         onChange={(e) => setForm({ ...form, catalog_root: e.target.value })}
+                         data-testid="tb-catalog-root"
+                         className="border border-gray-300 px-2 py-1 text-[12px] font-mono w-64" />
+                  <button onClick={browseCatalog} disabled={catalog.loading}
+                          data-testid="tb-browse-catalog-btn"
+                          className="ml-2 inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#0020C2] border border-[#0020C2] px-3 py-1 hover:bg-blue-50 disabled:opacity-60">
+                    {catalog.loading ? "Browsing…" : "Browse Fusion catalog"}
+                  </button>
+                </div>
+                {catalog.reports.length > 0 && (
+                  <select onChange={(e) => setForm({ ...form, report_url: e.target.value })}
+                          value={form.report_url}
+                          data-testid="tb-catalog-dropdown"
+                          className="w-full border border-gray-300 px-2 py-1.5 text-[12px] bg-white">
+                    <option value="">— pick a TB report ({catalog.reports.length} found in {catalog.elapsed_s}s) —</option>
+                    {catalog.reports.map((r) => (
+                      <option key={r.absolute_path} value={r.run_url}>
+                        {r.name}  ·  {r.absolute_path}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {!catalog.loading && catalog.reports.length === 0 && (catalog.error || catalog.elapsed_s > 0) && (
+                  <div className={`text-[11px] ${catalog.error ? "text-red-700" : "text-gray-500"}`}>
+                    {catalog.error
+                      ? String(catalog.error)
+                      : `No TB-looking reports found under ${form.catalog_root}. Drill into a sub-folder and try again.`}
+                  </div>
+                )}
+              </div>
               <input placeholder="https://erp.example.com/xmlpserver/services/rest/v1/reports/.../run"
                      value={form.report_url}
                      onChange={(e) => setForm({ ...form, report_url: e.target.value })}
                      data-testid="tb-oracle-report-url"
                      className="w-full border border-gray-300 px-2 py-1.5 text-[12px] font-mono mb-2" />
               <div className="text-[10px] text-gray-500 mb-3">
-                Any OTBI analysis or BIP report that returns a flat TB
-                (CSV, JSON, or BIP-XML). Column headers can be any of:
-                account / debit / credit (plus optional company, cost_center,
-                intercompany, description). Headers are matched case-insensitively.
+                Pick from the dropdown above or paste any OTBI / BIP report
+                URL that returns a flat TB (CSV, JSON, or BIP-XML). Headers
+                matched case-insensitively (account / debit / credit + optional
+                company, cost_center, intercompany, description).
               </div>
             </>
           ) : (
@@ -293,6 +365,14 @@ const OracleTbPullCard = ({ ledgers, onLoaded }) => {
                   <option value="QTD">QTD · Quarter</option>
                   <option value="YTD">YTD · Year</option>
                 </select>
+                <label className="ml-auto inline-flex items-center gap-2 text-[11px] cursor-pointer select-none"
+                       data-testid="tb-force-refresh-label">
+                  <input type="checkbox" checked={form.force_refresh}
+                         onChange={(e) => setForm({ ...form, force_refresh: e.target.checked })}
+                         data-testid="tb-force-refresh"
+                         className="accent-[#0020C2]" />
+                  <span className="text-gray-700">Force refresh (bypass 1-hour cache)</span>
+                </label>
               </div>
             </>
           )}
@@ -301,7 +381,8 @@ const OracleTbPullCard = ({ ledgers, onLoaded }) => {
             <span className="text-[10px] text-gray-500">
               {form.mode === "report"
                 ? "Sends one authenticated GET to your report URL."
-                : `Detail mode · ${form.currency || "ledger currency"} · ${form.amount_type}`}
+                : `Detail mode · ${form.currency || "ledger currency"} · ${form.amount_type}` +
+                  (form.force_refresh ? " · cache bypassed" : " · cached accounts reused")}
             </span>
             <button onClick={pull} disabled={state.loading}
                     data-testid="tb-pull-oracle-btn"
@@ -327,6 +408,22 @@ const OracleTbPullCard = ({ ledgers, onLoaded }) => {
               {state.result.balanced ? "balanced" : "UNBALANCED"}
             </span>
           </div>
+          {/* Incremental-refresh diff vs the previous pull. */}
+          {state.result.diff && (state.result.previous_pull_at || state.result.cache_reused > 0) && (
+            <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px]"
+                 data-testid="tb-pull-diff">
+              <span className="text-emerald-800 font-semibold">Δ since last pull:</span>
+              <DiffPill label="new"       value={state.result.diff.new}       tone="emerald" />
+              <DiffPill label="changed"   value={state.result.diff.changed}   tone="amber" />
+              <DiffPill label="unchanged" value={state.result.diff.unchanged} tone="slate" />
+              <DiffPill label="removed"   value={state.result.diff.removed}   tone="red" />
+              {state.result.cache_reused > 0 && (
+                <span className="text-[10px] text-gray-500">
+                  · {state.result.cache_reused} account{state.result.cache_reused === 1 ? "" : "s"} served from cache
+                </span>
+              )}
+            </div>
+          )}
           {(state.result.fetch_errors || []).length > 0 && (
             <div className="mt-2 text-[11px] text-amber-800">
               {state.result.fetch_errors.length} warning{state.result.fetch_errors.length === 1 ? "" : "s"} —

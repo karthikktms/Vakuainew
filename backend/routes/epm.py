@@ -12,6 +12,7 @@ Collections (all tenant-tagged):
 """
 from datetime import datetime, timezone
 from typing import Optional
+import hashlib
 
 import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException
@@ -19,6 +20,47 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 from oracle_epm_client import resolve_oracle_auth, fusion_get, fusion_get_all
 from oracle_otbi import parse_report
 from oracle_epm_client import _VERIFY_ORACLE_SSL
+from oracle_bip_catalog import list_tb_reports
+
+
+# Per-account cache TTL (seconds). When the operator re-pulls a TB in
+# per-account mode, accounts touched within this window are served from the
+# previous TB row rather than re-fetched from Fusion. ``force_refresh=true`` in
+# the body bypasses the cache.
+_TB_CACHE_TTL_SECONDS = 60 * 60  # 1 hour
+
+
+def _line_hash(line: dict) -> str:
+    """Stable content hash of a TB line — same hash means the row didn't
+    change since the last pull. We ignore mutable per-row metadata (id, tb_id,
+    tenant_id) and hash only the financial-meaningful fields."""
+    payload = "|".join(str(line.get(k, "")) for k in (
+        "company", "cost_center", "intercompany", "account",
+        "sub_account", "description", "debit", "credit",
+    ))
+    return hashlib.sha1(payload.encode()).hexdigest()
+
+
+def _diff_lines(prev_lines: list[dict], new_lines: list[dict]) -> dict:
+    """Compare two lists of TB lines and return a diff stat block.
+
+    Keying: ``(company, cost_center, intercompany, account, sub_account)``.
+    Returned dict::
+
+        {new: int, changed: int, unchanged: int, removed: int}
+    """
+    def _key(l):
+        return (l.get("company", ""), l.get("cost_center", ""),
+                l.get("intercompany", ""), l.get("account", ""),
+                l.get("sub_account", ""))
+    prev = {_key(l): _line_hash(l) for l in prev_lines}
+    new = {_key(l): _line_hash(l) for l in new_lines}
+    new_count = sum(1 for k in new if k not in prev)
+    changed = sum(1 for k in new if k in prev and prev[k] != new[k])
+    unchanged = sum(1 for k in new if k in prev and prev[k] == new[k])
+    removed = sum(1 for k in prev if k not in new)
+    return {"new": new_count, "changed": changed,
+            "unchanged": unchanged, "removed": removed}
 
 
 def _tid(user: dict) -> str:
@@ -188,6 +230,52 @@ def register(api: APIRouter, db, get_current_user, *, new_id,
         return {"ok": True}
 
     # ===== Oracle Fusion live connector =======================================
+    @api.get("/epm/oracle/bip-reports")
+    async def list_bip_reports(
+        q: str = "",
+        root: str = "/Custom",
+        depth: int = 3,
+        user: dict = Depends(get_current_user),
+    ):
+        """Browse the operator's BI Publisher catalog and return reports whose
+        name looks like a Trial Balance. The frontend uses this to populate
+        the report-URL dropdown — so the operator picks instead of pasting.
+
+        Query:
+          q     — extra keyword filter applied after the default TB keywords.
+          root  — catalog root to start from (default ``/Custom``).
+          depth — max sub-folder depth (default 3).
+
+        Returns ``{reports: [{name, absolute_path, run_url, last_modified, owner}]}``.
+        On a fully fresh Fusion sandbox this typically returns 0–5 hits and
+        completes in a few seconds. On a populated production catalog with
+        hundreds of folders the walk is bounded at 200 folders.
+        """
+        base, u, p = await resolve_oracle_auth(
+            db, user, jwt_secret=jwt_secret,
+            env_base=oracle_base, env_user=oracle_user, env_pass=oracle_pass)
+        kws = None
+        if q.strip():
+            # Lowercase, pad with spaces for the same word-boundary matching
+            # the helper applies internally.
+            extra = tuple(k.strip().lower() for k in q.split(",") if k.strip())
+            from oracle_bip_catalog import DEFAULT_TB_KEYWORDS
+            kws = DEFAULT_TB_KEYWORDS + extra
+        try:
+            import time
+            start = time.monotonic()
+            reports = await list_tb_reports(
+                base, u, p, root_folder=root, max_depth=max(1, min(depth, 6)),
+                keywords=kws, verify_ssl=_VERIFY_ORACLE_SSL)
+            elapsed = round(time.monotonic() - start, 2)
+        except HTTPException:
+            raise
+        return {"root": root, "depth": depth, "count": len(reports),
+                "reports": reports, "elapsed_s": elapsed,
+                "hint": ("Tip: if the dropdown is empty, drill in by setting "
+                         "`root` to the folder where your TB report lives, "
+                         "e.g. /Custom/Finance/Reports.")}
+
     @api.post("/epm/coa/pull-oracle")
     async def pull_coa_from_oracle(body: dict = Body(default={}),
                                     user: dict = Depends(get_current_user)):
@@ -333,6 +421,14 @@ def register(api: APIRouter, db, get_current_user, *, new_id,
             mode (default ``Detail``), path (default
             ``/fscmRestApi/resources/11.13.18.05/ledgerBalances``)
             period_name (optional, default derived ``Apr-26`` from ``2026-04``)
+            force_refresh (optional, default ``false``): when omitted or
+              false, accounts whose previous pull is younger than 60 minutes
+              are reused from cache (no Fusion call). Pass ``true`` to bypass
+              the cache and re-fetch every account.
+
+        Both modes return diff stats in ``diff`` (``new`` / ``changed`` /
+        ``unchanged`` / ``removed``) so the UI can show what moved between
+        the previous pull and this one.
         """
         tid = _tid(user)
         ledger_id = body.get("ledger_id")
@@ -375,6 +471,30 @@ def register(api: APIRouter, db, get_current_user, *, new_id,
         lines: list[dict] = []
         errors: list[dict] = []
         fetch_mode = "report" if report_url else "per_account"
+        force_refresh = bool(body.get("force_refresh"))
+        # Pull previous lines (for diff + per-account cache reuse).
+        prev_header = await db.epm_trial_balances.find_one(
+            {"tenant_id": tid, "ledger_id": ledger_id,
+             "period": period, "source": "oracle"})
+        prev_lines: list[dict] = []
+        prev_line_index: dict[str, dict] = {}
+        if prev_header:
+            prev_lines = await db.epm_trial_balance_lines.find(
+                {"tb_id": prev_header["id"], "tenant_id": tid},
+                {"_id": 0}).to_list(50000)
+            # For per-account caching we key by the requested combo, which the
+            # original pull stored in the ``account`` field.
+            prev_line_index = {l["account"]: l for l in prev_lines}
+        cached_at = (prev_header or {}).get("uploaded_at", "")
+        cache_fresh = False
+        if cached_at and not force_refresh:
+            try:
+                ts = datetime.fromisoformat(cached_at)
+                age = (datetime.now(timezone.utc) - ts).total_seconds()
+                cache_fresh = age < _TB_CACHE_TTL_SECONDS
+            except ValueError:
+                cache_fresh = False
+        cache_reused: list[str] = []
 
         if report_url:
             # OTBI / BIP report path: one authenticated GET, then parse.
@@ -399,9 +519,17 @@ def register(api: APIRouter, db, get_current_user, *, new_id,
             except httpx.ConnectError as e:
                 raise HTTPException(502, f"Cannot reach OTBI/BIP report URL: {e}") from e
         else:
-            # Per-account-combination path (original behaviour).
+            # Per-account-combination path. With incremental refresh enabled
+            # (the default), accounts whose cached line is younger than
+            # _TB_CACHE_TTL_SECONDS are reused — Fusion isn't hit again. Send
+            # ``force_refresh: true`` to bypass the cache entirely.
             url = base.rstrip("/") + path
             for combo in accounts:
+                if cache_fresh and combo in prev_line_index:
+                    lines.append({k: v for k, v in prev_line_index[combo].items()
+                                   if k not in ("id", "tb_id", "tenant_id")})
+                    cache_reused.append(combo)
+                    continue
                 finder = (f"AccountBalanceFinder;"
                           f"accountCombination={combo},"
                           f"accountingPeriod={period_name},"
@@ -443,13 +571,13 @@ def register(api: APIRouter, db, get_current_user, *, new_id,
                         "credit": credit,
                     })
 
+        # Compute the incremental-refresh diff vs the previous pull.
+        diff = _diff_lines(prev_lines, lines)
+
         # Upsert TB header (one per ledger+period+source=oracle)
         total_dr = sum(l["debit"] for l in lines)
         total_cr = sum(l["credit"] for l in lines)
-        existing_header = await db.epm_trial_balances.find_one(
-            {"tenant_id": tid, "ledger_id": ledger_id,
-             "period": period, "source": "oracle"})
-        tb_id = (existing_header or {}).get("id") or new_id()
+        tb_id = (prev_header or {}).get("id") or new_id()
         header = {
             "id":          tb_id,
             "tenant_id":   tid,
@@ -470,6 +598,12 @@ def register(api: APIRouter, db, get_current_user, *, new_id,
             "fetch_mode": fetch_mode,
             "report_url": report_url if report_url else "",
             "fetch_errors": errors,
+            # Incremental-refresh telemetry — the UI surfaces these so the
+            # operator can see what changed since the previous pull.
+            "diff":             diff,
+            "cache_reused":     len(cache_reused),
+            "force_refresh":    force_refresh,
+            "previous_pull_at": (prev_header or {}).get("uploaded_at", ""),
         }
         await db.epm_trial_balances.update_one(
             {"id": tb_id, "tenant_id": tid}, {"$set": header}, upsert=True)

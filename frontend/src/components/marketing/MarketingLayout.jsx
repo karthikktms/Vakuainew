@@ -56,14 +56,14 @@ export default function MarketingLayout({ children }) {
           </div>
         </div>
 
-        {/* Nav */}
-        <header className="sticky top-0 z-50 bg-[#0B1733] border-b border-white/10 shadow-[0_2px_12px_rgba(11,23,51,0.18)]">
+        {/* Nav — cream-glass treatment so it composes with the pastel hero */}
+        <header className="sticky top-0 z-50 bg-[#FFFDF7]/85 backdrop-blur-md border-b border-[#0B1733]/10 shadow-[0_1px_0_rgba(11,23,51,0.04)]">
           <div className="max-w-7xl mx-auto px-6 lg:px-8 h-16 flex items-center justify-between">
             <Link to="/" className="flex items-center gap-2.5" data-testid="brand-home-link">
               <img src="/vaku-logo.png" alt="Vaku" className="h-12 w-12 rounded-lg object-cover" />
               <div className="leading-none">
-                <div className="font-black text-lg tracking-tight text-white">Vaku</div>
-                <div className="text-[9px] font-mono tracking-[0.18em] uppercase text-[#C9A84C]">The Only AI for your organization</div>
+                <div className="font-black text-lg tracking-tight text-[#0B1733]">Vaku</div>
+                <div className="text-[9px] font-mono tracking-[0.18em] uppercase text-[#9B7B2E]">The Only AI for your organization</div>
               </div>
             </Link>
 
@@ -71,32 +71,32 @@ export default function MarketingLayout({ children }) {
               {NAV.map((n) => (
                 <NavLink key={n.to} to={n.to} end={n.to === "/"} data-testid={n.testid}
                   className={({ isActive }) =>
-                    `text-sm font-medium transition-colors ${isActive ? "text-[#C9A84C]" : "text-white/85 hover:text-[#C9A84C]"}`}>
+                    `text-sm font-medium transition-colors ${isActive ? "text-[#9B7B2E]" : "text-[#0B1733]/75 hover:text-[#9B7B2E]"}`}>
                   {n.label}
                 </NavLink>
               ))}
             </nav>
 
             <div className="hidden md:flex items-center gap-3">
-              <Link to="/login" data-testid="nav-login" className="text-sm font-semibold text-white/90 hover:text-[#C9A84C] transition-colors">Login</Link>
+              <Link to="/login" data-testid="nav-login" className="text-sm font-semibold text-[#0B1733]/80 hover:text-[#9B7B2E] transition-colors">Login</Link>
               <button onClick={openDemo} data-testid="nav-book-demo-button"
-                className="bg-[#C9A84C] text-[#0B1733] rounded-none px-5 py-2.5 text-sm font-semibold hover:bg-[#D8B65A] transition-colors">
+                className="bg-[#0B1733] text-white rounded-full px-5 py-2.5 text-sm font-semibold hover:bg-[#0020C2] transition-colors shadow-[0_4px_14px_rgba(11,23,51,0.18)]">
                 Book a Demo
               </button>
             </div>
 
-            <button className="md:hidden text-white" onClick={() => setMobileOpen((o) => !o)} data-testid="nav-mobile-toggle">
+            <button className="md:hidden text-[#0B1733]" onClick={() => setMobileOpen((o) => !o)} data-testid="nav-mobile-toggle">
               {mobileOpen ? <X size={22} /> : <List size={22} />}
             </button>
           </div>
           {mobileOpen && (
-            <div className="md:hidden border-t border-white/10 bg-[#0B1733] px-6 py-4 space-y-3">
+            <div className="md:hidden border-t border-[#0B1733]/10 bg-[#FFFDF7] px-6 py-4 space-y-3">
               {NAV.map((n) => (
                 <NavLink key={n.to} to={n.to} end={n.to === "/"} onClick={() => setMobileOpen(false)}
-                  className="block text-sm font-medium text-white/90" data-testid={`m-${n.testid}`}>{n.label}</NavLink>
+                  className="block text-sm font-medium text-[#0B1733]/85 hover:text-[#9B7B2E]" data-testid={`m-${n.testid}`}>{n.label}</NavLink>
               ))}
-              <Link to="/login" className="block text-sm font-semibold text-white/90" data-testid="m-nav-login">Login</Link>
-              <button onClick={() => { setMobileOpen(false); openDemo(); }} className="w-full bg-[#C9A84C] text-[#0B1733] px-5 py-2.5 text-sm font-semibold" data-testid="m-nav-book-demo">Book a Demo</button>
+              <Link to="/login" className="block text-sm font-semibold text-[#0B1733]/85" data-testid="m-nav-login">Login</Link>
+              <button onClick={() => { setMobileOpen(false); openDemo(); }} className="w-full bg-[#0B1733] text-white rounded-full px-5 py-2.5 text-sm font-semibold" data-testid="m-nav-book-demo">Book a Demo</button>
             </div>
           )}
         </header>

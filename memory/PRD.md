@@ -15,6 +15,22 @@
 - **CFO / Reviewer** — reads dashboard KPIs, audit ledger.
 
 
+## Implemented (Feb 2026 — fork: strict three-colour marketing refresh)
+- **Marketing palette lockdown — Navy / Gold / Green only (Feb 2026)** — Removed the entire pastel band system (`#F9F3EA`, `#ECF1E6`, `#E6ECF6`, `#F4EBE0`, `#F1EAF1`, `#E4EFEB`, `#FFFDF7`) and the old gold `#9B7B2E` / indigo `#0020C2` across every marketing surface. New palette is strictly:
+  - Navy `#0B1E3F` (primary ink, dark bands, primary CTAs)
+  - Gold `#C8A24B` (italic accents, eyebrows, hover state, brand pill icons)
+  - Green `#1F6B4A` (status dots/badges only)
+  - White (neutral surface)
+- **Files touched**: `components/marketing/editorial.jsx`, `components/marketing/MarketingLayout.jsx`, `components/marketing/DemoModal.jsx`, `pages/marketing/HomePage.jsx`, `pages/marketing/ProductsPage.jsx`, `pages/marketing/UseCasesPage.jsx`, `pages/marketing/PartnersPage.jsx`.
+- **Copy & component removals** (per user-uploaded reference doc):
+  - Removed top "Deploy Vakuai on your cloud of choice" cloud-host strip from `MarketingLayout`.
+  - Removed "The Only AI for your organization" tagline (logo subtitle + hero badge + footer); replaced with "AI for finance".
+  - Removed "Watch 90s Tour" link and "Get the deck" button from HomePage hero (DeckDownloadModal import dropped).
+  - Replaced "SAP S/4HANA" with "Oracle EBS" in HomePage `INTEGRATIONS` list and `HeroNetwork` orbit chips.
+- **New "Companies are using Vaku AI for…" section** — navy band on HomePage with an 8-card grid covering Reconciliation, Month-End Close, FP&A Forecasting, AP Automation, AR Collections, Variance Analysis, Document Intelligence, Compliance Monitoring. Each card has a gold icon pill and a green "LIVE" status dot.
+- **Verification**: lint clean on `pages/marketing` and `components/marketing`; screenshots captured for `/`, `/products`, `/use-cases`, `/partners` — three-colour palette confirmed end-to-end.
+
+
 ## Implemented (Jun 2026 — fork)
 - **Telecom Dashboards → DB-backed Real-Data Endpoints (Feb 2026)** — Replaced the 4 hardcoded mock-data Telecom endpoints with DB-backed, tenant-scoped collections:
   - New collections: `telecom_finance_bss`, `telecom_revenue_assurance`, `telecom_spectrum`, `telecom_slicing` — each carries `{tenant_id, kpis/summary/..., is_seed, updated_at, updated_by}`.

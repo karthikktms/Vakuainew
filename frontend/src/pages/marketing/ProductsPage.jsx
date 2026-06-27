@@ -48,43 +48,46 @@ export default function ProductsPage() {
         sub="Intelligent agents that understand, automate and optimize your entire financial operations stack — connected directly to Oracle Fusion, Oracle EBS, Microsoft Dynamics 365 and IFS.">
         <div className="flex flex-wrap gap-3">
           <button onClick={openDemo} data-testid="products-book-demo"
-            className="group bg-[#0B1733] text-white rounded-full px-7 py-3.5 font-semibold transition-all hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(11,23,51,0.20)] inline-flex items-center gap-2">
+            className="group rounded-full px-7 py-3.5 font-semibold text-white transition-all hover:-translate-y-0.5 inline-flex items-center gap-2"
+            style={{ background: "#0B1E3F", boxShadow: "0 12px 32px rgba(11,30,63,0.20)" }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = "#C8A24B")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "#0B1E3F")}>
             Book a Demo <ArrowRight size={18} weight="bold" className="group-hover:translate-x-1 transition-transform" />
           </button>
           <Link to="/use-cases" data-testid="products-use-cases"
-            className="bg-white/60 backdrop-blur-md text-[#0B1733] border border-[#0B1733]/15 rounded-full px-7 py-3.5 font-semibold hover:bg-white hover:border-[#0B1733]/30 transition-all inline-flex items-center gap-2">
-            View use cases
+            className="bg-white rounded-full px-7 py-3.5 font-semibold inline-flex items-center gap-2 transition-all"
+            style={{ color: "#0B1E3F", border: "1px solid rgba(11,30,63,0.20)" }}>
+            View use cases <ArrowRight size={16} weight="bold" />
           </Link>
         </div>
       </EditorialHero>
 
-      {/* Five core capabilities — sand parchment */}
-      <section className="py-24 sm:py-32 border-t"
-               style={{ background: "#F4EBE0", borderColor: "rgba(11,23,51,0.10)" }}>
+      {/* Five core capabilities — white, navy, gold accents */}
+      <section className="py-24 sm:py-32 border-t bg-white"
+               style={{ borderColor: "rgba(11,30,63,0.10)" }}>
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <SectionHeader eyebrow="Five core capabilities · full finance coverage"
             title="Built for the modern" italic="finance back office." />
           <motion.div className="space-y-px rounded-2xl overflow-hidden"
-            style={{ background: "rgba(11,23,51,0.06)", border: "1px solid rgba(11,23,51,0.12)" }}
+            style={{ background: "rgba(11,30,63,0.06)", border: "1px solid rgba(11,30,63,0.12)" }}
             initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-80px" }}
             variants={stagger}>
             {CAPS.map(({ icon: Icon, t, d, f }) => (
               <motion.div key={t} variants={fadeUp}
-                className="p-8 md:p-12 grid md:grid-cols-[1fr_1fr] gap-10 transition-colors"
-                style={{ background: "#FFFBF3" }}
+                className="p-8 md:p-12 grid md:grid-cols-[1fr_1fr] gap-10 transition-colors bg-white"
                 data-testid={`product-${t.replace(/\s+/g, '-').toLowerCase()}`}>
                 <div>
                   <div className="inline-flex items-center justify-center w-14 h-14 rounded-xl"
-                       style={{ background: "rgba(155,123,46,0.12)", border: "1px solid rgba(155,123,46,0.40)", color: "#9B7B2E" }}>
+                       style={{ background: "rgba(200,162,75,0.12)", border: "1px solid rgba(200,162,75,0.40)", color: "#C8A24B" }}>
                     <Icon size={22} weight="duotone" />
                   </div>
-                  <h3 className="font-serif text-3xl sm:text-4xl font-medium tracking-tight mt-5" style={{ color: "#0B1733" }}>{t}</h3>
-                  <p className="font-light mt-4 leading-relaxed" style={{ color: "rgba(11,23,51,0.66)" }}>{d}</p>
+                  <h3 className="font-serif text-3xl sm:text-4xl font-medium tracking-tight mt-5" style={{ color: "#0B1E3F" }}>{t}</h3>
+                  <p className="font-light mt-4 leading-relaxed" style={{ color: "rgba(11,30,63,0.66)" }}>{d}</p>
                 </div>
                 <ul className="grid sm:grid-cols-2 gap-3 self-center">
                   {f.map((x) => (
-                    <li key={x} className="flex gap-2.5 text-sm" style={{ color: "rgba(11,23,51,0.78)" }}>
-                      <Check size={16} weight="bold" className="shrink-0 mt-0.5" style={{ color: "#9B7B2E" }} /> {x}
+                    <li key={x} className="flex gap-2.5 text-sm" style={{ color: "rgba(11,30,63,0.78)" }}>
+                      <Check size={16} weight="bold" className="shrink-0 mt-0.5" style={{ color: "#1F6B4A" }} /> {x}
                     </li>
                   ))}
                 </ul>
@@ -94,30 +97,38 @@ export default function ProductsPage() {
         </div>
       </section>
 
-      {/* Product suite — periwinkle */}
+      {/* Product suite — navy band */}
       <section className="py-24 sm:py-32 border-t"
-               style={{ background: "#E6ECF6", borderColor: "rgba(11,23,51,0.10)" }}>
+               style={{ background: "#0B1E3F", borderColor: "rgba(11,30,63,0.10)" }}>
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <SectionHeader eyebrow="Product suite"
-            title="Purpose-built for every" italic="finance function." />
+          <Reveal className="max-w-3xl mb-16">
+            <Overline>Product suite</Overline>
+            <h2 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-light tracking-tight mt-4 leading-[1.05] text-white">
+              Purpose-built for every <span className="italic" style={{ color: "#C8A24B" }}>finance function.</span>
+            </h2>
+          </Reveal>
           <motion.div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5"
             initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-80px" }} variants={stagger}>
             {SUITE.map(([t, d, stat]) => (
-              <motion.div key={t} variants={fadeUp}>
-                <GlassCard testid={`suite-${t.replace(/\s+/g, '-').toLowerCase()}`}>
-                  <h3 className="font-serif text-2xl font-medium" style={{ color: "#0B1733" }}>{t}</h3>
-                  <p className="text-sm font-light mt-3 leading-relaxed" style={{ color: "rgba(11,23,51,0.66)" }}>{d}</p>
-                  <div className="mt-6 font-mono font-bold text-sm tracking-wider" style={{ color: "#9B7B2E" }}>{stat}</div>
-                </GlassCard>
+              <motion.div key={t} variants={fadeUp}
+                data-testid={`suite-${t.replace(/\s+/g, '-').toLowerCase()}`}
+                className="rounded-2xl p-8 transition-all hover:-translate-y-1"
+                style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(200,162,75,0.30)" }}>
+                <h3 className="font-serif text-2xl font-medium text-white">{t}</h3>
+                <p className="text-sm font-light mt-3 leading-relaxed text-white/70">{d}</p>
+                <div className="mt-6 inline-flex items-center gap-2 font-mono font-bold text-sm tracking-wider" style={{ color: "#1F6B4A" }}>
+                  <span className="inline-block w-1.5 h-1.5 rounded-full" style={{ background: "#1F6B4A" }} />
+                  {stat}
+                </div>
               </motion.div>
             ))}
           </motion.div>
         </div>
       </section>
 
-      {/* How it works — mint */}
-      <section className="py-24 sm:py-32 border-t"
-               style={{ background: "#E4EFEB", borderColor: "rgba(11,23,51,0.10)" }}>
+      {/* How it works — white */}
+      <section className="py-24 sm:py-32 border-t bg-white"
+               style={{ borderColor: "rgba(11,30,63,0.10)" }}>
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <SectionHeader eyebrow="How Vaku works"
             title="From data to decision in" italic="three steps." />
@@ -125,9 +136,9 @@ export default function ProductsPage() {
             {STEPS.map(([n, t, d], i) => (
               <Reveal key={n} delay={i * 0.1}>
                 <GlassCard className="h-full">
-                  <div className="font-serif text-5xl font-light" style={{ color: "rgba(155,123,46,0.78)" }}>{n}</div>
-                  <h3 className="font-serif text-2xl font-medium mt-4" style={{ color: "#0B1733" }}>{t}</h3>
-                  <p className="text-sm font-light mt-3 leading-relaxed" style={{ color: "rgba(11,23,51,0.66)" }}>{d}</p>
+                  <div className="font-serif text-5xl font-light" style={{ color: "rgba(200,162,75,0.85)" }}>{n}</div>
+                  <h3 className="font-serif text-2xl font-medium mt-4" style={{ color: "#0B1E3F" }}>{t}</h3>
+                  <p className="text-sm font-light mt-3 leading-relaxed" style={{ color: "rgba(11,30,63,0.66)" }}>{d}</p>
                 </GlassCard>
               </Reveal>
             ))}
@@ -135,20 +146,23 @@ export default function ProductsPage() {
         </div>
       </section>
 
-      {/* Cream CTA */}
-      <section className="bg-[#FFFDF7] py-24 sm:py-28 border-t border-[#0B1733]/10">
+      {/* White CTA */}
+      <section className="bg-white py-24 sm:py-28 border-t" style={{ borderColor: "rgba(11,30,63,0.10)" }}>
         <div className="max-w-5xl mx-auto px-6 lg:px-8 text-center">
           <Reveal>
-            <div className="text-[11px] font-mono uppercase tracking-[0.25em] font-semibold text-[#0020C2]">Ready when you are</div>
-            <h3 className="mt-6 font-serif text-4xl sm:text-5xl lg:text-6xl font-light tracking-tighter text-[#0B1733] leading-[1.02]">
-              See it run on <span className="italic text-[#9B7B2E]">your data</span>.
+            <div className="text-[11px] font-mono uppercase tracking-[0.25em] font-semibold" style={{ color: "#C8A24B" }}>Ready when you are</div>
+            <h3 className="mt-6 font-serif text-4xl sm:text-5xl lg:text-6xl font-light tracking-tighter leading-[1.02]" style={{ color: "#0B1E3F" }}>
+              See it run on <span className="italic" style={{ color: "#C8A24B" }}>your data</span>.
             </h3>
-            <p className="mt-6 text-lg text-[#0B1733]/70 font-light max-w-xl mx-auto">
+            <p className="mt-6 text-lg font-light max-w-xl mx-auto" style={{ color: "rgba(11,30,63,0.70)" }}>
               We&apos;ll plug into a sandbox of your ERP and execute one workflow end-to-end during the first 30-minute demo.
             </p>
             <div className="mt-8">
               <button onClick={openDemo} data-testid="products-cta-demo"
-                className="group bg-[#0B1733] text-white rounded-full px-8 py-4 font-semibold hover:bg-[#0020C2] transition-all hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(11,23,51,0.25)] inline-flex items-center gap-2">
+                className="group rounded-full px-8 py-4 font-semibold transition-all hover:-translate-y-0.5 inline-flex items-center gap-2 text-white"
+                style={{ background: "#0B1E3F", boxShadow: "0 12px 32px rgba(11,30,63,0.25)" }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = "#C8A24B")}
+                onMouseLeave={(e) => (e.currentTarget.style.background = "#0B1E3F")}>
                 Schedule a Demo <ArrowRight size={18} weight="bold" className="group-hover:translate-x-1 transition-transform" />
               </button>
             </div>

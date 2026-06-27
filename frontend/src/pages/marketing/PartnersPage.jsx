@@ -29,8 +29,9 @@ export default function PartnersPage() {
         sub="Vaku integrates natively with leading ERP and EPM platforms and partners with the firms that implement them. Read and write directly — no CSV exports, no sync delays."
       />
 
-      {/* ERP integration partners */}
-      <section className="bg-[#0B1733] py-24 sm:py-32 border-t border-white/10">
+      {/* ERP integration partners — sand parchment */}
+      <section className="py-24 sm:py-32 border-t"
+               style={{ background: "#F4EBE0", borderColor: "rgba(11,23,51,0.10)" }}>
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <SectionHeader eyebrow="Integration partners"
             title="Native connectors for the platforms you" italic="already use." />
@@ -40,13 +41,14 @@ export default function PartnersPage() {
               <motion.div key={e.n} variants={fadeUp}>
                 <GlassCard testid={`partner-erp-${e.n.replace(/\s+/g, '-').toLowerCase()}`}>
                   <div className="flex items-center gap-3">
-                    <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-[#C9A84C]/10 border border-[#C9A84C]/30 text-[#C9A84C]">
+                    <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl"
+                         style={{ background: "rgba(155,123,46,0.12)", border: "1px solid rgba(155,123,46,0.40)", color: "#9B7B2E" }}>
                       <Cube size={20} weight="duotone" />
                     </div>
-                    <h3 className="font-serif text-2xl font-medium text-white">{e.n}</h3>
+                    <h3 className="font-serif text-2xl font-medium" style={{ color: "#0B1733" }}>{e.n}</h3>
                   </div>
-                  <p className="text-sm text-white/65 mt-4 leading-relaxed font-light">{e.d}</p>
-                  <div className="mt-5 inline-flex items-center gap-2 text-xs font-mono uppercase tracking-[0.2em] text-[#C9A84C]">
+                  <p className="text-sm mt-4 leading-relaxed font-light" style={{ color: "rgba(11,23,51,0.66)" }}>{e.d}</p>
+                  <div className="mt-5 inline-flex items-center gap-2 text-xs font-mono uppercase tracking-[0.2em]" style={{ color: "#9B7B2E" }}>
                     <ArrowsClockwise size={14} weight="bold" /> Read &amp; write
                   </div>
                 </GlassCard>
@@ -56,8 +58,9 @@ export default function PartnersPage() {
         </div>
       </section>
 
-      {/* Alliance program tiers */}
-      <section className="bg-[#0B1733] py-24 sm:py-32 border-t border-white/10">
+      {/* Alliance tiers — mint */}
+      <section className="py-24 sm:py-32 border-t"
+               style={{ background: "#E4EFEB", borderColor: "rgba(11,23,51,0.10)" }}>
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <SectionHeader eyebrow="Alliance program"
             title="Partner with" italic="Vaku." />
@@ -66,11 +69,12 @@ export default function PartnersPage() {
             {TIERS.map(({ icon: Icon, t, d }) => (
               <motion.div key={t} variants={fadeUp}>
                 <GlassCard testid={`partner-tier-${t.replace(/\s+/g, '-').toLowerCase()}`} className="h-full">
-                  <div className="inline-flex items-center justify-center w-14 h-14 rounded-xl bg-[#C9A84C]/10 border border-[#C9A84C]/30 text-[#C9A84C]">
+                  <div className="inline-flex items-center justify-center w-14 h-14 rounded-xl"
+                       style={{ background: "rgba(155,123,46,0.12)", border: "1px solid rgba(155,123,46,0.40)", color: "#9B7B2E" }}>
                     <Icon size={22} weight="duotone" />
                   </div>
-                  <h3 className="font-serif text-2xl font-medium text-white mt-5">{t}</h3>
-                  <p className="text-sm text-white/65 mt-3 leading-relaxed font-light">{d}</p>
+                  <h3 className="font-serif text-2xl font-medium mt-5" style={{ color: "#0B1733" }}>{t}</h3>
+                  <p className="text-sm mt-3 leading-relaxed font-light" style={{ color: "rgba(11,23,51,0.66)" }}>{d}</p>
                 </GlassCard>
               </motion.div>
             ))}
@@ -79,13 +83,13 @@ export default function PartnersPage() {
       </section>
 
       {/* Application form on cream — high contrast */}
-      <section className="bg-[#FFFEFB] py-24 sm:py-32 border-t border-[#0B1733]/10">
+      <section className="bg-[#FFFDF7] py-24 sm:py-32 border-t border-[#0B1733]/10">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <div className="grid lg:grid-cols-2 gap-12 lg:gap-20 items-start">
             <Reveal>
               <div className="text-[11px] font-mono uppercase tracking-[0.25em] font-semibold text-[#0020C2]">Become a partner</div>
               <h2 className="mt-6 font-serif text-4xl sm:text-5xl lg:text-6xl font-light tracking-tighter text-[#0B1733] leading-[1.02]">
-                Apply to the <span className="italic text-[#C9A84C]">Vaku partner network</span>.
+                Apply to the <span className="italic text-[#9B7B2E]">Vaku partner network</span>.
               </h2>
               <p className="text-[#0B1733]/70 font-light mt-6 leading-relaxed">
                 Tell us about your firm and the platforms you work with. Our partnerships team will reach out within 24 hours.
@@ -95,7 +99,7 @@ export default function PartnersPage() {
                   "Early access to new ERP & EPM connectors",
                   "Dedicated enablement and certification"].map((t) => (
                     <li key={t} className="flex gap-3 text-[#0B1733]/80">
-                      <Check size={20} weight="bold" className="text-[#C9A84C] shrink-0 mt-0.5" />
+                      <Check size={20} weight="bold" className="text-[#9B7B2E] shrink-0 mt-0.5" />
                       <span className="font-light">{t}</span>
                     </li>
                   ))}

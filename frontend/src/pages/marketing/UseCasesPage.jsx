@@ -58,7 +58,8 @@ export default function UseCasesPage() {
         sub="End-to-end execution with accuracy, control and trust — across every finance domain, on Oracle Fusion, Oracle EBS, Dynamics 365 and IFS."
       />
 
-      <section className="bg-[#0B1733] py-20 sm:py-28 border-t border-white/10">
+      <section className="py-20 sm:py-28 border-t"
+               style={{ background: "#F4EBE0", borderColor: "rgba(11,23,51,0.10)" }}>
         <div className="max-w-7xl mx-auto px-6 lg:px-8 grid lg:grid-cols-[260px_1fr] gap-12">
           {/* sticky side nav */}
           <aside className="hidden lg:block">
@@ -67,32 +68,33 @@ export default function UseCasesPage() {
                 <button key={d.id} onClick={() => setOpen(d.id)} data-testid={`uc-nav-${d.id}`}
                   className={`w-full text-left px-4 py-3 text-sm border-l-2 transition-all rounded-r-md ${
                     open === d.id
-                      ? "border-[#C9A84C] text-[#C9A84C] bg-white/[0.04] font-semibold"
-                      : "border-white/10 text-white/60 hover:text-white hover:border-white/30"
+                      ? "border-[#9B7B2E] text-[#9B7B2E] bg-white/70 font-semibold"
+                      : "border-[#0B1733]/15 text-[#0B1733]/60 hover:text-[#0B1733] hover:border-[#0B1733]/35"
                   }`}>
-                  <span className="font-mono text-xs mr-2 text-[#C9A84C]/70">{d.n}</span>{d.c}
+                  <span className="font-mono text-xs mr-2 text-[#9B7B2E]/80">{d.n}</span>{d.c}
                 </button>
               ))}
             </div>
           </aside>
 
           {/* accordion */}
-          <motion.div className="border-t border-white/10"
+          <motion.div className="border-t" style={{ borderColor: "rgba(11,23,51,0.15)" }}
             initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-80px" }} variants={stagger}>
             {DOMAINS.map((d) => {
               const isOpen = open === d.id;
               return (
-                <motion.div key={d.id} variants={fadeUp} className="border-b border-white/10">
+                <motion.div key={d.id} variants={fadeUp} className="border-b" style={{ borderColor: "rgba(11,23,51,0.15)" }}>
                   <button onClick={() => setOpen(isOpen ? "" : d.id)} data-testid={`uc-toggle-${d.id}`}
                     className="w-full flex items-center justify-between gap-4 py-8 text-left group">
                     <div className="flex items-baseline gap-5">
-                      <span className="font-serif text-2xl text-[#C9A84C]/80 font-light">{d.n}</span>
+                      <span className="font-serif text-2xl font-light" style={{ color: "rgba(155,123,46,0.78)" }}>{d.n}</span>
                       <span>
-                        <span className="block font-serif text-2xl sm:text-3xl font-light tracking-tight text-white group-hover:text-[#C9A84C] transition-colors">{d.c}</span>
-                        <span className="block text-sm text-white/55 mt-1 font-light">{d.sub}</span>
+                        <span className="block font-serif text-2xl sm:text-3xl font-light tracking-tight group-hover:text-[#9B7B2E] transition-colors"
+                              style={{ color: "#0B1733" }}>{d.c}</span>
+                        <span className="block text-sm mt-1 font-light" style={{ color: "rgba(11,23,51,0.6)" }}>{d.sub}</span>
                       </span>
                     </div>
-                    <CaretDown size={20} weight="bold" className={`shrink-0 transition-transform text-[#C9A84C] ${isOpen ? "rotate-180" : ""}`} />
+                    <CaretDown size={20} weight="bold" className={`shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`} style={{ color: "#9B7B2E" }} />
                   </button>
                   {isOpen && (
                     <div className="pb-12 grid lg:grid-cols-2 gap-10" data-testid={`uc-panel-${d.id}`}>
@@ -100,23 +102,25 @@ export default function UseCasesPage() {
                         {[["Problem", d.problem], ["How it works", d.how], ["Output", d.output]].map(([h, t]) => (
                           <div key={h}>
                             <Overline>{h}</Overline>
-                            <p className="text-sm text-white/70 mt-2 leading-relaxed font-light">{t}</p>
+                            <p className="text-sm mt-2 leading-relaxed font-light" style={{ color: "rgba(11,23,51,0.75)" }}>{t}</p>
                           </div>
                         ))}
                         <div>
                           <Overline>Workflows covered</Overline>
                           <div className="flex flex-wrap gap-2 mt-3">
                             {d.workflows.map((w) => (
-                              <span key={w} className="text-xs border border-white/15 bg-white/[0.03] rounded-full px-3 py-1 font-mono text-white/70">{w}</span>
+                              <span key={w} className="text-xs rounded-full px-3 py-1 font-mono"
+                                    style={{ background: "#FFFBF3", border: "1px solid rgba(11,23,51,0.15)", color: "rgba(11,23,51,0.75)" }}>{w}</span>
                             ))}
                           </div>
                         </div>
                       </div>
                       <div className="grid grid-cols-2 gap-3 self-start">
                         {d.stats.map(([n, l]) => (
-                          <div key={l} className="rounded-xl border border-white/10 bg-white/[0.02] p-6">
-                            <div className="font-serif font-light text-4xl text-[#C9A84C]">{n}</div>
-                            <div className="text-xs text-white/55 mt-2 font-light">{l}</div>
+                          <div key={l} className="rounded-xl p-6"
+                               style={{ background: "#FFFBF3", border: "1px solid rgba(11,23,51,0.12)" }}>
+                            <div className="font-serif font-light text-4xl" style={{ color: "#9B7B2E" }}>{n}</div>
+                            <div className="text-xs mt-2 font-light" style={{ color: "rgba(11,23,51,0.6)" }}>{l}</div>
                           </div>
                         ))}
                       </div>
@@ -130,12 +134,12 @@ export default function UseCasesPage() {
       </section>
 
       {/* CTA band */}
-      <section className="bg-[#FFFEFB] py-24 sm:py-28 border-t border-[#0B1733]/10">
+      <section className="bg-[#FFFDF7] py-24 sm:py-28 border-t border-[#0B1733]/10">
         <div className="max-w-5xl mx-auto px-6 lg:px-8 text-center">
           <Reveal>
             <div className="text-[11px] font-mono uppercase tracking-[0.25em] font-semibold text-[#0020C2]">A working session, not a slideshow</div>
             <h2 className="mt-6 font-serif text-4xl sm:text-5xl lg:text-6xl font-light tracking-tighter text-[#0B1733] leading-[1.02]">
-              See it run in <span className="italic text-[#C9A84C]">your environment</span>.
+              See it run in <span className="italic text-[#9B7B2E]">your environment</span>.
             </h2>
             <p className="mt-6 text-lg text-[#0B1733]/70 font-light max-w-2xl mx-auto leading-relaxed">
               We plug into a sandbox of your ERP, run one workflow end-to-end on your data, and send you the output.
@@ -143,7 +147,7 @@ export default function UseCasesPage() {
             <div className="mt-8">
               <button onClick={openDemo} data-testid="usecases-cta-demo"
                 className="group bg-[#0B1733] text-white rounded-full px-8 py-4 font-semibold hover:bg-[#0020C2] transition-all hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(11,23,51,0.25)] inline-flex items-center gap-2">
-                <Check size={18} weight="bold" className="text-[#C9A84C]" /> Book a working session
+                <Check size={18} weight="bold" className="text-[#9B7B2E]" /> Book a working session
                 <ArrowRight size={16} weight="bold" className="group-hover:translate-x-1 transition-transform" />
               </button>
             </div>

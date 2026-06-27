@@ -48,39 +48,43 @@ export default function ProductsPage() {
         sub="Intelligent agents that understand, automate and optimize your entire financial operations stack — connected directly to Oracle Fusion, Oracle EBS, Microsoft Dynamics 365 and IFS.">
         <div className="flex flex-wrap gap-3">
           <button onClick={openDemo} data-testid="products-book-demo"
-            className="group bg-[#C9A84C] text-[#0B1733] rounded-full px-7 py-3.5 font-semibold hover:bg-[#D8B65A] transition-all hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(201,168,76,0.35)] inline-flex items-center gap-2">
+            className="group bg-[#0B1733] text-white rounded-full px-7 py-3.5 font-semibold transition-all hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(11,23,51,0.20)] inline-flex items-center gap-2">
             Book a Demo <ArrowRight size={18} weight="bold" className="group-hover:translate-x-1 transition-transform" />
           </button>
           <Link to="/use-cases" data-testid="products-use-cases"
-            className="bg-white/5 backdrop-blur-md text-white border border-white/20 rounded-full px-7 py-3.5 font-semibold hover:bg-white/10 hover:border-white/40 transition-all inline-flex items-center gap-2">
+            className="bg-white/60 backdrop-blur-md text-[#0B1733] border border-[#0B1733]/15 rounded-full px-7 py-3.5 font-semibold hover:bg-white hover:border-[#0B1733]/30 transition-all inline-flex items-center gap-2">
             View use cases
           </Link>
         </div>
       </EditorialHero>
 
-      {/* Five core capabilities — stacked editorial */}
-      <section className="bg-[#0B1733] py-24 sm:py-32 border-t border-white/10">
+      {/* Five core capabilities — sand parchment */}
+      <section className="py-24 sm:py-32 border-t"
+               style={{ background: "#F4EBE0", borderColor: "rgba(11,23,51,0.10)" }}>
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <SectionHeader eyebrow="Five core capabilities · full finance coverage"
             title="Built for the modern" italic="finance back office." />
-          <motion.div className="space-y-px bg-white/[0.04] rounded-2xl overflow-hidden border border-white/10"
+          <motion.div className="space-y-px rounded-2xl overflow-hidden"
+            style={{ background: "rgba(11,23,51,0.06)", border: "1px solid rgba(11,23,51,0.12)" }}
             initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-80px" }}
             variants={stagger}>
             {CAPS.map(({ icon: Icon, t, d, f }) => (
               <motion.div key={t} variants={fadeUp}
-                className="bg-[#0B1733] p-8 md:p-12 grid md:grid-cols-[1fr_1fr] gap-10 hover:bg-[#0B1733]/70 transition-colors"
+                className="p-8 md:p-12 grid md:grid-cols-[1fr_1fr] gap-10 transition-colors"
+                style={{ background: "#FFFBF3" }}
                 data-testid={`product-${t.replace(/\s+/g, '-').toLowerCase()}`}>
                 <div>
-                  <div className="inline-flex items-center justify-center w-14 h-14 rounded-xl bg-[#C9A84C]/10 border border-[#C9A84C]/30 text-[#C9A84C]">
+                  <div className="inline-flex items-center justify-center w-14 h-14 rounded-xl"
+                       style={{ background: "rgba(155,123,46,0.12)", border: "1px solid rgba(155,123,46,0.40)", color: "#9B7B2E" }}>
                     <Icon size={22} weight="duotone" />
                   </div>
-                  <h3 className="font-serif text-3xl sm:text-4xl font-medium tracking-tight text-white mt-5">{t}</h3>
-                  <p className="text-white/65 font-light mt-4 leading-relaxed">{d}</p>
+                  <h3 className="font-serif text-3xl sm:text-4xl font-medium tracking-tight mt-5" style={{ color: "#0B1733" }}>{t}</h3>
+                  <p className="font-light mt-4 leading-relaxed" style={{ color: "rgba(11,23,51,0.66)" }}>{d}</p>
                 </div>
                 <ul className="grid sm:grid-cols-2 gap-3 self-center">
                   {f.map((x) => (
-                    <li key={x} className="flex gap-2.5 text-sm text-white/75">
-                      <Check size={16} weight="bold" className="text-[#C9A84C] shrink-0 mt-0.5" /> {x}
+                    <li key={x} className="flex gap-2.5 text-sm" style={{ color: "rgba(11,23,51,0.78)" }}>
+                      <Check size={16} weight="bold" className="shrink-0 mt-0.5" style={{ color: "#9B7B2E" }} /> {x}
                     </li>
                   ))}
                 </ul>
@@ -90,8 +94,9 @@ export default function ProductsPage() {
         </div>
       </section>
 
-      {/* Product suite grid */}
-      <section className="bg-[#0B1733] py-24 sm:py-32 border-t border-white/10">
+      {/* Product suite — periwinkle */}
+      <section className="py-24 sm:py-32 border-t"
+               style={{ background: "#E6ECF6", borderColor: "rgba(11,23,51,0.10)" }}>
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <SectionHeader eyebrow="Product suite"
             title="Purpose-built for every" italic="finance function." />
@@ -100,9 +105,9 @@ export default function ProductsPage() {
             {SUITE.map(([t, d, stat]) => (
               <motion.div key={t} variants={fadeUp}>
                 <GlassCard testid={`suite-${t.replace(/\s+/g, '-').toLowerCase()}`}>
-                  <h3 className="font-serif text-2xl font-medium text-white">{t}</h3>
-                  <p className="text-sm text-white/60 font-light mt-3 leading-relaxed">{d}</p>
-                  <div className="mt-6 font-mono text-[#C9A84C] font-bold text-sm tracking-wider">{stat}</div>
+                  <h3 className="font-serif text-2xl font-medium" style={{ color: "#0B1733" }}>{t}</h3>
+                  <p className="text-sm font-light mt-3 leading-relaxed" style={{ color: "rgba(11,23,51,0.66)" }}>{d}</p>
+                  <div className="mt-6 font-mono font-bold text-sm tracking-wider" style={{ color: "#9B7B2E" }}>{stat}</div>
                 </GlassCard>
               </motion.div>
             ))}
@@ -110,8 +115,9 @@ export default function ProductsPage() {
         </div>
       </section>
 
-      {/* How it works — 3 steps */}
-      <section className="bg-[#0B1733] py-24 sm:py-32 border-t border-white/10">
+      {/* How it works — mint */}
+      <section className="py-24 sm:py-32 border-t"
+               style={{ background: "#E4EFEB", borderColor: "rgba(11,23,51,0.10)" }}>
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <SectionHeader eyebrow="How Vaku works"
             title="From data to decision in" italic="three steps." />
@@ -119,9 +125,9 @@ export default function ProductsPage() {
             {STEPS.map(([n, t, d], i) => (
               <Reveal key={n} delay={i * 0.1}>
                 <GlassCard className="h-full">
-                  <div className="font-serif text-5xl font-light text-[#C9A84C]/80">{n}</div>
-                  <h3 className="font-serif text-2xl font-medium text-white mt-4">{t}</h3>
-                  <p className="text-sm text-white/60 font-light mt-3 leading-relaxed">{d}</p>
+                  <div className="font-serif text-5xl font-light" style={{ color: "rgba(155,123,46,0.78)" }}>{n}</div>
+                  <h3 className="font-serif text-2xl font-medium mt-4" style={{ color: "#0B1733" }}>{t}</h3>
+                  <p className="text-sm font-light mt-3 leading-relaxed" style={{ color: "rgba(11,23,51,0.66)" }}>{d}</p>
                 </GlassCard>
               </Reveal>
             ))}
@@ -130,12 +136,12 @@ export default function ProductsPage() {
       </section>
 
       {/* Cream CTA */}
-      <section className="bg-[#FFFEFB] py-24 sm:py-28 border-t border-[#0B1733]/10">
+      <section className="bg-[#FFFDF7] py-24 sm:py-28 border-t border-[#0B1733]/10">
         <div className="max-w-5xl mx-auto px-6 lg:px-8 text-center">
           <Reveal>
             <div className="text-[11px] font-mono uppercase tracking-[0.25em] font-semibold text-[#0020C2]">Ready when you are</div>
             <h3 className="mt-6 font-serif text-4xl sm:text-5xl lg:text-6xl font-light tracking-tighter text-[#0B1733] leading-[1.02]">
-              See it run on <span className="italic text-[#C9A84C]">your data</span>.
+              See it run on <span className="italic text-[#9B7B2E]">your data</span>.
             </h3>
             <p className="mt-6 text-lg text-[#0B1733]/70 font-light max-w-xl mx-auto">
               We&apos;ll plug into a sandbox of your ERP and execute one workflow end-to-end during the first 30-minute demo.

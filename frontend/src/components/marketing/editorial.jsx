@@ -1,9 +1,17 @@
 // Shared visual primitives for the editorial marketing pages
 // (HomePage, ProductsPage, UseCasesPage, PartnersPage).
 //
-// Keeps Framer Motion + Tailwind class strings consistent across pages.
+// Pastel-light edition: the editorial primitives now render dark text on warm
+// cream/pastel backgrounds, matching the new HomePage palette. Page-level
+// sections pass their own pastel `bg-…` so each page reads as a band of
+// chapters rather than one wash.
 import React from "react";
 import { motion } from "framer-motion";
+
+// Brand tokens reused across the marketing site.
+const INK    = "#0B1733"; // primary text
+const GOLD   = "#9B7B2E"; // deepened gold — legible on cream
+const INDIGO = "#0020C2"; // brand accent
 
 export const fadeUp = {
   hidden: { opacity: 0, y: 40 },
@@ -15,7 +23,7 @@ export const stagger = {
   visible: { transition: { staggerChildren: 0.1, delayChildren: 0.1 } },
 };
 
-export const Reveal = ({ children, className = "", delay = 0, asChild = false, ...rest }) => (
+export const Reveal = ({ children, className = "", delay = 0, ...rest }) => (
   <motion.div className={className}
     initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-80px" }}
     variants={{
@@ -28,26 +36,34 @@ export const Reveal = ({ children, className = "", delay = 0, asChild = false, .
 );
 
 export const Overline = ({ children, gold = true }) => (
-  <div className={`text-[11px] font-mono uppercase tracking-[0.25em] font-semibold ${gold ? "text-[#C9A84C]" : "text-[#0020C2]"}`}>
+  <div className="text-[11px] font-mono uppercase tracking-[0.25em] font-semibold"
+       style={{ color: gold ? GOLD : INDIGO }}>
     {children}
   </div>
 );
 
+// Cream hero used by Products / Use Cases / Partners — same warm palette as
+// the new HomePage hero, with soft gold + indigo orbs for depth.
 export const EditorialHero = ({ eyebrow, title, italic, sub, children }) => (
-  <section className="relative bg-[#0B1733] overflow-hidden py-28 sm:py-36 border-b border-white/10">
-    {/* ambient gold + blue glows */}
-    <div className="absolute -top-24 -right-32 w-[500px] h-[500px] rounded-full bg-[#C9A84C]/8 blur-[120px]" />
-    <div className="absolute -bottom-24 left-0 w-[600px] h-[400px] rounded-full bg-[#0020C2]/12 blur-[140px]" />
+  <section className="relative overflow-hidden py-24 sm:py-32 border-b"
+           style={{ background: "linear-gradient(180deg, #F9F3EA 0%, #FFFBF3 100%)",
+                     borderColor: `${INK}10` }}>
+    <div className="absolute -top-32 -left-24 w-[480px] h-[480px] rounded-full"
+         style={{ background: `radial-gradient(circle, ${GOLD}22, transparent 60%)`, filter: "blur(60px)" }} />
+    <div className="absolute -bottom-32 -right-24 w-[560px] h-[560px] rounded-full"
+         style={{ background: `radial-gradient(circle, ${INDIGO}18, transparent 70%)`, filter: "blur(80px)" }} />
     <div className="relative max-w-7xl mx-auto px-6 lg:px-8">
       <motion.div initial="hidden" animate="visible" variants={stagger} className="max-w-4xl">
         <motion.div variants={fadeUp}><Overline>{eyebrow}</Overline></motion.div>
         <motion.h1 variants={fadeUp}
-          className="font-serif text-[clamp(2.4rem,6vw,4.8rem)] font-light tracking-tighter leading-[1.04] text-white mt-6">
+          className="font-serif text-[clamp(2.4rem,6vw,4.8rem)] font-light tracking-tighter leading-[1.04] mt-6"
+          style={{ color: INK }}>
           {title}{" "}
-          <span className="italic text-[#C9A84C]">{italic}</span>
+          <span className="italic" style={{ color: GOLD }}>{italic}</span>
         </motion.h1>
         {sub && (
-          <motion.p variants={fadeUp} className="mt-8 text-lg sm:text-xl text-white/70 font-light leading-relaxed max-w-2xl">
+          <motion.p variants={fadeUp} className="mt-8 text-lg sm:text-xl font-light leading-relaxed max-w-2xl"
+                    style={{ color: `${INK}B3` }}>
             {sub}
           </motion.p>
         )}
@@ -60,19 +76,22 @@ export const EditorialHero = ({ eyebrow, title, italic, sub, children }) => (
 export const SectionHeader = ({ eyebrow, title, italic, className = "max-w-3xl mb-16" }) => (
   <Reveal className={className}>
     <Overline>{eyebrow}</Overline>
-    <h2 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-light tracking-tight text-white mt-4 leading-[1.05]">
+    <h2 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-light tracking-tight mt-4 leading-[1.05]"
+        style={{ color: INK }}>
       {title}{italic && " "}
-      {italic && <span className="italic text-[#C9A84C]">{italic}</span>}
+      {italic && <span className="italic" style={{ color: GOLD }}>{italic}</span>}
     </h2>
   </Reveal>
 );
 
-// Themed glass card for dark sections
+// Light "paper" card: cream background, hair-line navy border, soft shadow.
+// Replaces the previous dark-glass surface so it reads cleanly on every
+// pastel section background.
 export const GlassCard = ({ children, className = "", hover = true, testid }) => (
   <div data-testid={testid}
-    className={`rounded-2xl border border-white/10 bg-white/[0.02] backdrop-blur-xl p-8 ${
-      hover ? "transition-all hover:border-[#C9A84C]/40 hover:-translate-y-1 hover:bg-white/[0.04]" : ""
-    } ${className}`}>
+    className={`rounded-2xl p-8 ${hover ? "transition-all hover:-translate-y-1" : ""} ${className}`}
+    style={{ background: "#FFFBF3", border: `1px solid ${INK}15`,
+              boxShadow: "0 6px 18px rgba(11,23,51,0.04)" }}>
     {children}
   </div>
 );

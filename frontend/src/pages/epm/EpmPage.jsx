@@ -168,28 +168,43 @@ const OracleCoaPullCard = ({ pull, onPull }) => (
 );
 
 // Card shown at the top of the TB tab — operator picks a ledger + period and
-// supplies a list of account combinations (newline / comma separated). We call
-// the live Fusion `ledgerBalances` endpoint per combination and aggregate the
+// either pastes an OTBI/BIP report URL (recommended) OR supplies a list of
+// account combinations. We call the appropriate backend mode and aggregate
 // rows into a Vakuai TB.
 const OracleTbPullCard = ({ ledgers, onLoaded }) => {
   const [form, setForm] = useState({
-    ledger_id: "", period: "", accounts_text: "",
+    mode: "report",          // "report" | "accounts"
+    ledger_id: "", period: "", report_url: "",
+    accounts_text: "",
     amount_type: "PTD", currency: "", period_name: "",
   });
   const [state, setState] = useState({ loading: false, result: null, error: null });
   const pull = async () => {
     setState({ loading: true, result: null, error: null });
     try {
-      const accounts = form.accounts_text.split(/[,\n]+/).map((s) => s.trim()).filter(Boolean);
-      if (!form.ledger_id || !form.period || accounts.length === 0) {
+      if (!form.ledger_id || !form.period) {
         setState({ loading: false, result: null,
-                   error: "Pick a ledger, enter a period (YYYY-MM), and add at least one account combination." });
+                   error: "Pick a ledger and enter a period (YYYY-MM)." });
         return;
       }
-      const payload = {
-        ledger_id: form.ledger_id, period: form.period,
-        accounts, amount_type: form.amount_type || "PTD",
-      };
+      const payload = { ledger_id: form.ledger_id, period: form.period };
+      if (form.mode === "report") {
+        if (!form.report_url.trim()) {
+          setState({ loading: false, result: null,
+                     error: "Paste the OTBI / BIP report URL." });
+          return;
+        }
+        payload.report_url = form.report_url.trim();
+      } else {
+        const accounts = form.accounts_text.split(/[,\n]+/).map((s) => s.trim()).filter(Boolean);
+        if (accounts.length === 0) {
+          setState({ loading: false, result: null,
+                     error: "Add at least one account combination." });
+          return;
+        }
+        payload.accounts = accounts;
+        payload.amount_type = form.amount_type || "PTD";
+      }
       if (form.currency)    payload.currency = form.currency;
       if (form.period_name) payload.period_name = form.period_name;
       const { data } = await api.post("/epm/trial-balances/pull-oracle", payload);
@@ -215,6 +230,19 @@ const OracleTbPullCard = ({ ledgers, onLoaded }) => {
         </p>
       ) : (
         <>
+          {/* Mode toggle */}
+          <div className="inline-flex border border-gray-300 rounded overflow-hidden mb-4"
+               data-testid="tb-pull-mode-toggle">
+            {[["report", "OTBI / BIP report URL"], ["accounts", "Per-account list"]].map(([k, l]) => (
+              <button key={k} onClick={() => setForm({ ...form, mode: k })}
+                      data-testid={`tb-pull-mode-${k}`}
+                      className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider transition-colors ${
+                        form.mode === k
+                          ? "bg-[#0020C2] text-white"
+                          : "bg-white text-gray-600 hover:bg-gray-50"
+                      }`}>{l}</button>
+            ))}
+          </div>
           <div className="grid grid-cols-4 gap-3 mb-3">
             <select value={form.ledger_id} onChange={(e) => setForm({ ...form, ledger_id: e.target.value })}
                     data-testid="tb-oracle-ledger"
@@ -228,24 +256,52 @@ const OracleTbPullCard = ({ ledgers, onLoaded }) => {
                    onChange={(e) => setForm({ ...form, period: e.target.value })}
                    data-testid="tb-oracle-period"
                    className="border border-gray-300 px-2 py-1.5 text-sm" />
-            <select value={form.amount_type} onChange={(e) => setForm({ ...form, amount_type: e.target.value })}
-                    className="border border-gray-300 px-2 py-1.5 text-sm bg-white">
-              <option value="PTD">PTD · Period</option>
-              <option value="QTD">QTD · Quarter</option>
-              <option value="YTD">YTD · Year</option>
-            </select>
+            <input placeholder="currency override (optional)" value={form.currency}
+                   onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase() })}
+                   className="border border-gray-300 px-2 py-1.5 text-sm uppercase" maxLength={3} />
             <input placeholder="period label (e.g. Jan-25, optional)" value={form.period_name}
                    onChange={(e) => setForm({ ...form, period_name: e.target.value })}
                    className="border border-gray-300 px-2 py-1.5 text-sm" />
           </div>
-          <textarea placeholder="Account combinations — one per line, e.g. 01-001-1110-00-000-000"
-                    value={form.accounts_text} rows={4}
-                    onChange={(e) => setForm({ ...form, accounts_text: e.target.value })}
-                    data-testid="tb-oracle-accounts"
-                    className="w-full border border-gray-300 px-2 py-1.5 text-[12px] font-mono mb-3" />
+
+          {form.mode === "report" ? (
+            <>
+              <input placeholder="https://erp.example.com/xmlpserver/services/rest/v1/reports/.../run"
+                     value={form.report_url}
+                     onChange={(e) => setForm({ ...form, report_url: e.target.value })}
+                     data-testid="tb-oracle-report-url"
+                     className="w-full border border-gray-300 px-2 py-1.5 text-[12px] font-mono mb-2" />
+              <div className="text-[10px] text-gray-500 mb-3">
+                Any OTBI analysis or BIP report that returns a flat TB
+                (CSV, JSON, or BIP-XML). Column headers can be any of:
+                account / debit / credit (plus optional company, cost_center,
+                intercompany, description). Headers are matched case-insensitively.
+              </div>
+            </>
+          ) : (
+            <>
+              <textarea placeholder="Account combinations — one per line, e.g. 01-001-1110-00-000-000"
+                        value={form.accounts_text} rows={4}
+                        onChange={(e) => setForm({ ...form, accounts_text: e.target.value })}
+                        data-testid="tb-oracle-accounts"
+                        className="w-full border border-gray-300 px-2 py-1.5 text-[12px] font-mono mb-2" />
+              <div className="flex items-center gap-3 mb-3">
+                <label className="text-[10px] uppercase tracking-wider font-bold text-gray-500">Amount</label>
+                <select value={form.amount_type} onChange={(e) => setForm({ ...form, amount_type: e.target.value })}
+                        className="border border-gray-300 px-2 py-1 text-[12px] bg-white">
+                  <option value="PTD">PTD · Period</option>
+                  <option value="QTD">QTD · Quarter</option>
+                  <option value="YTD">YTD · Year</option>
+                </select>
+              </div>
+            </>
+          )}
+
           <div className="flex items-center gap-2">
             <span className="text-[10px] text-gray-500">
-              Detail mode · {form.currency || "ledger currency"} · {form.amount_type}
+              {form.mode === "report"
+                ? "Sends one authenticated GET to your report URL."
+                : `Detail mode · ${form.currency || "ledger currency"} · ${form.amount_type}`}
             </span>
             <button onClick={pull} disabled={state.loading}
                     data-testid="tb-pull-oracle-btn"
@@ -261,7 +317,7 @@ const OracleTbPullCard = ({ ledgers, onLoaded }) => {
           <div>
             <span className="font-semibold text-emerald-800">Pulled </span>
             <span className="font-mono text-emerald-900">{state.result.line_count}</span>
-            <span className="text-emerald-800"> line{state.result.line_count === 1 ? "" : "s"} · </span>
+            <span className="text-emerald-800"> line{state.result.line_count === 1 ? "" : "s"} ({state.result.fetch_mode}) · </span>
             <span className="text-emerald-800">DR </span>
             <span className="font-mono text-emerald-900">{state.result.total_debit?.toFixed(2)}</span>
             <span className="text-emerald-800"> · CR </span>
@@ -273,8 +329,8 @@ const OracleTbPullCard = ({ ledgers, onLoaded }) => {
           </div>
           {(state.result.fetch_errors || []).length > 0 && (
             <div className="mt-2 text-[11px] text-amber-800">
-              {state.result.fetch_errors.length} account{state.result.fetch_errors.length === 1 ? "" : "s"} failed —
-              first error: <span className="font-mono">{state.result.fetch_errors[0].error}</span>
+              {state.result.fetch_errors.length} warning{state.result.fetch_errors.length === 1 ? "" : "s"} —
+              first: <span className="font-mono">{state.result.fetch_errors[0].error}</span>
             </div>
           )}
         </div>

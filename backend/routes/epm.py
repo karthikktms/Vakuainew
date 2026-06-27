@@ -13,9 +13,12 @@ Collections (all tenant-tagged):
 from datetime import datetime, timezone
 from typing import Optional
 
+import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from oracle_epm_client import resolve_oracle_auth, fusion_get, fusion_get_all
+from oracle_otbi import parse_report
+from oracle_epm_client import _VERIFY_ORACLE_SSL
 
 
 def _tid(user: dict) -> str:
@@ -306,35 +309,41 @@ def register(api: APIRouter, db, get_current_user, *, new_id,
                                    user: dict = Depends(get_current_user)):
         """Pull a Trial Balance from Oracle Fusion for one ledger + period.
 
-        Fusion's ``/ledgerBalances`` REST endpoint uses the
-        ``AccountBalanceFinder`` and **requires** an account combination per
-        call. So this endpoint takes an explicit list of account combinations
-        and fetches them in parallel, aggregating them into a TB record.
+        Two modes — pick **one** based on what your Fusion shop already has:
 
-        Body:
-          ledger_id  (required): Vakuai ledger id (must have `external_id` set
-                                  by a prior COA pull, OR you can pass
-                                  ``ledger_name`` directly to bypass that).
-          period     (required): ``YYYY-MM`` Vakuai period.
-          period_name (optional): Fusion period label, default derived
-                                  (``Apr-26`` from ``2026-04``).
-          accounts   (required, non-empty): list of full account combination
-                                  strings as Fusion expects (e.g.
-                                  ``"01-001-1110-00-000-000"``).
-          amount_type (optional, default ``PTD``): ``PTD``, ``QTD`` or ``YTD``.
-          currency_type (optional, default ``Total``).
-          mode       (optional, default ``Detail``): ``Detail`` or ``Summary``.
-          path       (optional): override the Fusion REST path.
+        **A. OTBI / BIP report URL** *(recommended for production)*
+
+          Body:
+            ledger_id  (required)
+            period     (required, ``YYYY-MM``)
+            report_url (required): full URL of an OTBI or BI Publisher report
+                                   that returns a flat trial balance (CSV,
+                                   JSON or BIP-XML). We GET it with the same
+                                   Basic auth the rest of the connector uses
+                                   and parse the response into TB lines.
+                                   Column-name aliases are tolerant — see
+                                   ``oracle_otbi._FIELD_ALIASES``.
+
+        **B. Per-account iteration**
+
+          Body:
+            ledger_id, period (as above)
+            accounts (required, non-empty list of Fusion account combinations)
+            amount_type (default ``PTD``), currency_type (default ``Total``),
+            mode (default ``Detail``), path (default
+            ``/fscmRestApi/resources/11.13.18.05/ledgerBalances``)
+            period_name (optional, default derived ``Apr-26`` from ``2026-04``)
         """
         tid = _tid(user)
         ledger_id = body.get("ledger_id")
         period = body.get("period")
         accounts = body.get("accounts") or []
+        report_url = (body.get("report_url") or "").strip()
         if not (ledger_id and period):
             raise HTTPException(400, "ledger_id and period are required")
-        if not isinstance(accounts, list) or not accounts:
-            raise HTTPException(400, "`accounts` must be a non-empty list of "
-                                     "Oracle account combinations")
+        if not report_url and (not isinstance(accounts, list) or not accounts):
+            raise HTTPException(400, "Provide either `report_url` (OTBI/BIP) "
+                                     "or a non-empty `accounts` list.")
         ledger = await db.epm_ledgers.find_one({"id": ledger_id, "tenant_id": tid})
         if not ledger:
             raise HTTPException(404, "Ledger not found in this tenant")
@@ -363,51 +372,76 @@ def register(api: APIRouter, db, get_current_user, *, new_id,
         amount_type = body.get("amount_type", "PTD")
         mode = body.get("mode", "Detail")  # Fusion accepts "Detail" / "Summary"
 
-        # Fetch each account combination
-        url = base.rstrip("/") + path
-        lines = []
-        errors = []
-        for combo in accounts:
-            finder = (f"AccountBalanceFinder;"
-                      f"accountCombination={combo},"
-                      f"accountingPeriod={period_name},"
-                      f"amountType={amount_type},"
-                      f"currency={currency},"
-                      f"currencyType={currency_type},"
-                      f"ledgerName={ledger_name},"
-                      f"mode={mode}")
+        lines: list[dict] = []
+        errors: list[dict] = []
+        fetch_mode = "report" if report_url else "per_account"
+
+        if report_url:
+            # OTBI / BIP report path: one authenticated GET, then parse.
             try:
-                data = await fusion_get(url, auth=(u, p),
-                                         params={"finder": finder,
-                                                  "onlyData": "true",
-                                                  "limit": 200})
-            except HTTPException as e:
-                errors.append({"combo": combo, "error": str(e.detail)[:200]})
-                continue
-            for row in data.get("items") or []:
-                debit = float(row.get("BeginningBalanceDr")
-                              or row.get("PeriodActivityDr")
-                              or row.get("DebitAmount") or 0)
-                credit = float(row.get("BeginningBalanceCr")
-                               or row.get("PeriodActivityCr")
-                               or row.get("CreditAmount") or 0)
-                if debit == 0 and credit == 0:
-                    net = float(row.get("CurrentPeriodBalance")
-                                or row.get("PeriodNet") or 0)
-                    if net >= 0:
-                        debit = net
-                    else:
-                        credit = -net
-                lines.append({
-                    "company":      "",
-                    "cost_center":  "",
-                    "intercompany": "",
-                    "account":      combo,
-                    "sub_account":  "",
-                    "description":  str(row.get("AccountName") or ""),
-                    "debit":  debit,
-                    "credit": credit,
-                })
+                async with httpx.AsyncClient(timeout=120,
+                                              verify=_VERIFY_ORACLE_SSL) as cx:
+                    r = await cx.get(report_url, auth=(u, p),
+                                      headers={"Accept": "application/json, "
+                                                          "text/csv, "
+                                                          "application/xml"})
+                if r.status_code >= 400:
+                    raise HTTPException(502,
+                        f"Report URL returned {r.status_code}: {(r.text or '')[:300]}")
+                lines = parse_report(r.text, r.headers.get("Content-Type", ""))
+                if not lines:
+                    errors.append({"combo": "(report)",
+                                    "error": "Report responded but no recognisable "
+                                             "TB rows were parsed. Check column "
+                                             "headers (need account + debit/credit)."})
+            except httpx.TimeoutException as e:
+                raise HTTPException(504, f"OTBI/BIP report timed out: {e}") from e
+            except httpx.ConnectError as e:
+                raise HTTPException(502, f"Cannot reach OTBI/BIP report URL: {e}") from e
+        else:
+            # Per-account-combination path (original behaviour).
+            url = base.rstrip("/") + path
+            for combo in accounts:
+                finder = (f"AccountBalanceFinder;"
+                          f"accountCombination={combo},"
+                          f"accountingPeriod={period_name},"
+                          f"amountType={amount_type},"
+                          f"currency={currency},"
+                          f"currencyType={currency_type},"
+                          f"ledgerName={ledger_name},"
+                          f"mode={mode}")
+                try:
+                    data = await fusion_get(url, auth=(u, p),
+                                             params={"finder": finder,
+                                                      "onlyData": "true",
+                                                      "limit": 200})
+                except HTTPException as e:
+                    errors.append({"combo": combo, "error": str(e.detail)[:200]})
+                    continue
+                for row in data.get("items") or []:
+                    debit = float(row.get("BeginningBalanceDr")
+                                  or row.get("PeriodActivityDr")
+                                  or row.get("DebitAmount") or 0)
+                    credit = float(row.get("BeginningBalanceCr")
+                                   or row.get("PeriodActivityCr")
+                                   or row.get("CreditAmount") or 0)
+                    if debit == 0 and credit == 0:
+                        net = float(row.get("CurrentPeriodBalance")
+                                    or row.get("PeriodNet") or 0)
+                        if net >= 0:
+                            debit = net
+                        else:
+                            credit = -net
+                    lines.append({
+                        "company":      "",
+                        "cost_center":  "",
+                        "intercompany": "",
+                        "account":      combo,
+                        "sub_account":  "",
+                        "description":  str(row.get("AccountName") or ""),
+                        "debit":  debit,
+                        "credit": credit,
+                    })
 
         # Upsert TB header (one per ledger+period+source=oracle)
         total_dr = sum(l["debit"] for l in lines)
@@ -433,6 +467,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id,
             "oracle_path": path,
             "oracle_period_name": period_name,
             "oracle_account_count": len(accounts),
+            "fetch_mode": fetch_mode,
+            "report_url": report_url if report_url else "",
             "fetch_errors": errors,
         }
         await db.epm_trial_balances.update_one(

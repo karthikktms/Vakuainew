@@ -323,6 +323,10 @@ async def _init_db():
             {"allowed_menus": {"$exists": True}},
             {"$addToSet": {"allowed_menus": "p2p_compliance"}},
         )
+        await db.users.update_many(
+            {"allowed_menus": {"$exists": True}},
+            {"$addToSet": {"allowed_menus": "epm"}},
+        )
     except Exception as e:
         log.warning("Menu key backfill skipped: %s", e)
 
@@ -442,6 +446,7 @@ from routes.telecom import register as register_telecom  # noqa: E402
 from routes.vakuai_db import register_vakuai_db_routes  # noqa: E402
 from routes.marketing import register_marketing_routes  # noqa: E402
 from routes.p2p_compliance import register as register_p2p  # noqa: E402
+from routes.epm import register as register_epm  # noqa: E402
 
 LOADED_MODULES: set[str] = set()
 _erp_tick_fn = None  # populated by erp_agents.register, used by the scheduler background task
@@ -463,6 +468,7 @@ _safe_register("p2p", register_p2p, api, db, get_current_user,
                oracle_base=os.environ.get("ORACLE_FUSION_BASE_URL", ""),
                oracle_user=os.environ.get("ORACLE_FUSION_USERNAME", ""),
                oracle_pass=os.environ.get("ORACLE_FUSION_PASSWORD", ""))
+_safe_register("epm", register_epm, api, db, get_current_user, new_id=new_id)
 _safe_register("telecom", register_telecom, api, db, get_current_user, iso=iso, now_utc=now_utc)
 _erp_tick_fn = _safe_register(
     "erp_agents", register_erp_agents,

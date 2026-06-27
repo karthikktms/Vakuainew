@@ -16,6 +16,7 @@ import {
   Brain,
   Database,
   ShieldWarning,
+  ChartLineUp,
   MapTrifold,
   Broadcast,
   Lightning,
@@ -235,6 +236,21 @@ export default function AppLayout({ children }) {
                 className={navItemClass} onClick={closeMobile}>
                 <ShieldWarning size={16} weight="bold" />
                 <span>Compliance Agent</span>
+              </NavLink>
+            </div>
+            )}
+
+            {/* EPM group */}
+            {canSee("epm") && (
+            <div className="pt-4 mt-2 border-t border-gray-200" data-testid="epm-group">
+              <div className="px-3 py-1.5 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 flex items-center gap-1.5">
+                <ChartLineUp size={11} weight="fill" className="text-[#0020C2]" />
+                EPM
+              </div>
+              <NavLink to="/epm/consolidation" data-testid="nav-epm-consolidation"
+                className={navItemClass} onClick={closeMobile}>
+                <ChartLineUp size={16} weight="bold" />
+                <span>Entity Consolidation</span>
               </NavLink>
             </div>
             )}

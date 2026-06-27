@@ -87,7 +87,9 @@ def test_invite_role_and_delete_flow(pa_token):
     assert r.status_code == 200, r.text
     uid = r.json()["user"]["id"]
     assert r.json()["user"]["role"] == "maker"
-    assert r.json()["user"]["allowed_menus"] == ["erp_agents", "finance_efficiency", "telecom", "treasury"]
+    assert r.json()["user"]["allowed_menus"] == [
+        "erp_agents", "p2p_compliance", "epm", "finance_efficiency", "telecom", "treasury"
+    ]
 
     # invitee can log in
     login = requests.post(f"{BASE}/auth/login", json={"email": email, "password": "secret123"})

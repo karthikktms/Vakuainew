@@ -5,8 +5,8 @@ import Marquee from "react-fast-marquee";
 import { useMarketing } from "@/components/marketing/MarketingLayout";
 import {
   ArrowRight, ArrowsClockwise, FileText, ShieldCheck, ChartLineUp, Robot,
-  Plugs, UsersThree, LockKey, Coin, Rocket, ShieldStar, Lightning,
-  Sparkle, CheckCircle, Calculator, Receipt, CurrencyDollar, MagnifyingGlass,
+  Plugs, UsersThree, LockKey, Coin, Rocket, ShieldStar, Lightning, GitBranch,
+  Sparkle, Brain, ClockClockwise,
 } from "@phosphor-icons/react";
 
 // ── Strict three-colour palette ─────────────────────────────────────────────
@@ -15,12 +15,26 @@ const NAVY  = "#0B1E3F";
 const GOLD  = "#C8A24B";
 const GREEN = "#1F6B4A";
 
-const INTEGRATIONS = ["Oracle Fusion", "Oracle EBS", "Microsoft Dynamics 365", "IFS", "NetSuite", "Workday"];
+// 13 ERPs — referenced in the "Now supporting 16 ERPs" pill / marquee.
+const INTEGRATIONS = [
+  "Oracle Fusion", "Oracle EBS", "Microsoft Dynamics 365", "SAP",
+  "NetSuite", "Workday", "Snowflake", "Sage Intacct",
+  "QuickBooks", "Xero", "IFS", "JD Edwards", "Acumatica",
+];
+
+// Word-stack — finance functions used as a vertical marquee that highlights
+// the centre word as it rolls through.
+const WORDSTACK = [
+  "Reconciliation", "Month-End Close", "FP&A Forecasting", "AP Automation",
+  "AR Collections", "Variance Analysis", "Document Intelligence", "Compliance Monitoring",
+];
+
 const STATS = [
   { n: "3", suffix: "days", l: "Month-end close", s: "down from 10 days" },
   { n: "75", suffix: "%",  l: "Manual touchpoints removed", s: "across AP, AR & close" },
   { n: "24/7", suffix: "", l: "Autonomous execution", s: "inside your ERP & EPM" },
 ];
+
 const CAPS = [
   { icon: ArrowsClockwise, t: "Reconciliation AI", d: "Match transactions across bank, ledger and intercompany accounts, flag exceptions, and auto-resolve — directly inside your ERP.", span: "lg:col-span-7", h: "lg:h-[420px]" },
   { icon: FileText,       t: "Document AI",        d: "Extract and classify invoices, remittances and contracts, then push structured data straight to Oracle Fusion, EBS, Dynamics 365 or IFS.", span: "lg:col-span-5", h: "lg:h-[420px]" },
@@ -28,6 +42,7 @@ const CAPS = [
   { icon: ChartLineUp,    t: "Analytics AI",       d: "Turn live ERP & EPM data into variance narratives, forecasts and anomaly alerts — no manual queries.", span: "lg:col-span-4", h: "lg:h-[360px]" },
   { icon: Robot,          t: "Automation AI",      d: "Orchestrate end-to-end finance workflows with human-in-the-loop approval gates and full exception routing.", span: "lg:col-span-4", h: "lg:h-[360px]" },
 ];
+
 const USE_CASES = [
   { c: "Close & Controllership", w: "Month-end close, reconciliations, accruals, variance analysis" },
   { c: "Procure to Pay",         w: "Invoice capture, 3-way matching, validation, payment controls" },
@@ -37,16 +52,44 @@ const USE_CASES = [
   { c: "Reporting & Analytics",  w: "Financial reports, KPI dashboards, ad-hoc finance queries" },
 ];
 
-// "Companies are using Vaku AI for…" — user-requested addition.
-const VAKU_USES = [
-  { icon: ArrowsClockwise, t: "Reconciliation" },
-  { icon: CheckCircle,     t: "Month-End Close" },
-  { icon: ChartLineUp,     t: "FP&A Forecasting" },
-  { icon: Receipt,         t: "AP Automation" },
-  { icon: CurrencyDollar,  t: "AR Collections" },
-  { icon: Calculator,      t: "Variance Analysis" },
-  { icon: FileText,        t: "Document Intelligence" },
-  { icon: ShieldCheck,     t: "Compliance Monitoring" },
+// Comparison: Finance teams today (problems, navy badge) → With Vaku (FIXED, green badge)
+const COMPARE = [
+  {
+    sev: "HIGH",
+    problem: "Month-end close takes 10+ days",
+    pdetail: "Manual checklists, back-and-forth emails, and spreadsheet reconciliation eat your team's time every single month.",
+    fix: "Close in 3 days, not 10",
+    fdetail: "AI agents run your close checklist, flag exceptions, and post entries — no spreadsheets, no back-and-forth.",
+  },
+  {
+    sev: "HIGH",
+    problem: "6+ disconnected tools to manage",
+    pdetail: "Close management, reconciliation, AP, AR, FP&A and doc processing each require a separate login, contract, and team to maintain.",
+    fix: "One platform, 9 domains",
+    fdetail: "A single workspace handles every finance workflow — one login, one contract, one audit trail for your whole team.",
+  },
+  {
+    sev: "MED",
+    problem: "No audit trail across systems",
+    pdetail: "When auditors ask who approved what and when, answers are buried across tools, emails and shared drives.",
+    fix: "Every action logged automatically",
+    fdetail: "Full audit trail built into every agent workflow — who ran it, what changed, what was approved.",
+  },
+  {
+    sev: "MED",
+    problem: "$148K+ in point-solution spend",
+    pdetail: "Each tool solves one problem in one workflow — budget is fragmented across vendors that don't integrate.",
+    fix: "$100K+ saved annually",
+    fdetail: "Replace your entire fragmented stack with a single subscription that costs a fraction of what you spend today.",
+  },
+];
+
+// Core-advantage 4-card grid + headline stat card.
+const CORE = [
+  { eyebrow: "Control",     t: "Human in the loop",          d: "Every AI action goes through approval workflows. Journal entries are drafted, not posted. Exceptions are flagged, not hidden.", icon: LockKey },
+  { eyebrow: "Speed",       t: "Live in under a week",        d: "Pre-built agents for common workflows. Connect your ERP, configure your rules, and start automating without a 6-month implementation.", icon: Lightning },
+  { eyebrow: "Intelligence", t: "Agents that learn your business", d: "Vaku learns your chart of accounts, vendor patterns and approval hierarchies. Accuracy improves every cycle.", icon: Brain },
+  { eyebrow: "Open by design", t: "Transparent by design",   d: "Our ERP connectors are documented and inspectable. Audit the integrations, verify the security, build custom flows on a foundation you can trust.", icon: GitBranch },
 ];
 
 const fadeUp = {
@@ -87,7 +130,6 @@ const HeroNetwork = () => {
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
       data-testid="hero-network">
-      {/* soft gold halo */}
       <div className="absolute inset-[12%] rounded-full"
            style={{ background: `radial-gradient(circle, ${GOLD}22 0%, transparent 70%)` }} />
       <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full overflow-visible">
@@ -112,7 +154,6 @@ const HeroNetwork = () => {
         ))}
       </svg>
 
-      {/* Integration chips */}
       {nodes.map((n, i) => (
         <motion.div key={n.name}
           className="absolute -translate-x-1/2 -translate-y-1/2 px-3 py-1.5 rounded-full backdrop-blur-md bg-white border shadow-[0_8px_24px_rgba(11,30,63,0.08)] text-[11px] font-semibold whitespace-nowrap"
@@ -124,7 +165,6 @@ const HeroNetwork = () => {
         </motion.div>
       ))}
 
-      {/* Central VAKU hub — navy with gold accents */}
       <motion.div
         className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-28 h-28 sm:w-32 sm:h-32 rounded-full flex flex-col items-center justify-center text-white shadow-[0_22px_60px_rgba(11,30,63,0.35)]"
         style={{ background: `linear-gradient(140deg, ${NAVY} 0%, #142b5a 100%)` }}
@@ -137,7 +177,6 @@ const HeroNetwork = () => {
              style={{ color: GOLD }}>AI Hub</div>
       </motion.div>
 
-      {/* Pulse ring */}
       <motion.div
         className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border"
         style={{ borderColor: `${GOLD}88`, width: "8rem", height: "8rem" }}
@@ -147,14 +186,50 @@ const HeroNetwork = () => {
   );
 };
 
+// ── Animated word-stack: cycles through finance functions and gold-highlights
+// the centre word — replaces the static 8-card grid we had before.
+const WordStack = () => {
+  const [idx, setIdx] = React.useState(0);
+  React.useEffect(() => {
+    const id = setInterval(() => setIdx((i) => (i + 1) % WORDSTACK.length), 1600);
+    return () => clearInterval(id);
+  }, []);
+  // Render 5 rows: idx-2, idx-1, idx, idx+1, idx+2 (centre highlighted)
+  const around = [-2, -1, 0, 1, 2].map((o) => WORDSTACK[(idx + o + WORDSTACK.length * 2) % WORDSTACK.length]);
+  return (
+    <div className="relative h-[440px] sm:h-[520px] overflow-hidden" data-testid="word-stack">
+      <div className="absolute inset-x-0 top-0 h-24 pointer-events-none z-10"
+           style={{ background: `linear-gradient(to bottom, ${NAVY} 0%, transparent 100%)` }} />
+      <div className="absolute inset-x-0 bottom-0 h-24 pointer-events-none z-10"
+           style={{ background: `linear-gradient(to top, ${NAVY} 0%, transparent 100%)` }} />
+      <div className="flex flex-col items-start justify-center h-full gap-3 sm:gap-5 px-2">
+        {around.map((w, i) => {
+          const isCentre = i === 2;
+          return (
+            <motion.div key={`${w}-${i}-${idx}`}
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: isCentre ? 1 : 0.32, y: 0 }}
+              transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+              className={`font-serif font-light tracking-tight leading-none ${
+                isCentre ? "text-4xl sm:text-6xl lg:text-7xl" : "text-2xl sm:text-3xl lg:text-4xl"
+              }`}
+              style={{ color: isCentre ? GOLD : "rgba(255,255,255,0.45)" }}>
+              {w}
+            </motion.div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
 export default function HomePage() {
   const { openDemo } = useMarketing();
 
   return (
     <>
-      {/* ===================== HERO — white surface, agent network ============= */}
+      {/* ===================== HERO ============================================ */}
       <section className="relative overflow-hidden bg-white">
-        {/* Sparse gold/green orbs for depth */}
         <div className="absolute -top-32 -left-24 w-[480px] h-[480px] rounded-full pointer-events-none"
              style={{ background: `radial-gradient(circle, ${GOLD}22, transparent 60%)`, filter: "blur(60px)" }} />
         <div className="absolute -bottom-40 -right-32 w-[600px] h-[600px] rounded-full pointer-events-none"
@@ -165,40 +240,44 @@ export default function HomePage() {
             initial="hidden" animate="visible" variants={stagger}>
             <motion.div variants={fadeUp} data-testid="hero-eyebrow"
               className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.25em] font-semibold mb-8 px-4 py-2 rounded-full border bg-white"
-              style={{ color: GOLD, borderColor: `${GOLD}55` }}>
+              style={{ color: GREEN, borderColor: `${GREEN}55` }}>
               <span className="inline-block w-1.5 h-1.5 rounded-full animate-pulse"
                     style={{ background: GREEN }} />
-              AI for finance · live on Oracle, Dynamics 365 & IFS
+              Now supporting 16 ERPs
             </motion.div>
             <motion.h1 variants={fadeUp}
               className="font-serif text-[clamp(2.6rem,7vw,5.5rem)] font-light tracking-tighter leading-[1.02]"
-              style={{ color: NAVY }}>
-              Stop clicking.<br />
-              <span className="italic" style={{ color: GOLD }}>Start speaking.</span><br />
-              <span style={{ color: NAVY, opacity: 0.92 }}>That&apos;s VĀKU.</span>
+              style={{ color: NAVY }} data-testid="hero-h1">
+              AI Super Agent for{" "}
+              <span className="italic" style={{ color: GOLD }}>
+                Finance and Accounting Teams
+              </span>
             </motion.h1>
             <motion.p variants={fadeUp}
               className="mt-8 text-lg sm:text-xl leading-relaxed font-light max-w-2xl"
               style={{ color: `${NAVY}B3` }}>
-              Agentic AI for the modern finance back office — across{" "}
-              <span style={{ color: GOLD }}>applications</span>,{" "}
-              <span style={{ color: GOLD }}>departments</span>,{" "}
-              <span style={{ color: GOLD }}>integrations</span>,{" "}
-              <span style={{ color: GOLD }}>reporting</span> and{" "}
-              <span style={{ color: GOLD }}>analytics</span>.
+              One AI replacing point solutions across{" "}
+              <span style={{ color: NAVY, fontWeight: 500 }}>Controllership</span>,{" "}
+              <span style={{ color: NAVY, fontWeight: 500 }}>FP&amp;A</span>,{" "}
+              <span style={{ color: NAVY, fontWeight: 500 }}>AP</span>,{" "}
+              <span style={{ color: NAVY, fontWeight: 500 }}>AR</span>,{" "}
+              <span style={{ color: NAVY, fontWeight: 500 }}>Tax</span>, and{" "}
+              <span style={{ color: NAVY, fontWeight: 500 }}>Treasury</span>. Plugs directly into your ERP.
             </motion.p>
             <motion.div variants={fadeUp} className="mt-10 flex flex-wrap gap-3">
               <button onClick={openDemo} data-testid="hero-book-demo"
                 className="group rounded-full px-7 py-3.5 font-semibold transition-all hover:-translate-y-0.5 inline-flex items-center gap-2 text-white"
                 style={{ background: NAVY,
-                          boxShadow: "0 12px 32px rgba(11,30,63,0.20)" }}>
-                Book a Demo <ArrowRight size={18} weight="bold" className="group-hover:translate-x-1 transition-transform" />
+                          boxShadow: "0 12px 32px rgba(11,30,63,0.20)" }}
+                onMouseEnter={(e) => (e.currentTarget.style.background = GOLD)}
+                onMouseLeave={(e) => (e.currentTarget.style.background = NAVY)}>
+                Book a demo <ArrowRight size={18} weight="bold" className="group-hover:translate-x-1 transition-transform" />
               </button>
-              <Link to="/products" data-testid="hero-explore-products"
-                className="rounded-full px-7 py-3.5 font-semibold border inline-flex items-center gap-2 transition-colors bg-white hover:bg-white"
+              <a href="#how-it-works" data-testid="hero-see-how"
+                className="rounded-full px-7 py-3.5 font-semibold border inline-flex items-center gap-2 transition-colors bg-white"
                 style={{ color: NAVY, borderColor: `${NAVY}25` }}>
-                Explore products <ArrowRight size={16} weight="bold" />
-              </Link>
+                See how it works
+              </a>
             </motion.div>
           </motion.div>
 
@@ -208,10 +287,10 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ===================== INTEGRATIONS — white marquee, navy ink ========== */}
+      {/* ===================== INTEGRATIONS marquee ============================ */}
       <div className="border-y bg-white" style={{ borderColor: `${NAVY}10` }}>
         <div className="text-center pt-10 pb-5">
-          <Overline>Works with the ERP &amp; EPM you already run</Overline>
+          <Overline>Works with the ERP you already run</Overline>
         </div>
         <Marquee gradient gradientColor="#FFFFFF" gradientWidth={120} speed={45} pauseOnHover>
           {INTEGRATIONS.concat(INTEGRATIONS).map((i, idx) => (
@@ -226,40 +305,146 @@ export default function HomePage() {
         <div className="pb-10" />
       </div>
 
-      {/* ===================== "Companies are using Vaku AI for…" ============== */}
-      <section className="py-20 sm:py-24 border-t" style={{ background: NAVY, borderColor: `${NAVY}10` }}>
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <Reveal className="max-w-3xl mb-12">
+      {/* ===================== WORD STACK: "Fortune 500 companies are using Vaku for" */}
+      <section className="py-20 sm:py-28 border-t" style={{ background: NAVY, borderColor: `${NAVY}10` }}>
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 grid lg:grid-cols-2 gap-12 lg:gap-20 items-center">
+          <Reveal>
             <Overline tone={GOLD}>What teams run on Vaku</Overline>
-            <h2 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-light tracking-tight mt-4 leading-[1.05] text-white">
-              Companies are using <span className="italic" style={{ color: GOLD }}>Vaku AI</span> for
+            <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-light tracking-tight mt-5 leading-[1.1] text-white">
+              Fortune 500 companies are using <span className="italic" style={{ color: GOLD }}>Vaku</span> for
             </h2>
+            <p className="mt-6 text-base font-light leading-relaxed max-w-md" style={{ color: "rgba(255,255,255,0.65)" }}>
+              Eight finance workflows. One agent. Live inside your ERP — no rip-and-replace, no CSV exports, no sync delays.
+            </p>
           </Reveal>
-          <motion.div className="grid grid-cols-2 md:grid-cols-4 gap-4"
-            initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-80px" }}
-            variants={stagger} data-testid="vaku-uses-grid">
-            {VAKU_USES.map(({ icon: Icon, t }) => (
+          <WordStack />
+        </div>
+      </section>
+
+      {/* ===================== COMPARISON: fragmented tools vs one AI =========== */}
+      <section id="how-it-works" className="py-24 sm:py-32 border-t bg-white" style={{ borderColor: `${NAVY}10` }}>
+        <div className="max-w-7xl mx-auto px-6 lg:px-8">
+          <Reveal className="max-w-3xl mb-14 text-center mx-auto">
+            <Overline>The Vaku difference</Overline>
+            <h2 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-light tracking-tight mt-4 leading-[1.05]" style={{ color: NAVY }}>
+              Replace fragmented tools with one AI <span className="italic" style={{ color: GOLD }}>system of action</span>
+            </h2>
+            <p className="mt-6 text-base sm:text-lg font-light leading-relaxed" style={{ color: `${NAVY}A6` }}>
+              Finance teams juggle disconnected point solutions that don&apos;t talk to each other.
+              Vaku replaces them by executing workflows end-to-end.
+            </p>
+          </Reveal>
+
+          <div className="grid md:grid-cols-2 gap-6 lg:gap-10">
+            {/* LEFT — Finance teams today */}
+            <div>
+              <div className="flex items-center gap-3 mb-5">
+                <span className="inline-block w-2 h-2 rounded-full" style={{ background: NAVY }} />
+                <Overline tone={NAVY}>Finance teams today</Overline>
+              </div>
+              <div className="space-y-4" data-testid="compare-problems">
+                {COMPARE.map((c) => (
+                  <Reveal key={c.problem}
+                    className="rounded-2xl p-6 bg-white transition-all hover:-translate-y-0.5"
+                    style={{ border: `1px solid ${NAVY}1F`, boxShadow: "0 4px 14px rgba(11,30,63,0.04)" }}>
+                    <div className="flex items-start gap-4">
+                      <span className="text-[10px] font-mono font-bold tracking-wider uppercase px-2 py-1 rounded shrink-0"
+                            style={{ background: `${NAVY}10`, color: NAVY, border: `1px solid ${NAVY}25` }}>
+                        {c.sev}
+                      </span>
+                      <div className="flex-1">
+                        <h3 className="font-semibold text-base sm:text-lg leading-snug" style={{ color: NAVY }}>{c.problem}</h3>
+                        <p className="mt-2 text-sm font-light leading-relaxed" style={{ color: `${NAVY}99` }}>{c.pdetail}</p>
+                      </div>
+                    </div>
+                  </Reveal>
+                ))}
+              </div>
+            </div>
+
+            {/* RIGHT — With Vaku */}
+            <div>
+              <div className="flex items-center gap-3 mb-5">
+                <span className="inline-block w-2 h-2 rounded-full" style={{ background: GREEN }} />
+                <Overline tone={GREEN}>With Vaku</Overline>
+              </div>
+              <div className="space-y-4" data-testid="compare-fixes">
+                {COMPARE.map((c) => (
+                  <Reveal key={c.fix} delay={0.05}
+                    className="rounded-2xl p-6 transition-all hover:-translate-y-0.5"
+                    style={{ background: `${GREEN}08`, border: `1px solid ${GREEN}33`,
+                              boxShadow: `0 4px 14px ${GREEN}14` }}>
+                    <div className="flex items-start gap-4">
+                      <span className="text-[10px] font-mono font-bold tracking-wider uppercase px-2 py-1 rounded shrink-0"
+                            style={{ background: `${GREEN}1A`, color: GREEN, border: `1px solid ${GREEN}55` }}>
+                        Fixed
+                      </span>
+                      <div className="flex-1">
+                        <h3 className="font-semibold text-base sm:text-lg leading-snug" style={{ color: NAVY }}>{c.fix}</h3>
+                        <p className="mt-2 text-sm font-light leading-relaxed" style={{ color: `${NAVY}99` }}>{c.fdetail}</p>
+                      </div>
+                    </div>
+                  </Reveal>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ===================== CORE ADVANTAGE 4-card grid ====================== */}
+      <section className="py-24 sm:py-32 border-t" style={{ background: NAVY, borderColor: `${NAVY}10` }}>
+        <div className="max-w-7xl mx-auto px-6 lg:px-8">
+          {/* headline stat card */}
+          <Reveal className="rounded-2xl p-8 sm:p-10 mb-6 grid md:grid-cols-2 gap-8 items-center"
+            style={{ background: "rgba(255,255,255,0.04)", border: `1px solid ${GOLD}40` }}>
+            <div>
+              <Overline tone={GOLD}>Core advantage</Overline>
+              <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-light tracking-tight mt-4 leading-[1.1] text-white">
+                ERP-native AI, <span className="italic" style={{ color: GOLD }}>not a bolt-on</span>
+              </h2>
+              <p className="mt-5 text-base font-light leading-relaxed text-white/70 max-w-md">
+                Vaku reads and writes directly to your ERP through native APIs. No CSV exports, no middleware,
+                no sync delays. Your agents operate on live data with full audit trails.
+              </p>
+            </div>
+            <div className="grid grid-cols-3 gap-4 sm:gap-6 self-start">
+              {[
+                { n: "0",    l: "CSV exports" },
+                { n: "0",    l: "Sync delays" },
+                { n: "100%", l: "Audit trail" },
+              ].map((s) => (
+                <div key={s.l} className="text-center">
+                  <div className="font-serif font-light leading-none text-[clamp(2.5rem,5vw,4rem)]" style={{ color: GREEN }}>{s.n}</div>
+                  <div className="mt-3 text-[10px] font-mono uppercase tracking-[0.2em] text-white/55">{s.l}</div>
+                </div>
+              ))}
+            </div>
+          </Reveal>
+
+          {/* 4-card grid */}
+          <motion.div className="grid md:grid-cols-2 gap-5"
+            initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-80px" }} variants={stagger}
+            data-testid="core-advantage-grid">
+            {CORE.map(({ icon: Icon, eyebrow, t, d }) => (
               <motion.div key={t} variants={fadeUp}
-                data-testid={`vaku-use-${t.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`}
-                className="rounded-2xl p-6 flex flex-col gap-4 transition-all hover:-translate-y-1"
-                style={{ background: "rgba(255,255,255,0.04)", border: `1px solid ${GOLD}33` }}>
+                data-testid={`core-${eyebrow.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`}
+                className="rounded-2xl p-8 transition-all hover:-translate-y-1"
+                style={{ background: "rgba(255,255,255,0.04)", border: `1px solid ${NAVY}99` }}>
                 <div className="inline-flex items-center justify-center w-12 h-12 rounded-xl"
                      style={{ background: `${GOLD}1A`, border: `1px solid ${GOLD}55`, color: GOLD }}>
                   <Icon size={22} weight="duotone" />
                 </div>
-                <div className="font-serif text-lg font-medium text-white">{t}</div>
-                <div className="mt-auto inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.2em]"
-                     style={{ color: GREEN }}>
-                  <span className="inline-block w-1.5 h-1.5 rounded-full" style={{ background: GREEN }} />
-                  Live
-                </div>
+                <div className="mt-6 text-[10px] font-mono uppercase tracking-[0.25em]" style={{ color: GOLD }}>{eyebrow}</div>
+                <h3 className="mt-2 font-serif text-2xl sm:text-3xl font-medium tracking-tight text-white">{t}</h3>
+                <p className="mt-3 text-sm font-light leading-relaxed text-white/65">{d}</p>
               </motion.div>
             ))}
           </motion.div>
         </div>
       </section>
 
-      {/* ===================== STATS — white surface, navy ink ================= */}
+      {/* ===================== STATS =========================================== */}
       <section className="py-24 sm:py-32 relative overflow-hidden bg-white">
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[400px] rounded-full pointer-events-none"
              style={{ background: `${GOLD}14`, filter: "blur(120px)" }} />
@@ -289,7 +474,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ===================== CAPABILITIES — navy band ======================== */}
+      {/* ===================== CAPABILITIES ==================================== */}
       <section className="py-24 sm:py-32 border-t" style={{ background: NAVY, borderColor: `${NAVY}10` }}>
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <Reveal className="max-w-3xl mb-16">
@@ -324,7 +509,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ===================== USE CASES — white surface ======================= */}
+      {/* ===================== USE CASES ======================================= */}
       <section className="py-24 sm:py-32 border-t bg-white" style={{ borderColor: `${NAVY}10` }}>
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <Reveal className="max-w-3xl mb-20">
@@ -378,7 +563,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ===================== TRUST — white, gold accents, green status ======= */}
+      {/* ===================== TRUST =========================================== */}
       <section className="py-24 sm:py-28 border-t bg-white" style={{ borderColor: `${NAVY}10` }}>
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <Reveal className="max-w-3xl mb-12">
@@ -411,7 +596,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ===================== PRICING TEASER — white ========================== */}
+      {/* ===================== PRICING TEASER ================================== */}
       <section className="py-28 sm:py-36 border-t bg-white" style={{ borderColor: `${NAVY}10` }}>
         <div className="max-w-5xl mx-auto px-6 lg:px-8 text-center">
           <Reveal>
@@ -440,7 +625,7 @@ export default function HomePage() {
               <div className="flex items-center gap-2"><Coin size={16} weight="duotone" style={{ color: GOLD }} /><span className="text-sm font-mono">Usage-based</span></div>
               <div className="flex items-center gap-2"><Rocket size={16} weight="duotone" style={{ color: GOLD }} /><span className="text-sm font-mono">Live in 6 weeks</span></div>
               <div className="flex items-center gap-2"><Plugs size={16} weight="duotone" style={{ color: GOLD }} /><span className="text-sm font-mono">No rip-and-replace</span></div>
-              <div className="flex items-center gap-2"><Lightning size={16} weight="duotone" style={{ color: GREEN }} /><span className="text-sm font-mono">SOC 2 in flight</span></div>
+              <div className="flex items-center gap-2"><ClockClockwise size={16} weight="duotone" style={{ color: GREEN }} /><span className="text-sm font-mono">SOC 2 in flight</span></div>
             </div>
           </Reveal>
         </div>

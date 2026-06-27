@@ -8,7 +8,7 @@ import api from "@/lib/api";
 import { useErp } from "@/context/ErpContext";
 import { PageHeader } from "@/components/layout/PageHeader";
 import {
-  ShieldWarning, Play, CaretRight, Warning, CheckCircle, Gear,
+  ShieldWarning, Play, CaretRight, Warning, CheckCircle, Gear, Sparkle, Target,
 } from "@phosphor-icons/react";
 
 const RISK_COLOR = {
@@ -16,6 +16,12 @@ const RISK_COLOR = {
   High:     "border-amber-300 bg-amber-50 text-amber-700",
   Medium:   "border-blue-300 bg-blue-50 text-[#0020C2]",
   Low:      "border-gray-300 bg-gray-50 text-gray-700",
+};
+const SEVERITY_BG = {
+  Critical: "bg-[#DC2626]",
+  High:     "bg-amber-600",
+  Medium:   "bg-[#0020C2]",
+  Low:      "bg-gray-500",
 };
 const FEAS_COLOR = {
   Yes:     "text-emerald-600",
@@ -80,7 +86,14 @@ export default function P2PCompliancePage() {
                         {u.risk}
                       </span>
                     </div>
-                    <div className="text-[10px] font-mono text-gray-500 mt-0.5">{u.id} · {u.priority}</div>
+                    <div className="text-[10px] font-mono text-gray-500 mt-0.5 flex items-center gap-1.5">
+                      <span>{u.id} · {u.priority}</span>
+                      {u.has_detector && (
+                        <span className="inline-flex items-center gap-0.5 text-[8px] font-bold tracking-wider uppercase text-emerald-700 bg-emerald-50 border border-emerald-200 px-1 py-px rounded-sm">
+                          <Sparkle size={8} weight="fill" /> AI rule
+                        </span>
+                      )}
+                    </div>
                   </button>
                 ))}
               </div>
@@ -116,7 +129,7 @@ export default function P2PCompliancePage() {
                   <Row k="Feasibility" v={<span className={`font-bold ${FEAS_COLOR[selected.feasibility]}`}>{selected.feasibility}</span>} />
                   <Row k="Fusion endpoint" v={<span className="font-mono text-[11px]">{selected.fusion_path}</span>} />
                 </div>
-                <div className="mt-5 flex items-center gap-3">
+                <div className="mt-5 flex items-center gap-3 flex-wrap">
                   <button onClick={() => run(selected)} disabled={busy}
                     data-testid="p2p-run-btn"
                     className="inline-flex items-center gap-1.5 bg-[#0020C2] text-white px-4 py-2 text-[11px] font-bold uppercase tracking-wider disabled:opacity-60">
@@ -127,8 +140,87 @@ export default function P2PCompliancePage() {
                       <CheckCircle size={12} weight="fill" /> {result.fetched} record{result.fetched === 1 ? "" : "s"} fetched (HTTP {result.oracle_status})
                     </span>
                   )}
+                  {result && result.detector && (
+                    <span className="text-[10px] font-mono text-gray-600 flex items-center gap-1">
+                      <Target size={11} weight="bold" /> Detector: <span className="font-bold">{result.detector}</span>
+                    </span>
+                  )}
                 </div>
               </div>
+
+              {/* Findings — anomaly detection results */}
+              {result && result.finding_count > 0 && (
+                <div className="mt-4 border border-red-300 bg-white" data-testid="p2p-findings">
+                  <div className="bg-gradient-to-r from-red-50 to-amber-50 px-4 py-3 border-b border-red-200 flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Warning size={18} weight="fill" className="text-[#DC2626]" />
+                      <div>
+                        <div className="text-sm font-black tracking-tight text-[#DC2626]">
+                          {result.finding_count} anomaly finding{result.finding_count === 1 ? "" : "s"}
+                        </div>
+                        <div className="text-[11px] text-gray-700">
+                          Rule-based detection on {result.fetched} sampled records
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {Object.entries(result.severity_counts || {}).map(([sev, count]) => (
+                        <span key={sev}
+                          data-testid={`p2p-severity-${sev.toLowerCase()}`}
+                          className={`text-[10px] font-bold uppercase tracking-wider text-white px-2 py-1 rounded-sm ${SEVERITY_BG[sev] || SEVERITY_BG.Low}`}>
+                          {sev} · {count}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="divide-y divide-gray-100 max-h-[55vh] overflow-y-auto">
+                    {result.findings.map((f, i) => (
+                      <details key={i} className="px-4 py-3 group" data-testid={`p2p-finding-${i}`}>
+                        <summary className="cursor-pointer flex items-start justify-between gap-3">
+                          <div className="flex items-start gap-3 min-w-0">
+                            <span className={`shrink-0 mt-0.5 text-[9px] font-bold uppercase tracking-wider text-white px-1.5 py-0.5 rounded-sm ${SEVERITY_BG[f.severity] || SEVERITY_BG.Low}`}>
+                              {f.severity}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-[12px] font-medium text-gray-900">{f.reason}</div>
+                              {f.evidence && (
+                                <div className="text-[10px] font-mono text-gray-500 mt-0.5 truncate">
+                                  {Object.entries(f.evidence).slice(0, 4).map(([k, v]) => `${k}: ${String(v).slice(0, 40)}`).join("  ·  ")}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          <CaretRight size={12} weight="bold" className="shrink-0 transition-transform group-open:rotate-90 mt-1" />
+                        </summary>
+                        <pre className="mt-2 text-[11px] font-mono bg-[#0B1733] text-emerald-300 p-3 overflow-x-auto whitespace-pre-wrap break-words">
+                          {JSON.stringify(f.record, null, 2)}
+                        </pre>
+                      </details>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* When detector ran but found nothing */}
+              {result && result.detector && result.finding_count === 0 && result.items && result.items.length > 0 && (
+                <div className="mt-4 border border-emerald-200 bg-emerald-50 p-4 text-[12px] text-emerald-800 flex items-center gap-3" data-testid="p2p-no-findings">
+                  <CheckCircle size={18} weight="fill" className="text-emerald-600" />
+                  <div>
+                    <div className="font-semibold">No anomalies detected.</div>
+                    <div className="text-[11px] text-emerald-700 mt-0.5">
+                      The <span className="font-mono">{result.detector}</span> rule was evaluated against {result.fetched} record(s) and nothing tripped it.
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Note for use cases without a programmatic detector */}
+              {result && !result.detector && result.note && (
+                <div className="mt-4 border border-blue-200 bg-blue-50 p-4 text-[12px] text-[#0020C2] flex items-start gap-3" data-testid="p2p-no-detector">
+                  <Sparkle size={14} weight="fill" className="shrink-0 mt-0.5" />
+                  <div>{result.note}</div>
+                </div>
+              )}
 
               {err && (
                 <div className="mt-4 border border-red-200 bg-red-50 p-4 text-[12px] text-[#DC2626] flex items-start gap-3" data-testid="p2p-error">

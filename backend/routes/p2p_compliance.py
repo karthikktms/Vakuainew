@@ -4,10 +4,9 @@ covering the full P2P process on Oracle Fusion.
 The catalog is shipped as data (``USE_CASES``) so the frontend renders it
 without touching the backend until the user clicks ``Run``. When the user
 runs a use case we call the relevant Fusion REST endpoint via the existing
-``user_oracle_profile`` credentials (same as the ERP agent layer).
-
-Each use case is mapped to a representative Fusion query so the user sees
-concrete data, not a placeholder.
+``user_oracle_profile`` credentials (same as the ERP agent layer) and then
+apply a deterministic rule-based detector (see ``p2p_detectors.py``) that
+flags the offending records and explains why.
 """
 import base64
 import hashlib
@@ -17,6 +16,8 @@ from typing import Optional
 import httpx
 from cryptography.fernet import Fernet
 from fastapi import APIRouter, Depends, HTTPException
+
+from p2p_detectors import DETECTOR_REGISTRY, run_detector
 
 log = logging.getLogger("treasury.p2p")
 
@@ -345,18 +346,32 @@ def register(api: APIRouter, db, get_current_user, *,
 
     @api.get("/p2p-compliance/catalog")
     async def catalog(user: dict = Depends(get_current_user)):
-        return {"domains": DOMAIN_ORDER, "use_cases": USE_CASES}
+        # Mark which use cases have a programmatic detector so the UI can
+        # surface "AI rule" badges.
+        ucs = []
+        for uc in USE_CASES:
+            ucs.append({**uc, "has_detector": uc["id"] in DETECTOR_REGISTRY})
+        return {"domains": DOMAIN_ORDER, "use_cases": ucs}
+
+    async def _fetch(client: httpx.AsyncClient, base: str, path: str,
+                     username: str, password: str, q: str = "", limit: int = 50):
+        params = {"limit": limit, "onlyData": "true"}
+        if q:
+            params["q"] = q
+        r = await client.get(base + path, params=params, auth=(username, password))
+        data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+        items = data.get("items", []) if isinstance(data, dict) else []
+        return r.status_code, items
 
     @api.post("/p2p-compliance/{uc_id}/run")
     async def run_use_case(uc_id: str, user: dict = Depends(get_current_user)):
-        """Pull a sample of relevant Oracle Fusion records for this use case.
-        Uses the caller's Oracle profile credentials (same as ERP agents)."""
+        """Pull a sample of relevant Oracle Fusion records, then apply the
+        rule-based anomaly detector for this use case and return both the
+        flagged findings and the raw sample for traceability."""
         uc = next((u for u in USE_CASES if u["id"] == uc_id), None)
         if not uc:
             raise HTTPException(404, "Unknown use case")
         profile = await db.user_oracle_profile.find_one({"user_id": user["id"]}, {"_id": 0}) or {}
-        # Fall back to server-wide env values when the per-user profile is empty —
-        # same precedence chain that erp_agents.py uses.
         base = (profile.get("oracle_base_url") or oracle_base or "").rstrip("/")
         username = profile.get("oracle_username") or oracle_user or ""
         password = decrypt_token(profile.get("oracle_password", "")) or oracle_pass or ""
@@ -365,22 +380,36 @@ def register(api: APIRouter, db, get_current_user, *,
                 400,
                 "Oracle profile not configured. Visit Settings → Oracle Profile.",
             )
+        registry_entry = DETECTOR_REGISTRY.get(uc_id, {}) or {}
+        context_paths: dict = registry_entry.get("context_paths", {}) or {}
         try:
-            params = {"limit": 25, "onlyData": "true"}
-            if uc.get("fusion_query"):
-                params["q"] = uc["fusion_query"]
-            url = base + uc["fusion_path"]
             async with httpx.AsyncClient(timeout=30) as client:
-                r = await client.get(url, params=params, auth=(username, password))
-            data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
-            items = data.get("items", []) if isinstance(data, dict) else []
+                status, items = await _fetch(
+                    client, base, uc["fusion_path"], username, password,
+                    q=uc.get("fusion_query", ""), limit=100,
+                )
+                context: dict = {}
+                context_status: dict = {}
+                for key, path in context_paths.items():
+                    try:
+                        cst, citems = await _fetch(client, base, path, username, password, limit=100)
+                        context[key] = citems
+                        context_status[key] = cst
+                    except Exception as ce:
+                        context_status[key] = f"error: {ce}"
+                        context[key] = []
+            detection = run_detector(uc_id, items, context)
             return {
                 "use_case": uc,
-                "oracle_status": r.status_code,
+                "oracle_status": status,
                 "fetched": len(items),
                 "items": items[:25],
-                "fusion_url": url,
+                "fusion_url": base + uc["fusion_path"],
+                "context_status": context_status,
+                **detection,
             }
+        except HTTPException:
+            raise
         except Exception as e:
             log.warning("p2p run failed (uc=%s): %s", uc_id, e)
             raise HTTPException(502, f"Couldn't reach Oracle: {e}")

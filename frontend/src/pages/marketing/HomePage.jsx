@@ -740,36 +740,34 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ===================== TRUST =========================================== */}
-      <section className="py-24 sm:py-28 border-t bg-white" style={{ borderColor: `${NAVY}10` }}>
-        <div className="max-w-7xl mx-auto px-6 lg:px-8">
-          <Reveal className="max-w-3xl mb-12">
-            <Overline tone={GOLD}>Enterprise-grade by default</Overline>
-            <h2 className="font-serif text-4xl sm:text-5xl font-light tracking-tight mt-4 leading-[1.05]" style={{ color: NAVY }}>
-              Secure. Auditable. <span className="italic" style={{ color: GOLD }}>Human-in-the-loop</span>.
+      {/* ===================== TRUST: Built for enterprise finance data ======== */}
+      <section className="py-24 sm:py-32 border-t" style={{ background: NAVY, borderColor: `${NAVY}10` }}>
+        <div className="max-w-5xl mx-auto px-6 lg:px-8 text-center">
+          <Reveal>
+            <Overline tone={GREEN}>Security &amp; compliance</Overline>
+            <h2 className="font-serif text-5xl sm:text-6xl lg:text-7xl font-light tracking-tighter mt-6 leading-[1.02] text-white">
+              Built for <span className="italic" style={{ color: GOLD }}>enterprise finance data</span>
             </h2>
-          </Reveal>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {[
-              { icon: LockKey,    t: "AES-256 encryption", d: "End-to-end at rest and in transit. Per-tenant keys." },
-              { icon: ShieldStar, t: "Full audit trails",  d: "Every read, write, decision. Exportable to SOX evidence." },
-              { icon: UsersThree, t: "Human-in-the-loop",  d: "Approval gates and exception routing on every workflow." },
-            ].map((b) => (
-              <Reveal key={b.t}
-                className="group rounded-2xl p-8 transition-all hover:-translate-y-1 bg-white"
-                style={{ border: `1px solid ${NAVY}15`,
-                          boxShadow: "0 6px 18px rgba(11,30,63,0.05)" }}>
-                <b.icon size={28} weight="duotone" style={{ color: GOLD }} />
-                <h3 className="mt-4 font-serif text-2xl font-medium" style={{ color: NAVY }}>{b.t}</h3>
-                <p className="mt-2 text-sm font-light leading-relaxed" style={{ color: `${NAVY}A6` }}>{b.d}</p>
-                <div className="mt-5 inline-flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.2em]"
-                     style={{ color: GREEN }}>
+            <p className="mt-12 sm:mt-16 text-lg sm:text-xl font-light leading-relaxed max-w-3xl mx-auto"
+               style={{ color: "rgba(255,255,255,0.72)" }}>
+              <span style={{ color: GOLD, fontWeight: 500 }}>AES-256 encryption</span>,{" "}
+              <span style={{ color: GOLD, fontWeight: 500 }}>TLS 1.3</span> in transit,{" "}
+              <span style={{ color: GOLD, fontWeight: 500 }}>SOC 2 Type II</span> compliance, human-in-the-loop
+              approval for every transaction. Audit trails log every action.{" "}
+              <span style={{ color: GOLD, fontWeight: 500 }}>Data residency</span> in{" "}
+              <span style={{ color: "#fff" }}>US, EU, UAE, KSA</span> and other countries
+              with isolated tenants.
+            </p>
+            <div className="mt-12 inline-flex flex-wrap items-center justify-center gap-x-8 gap-y-3" data-testid="trust-pills">
+              {["US", "EU", "UAE", "KSA", "+ more"].map((r) => (
+                <span key={r} className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-[0.2em]"
+                      style={{ color: "rgba(255,255,255,0.7)" }}>
                   <span className="inline-block w-1.5 h-1.5 rounded-full" style={{ background: GREEN }} />
-                  Active
-                </div>
-              </Reveal>
-            ))}
-          </div>
+                  {r}
+                </span>
+              ))}
+            </div>
+          </Reveal>
         </div>
       </section>
 

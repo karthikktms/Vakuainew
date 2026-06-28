@@ -87,7 +87,7 @@ const CORE = [
   { eyebrow: "Control",     t: "Human in the loop",          d: "Every AI action goes through approval workflows. Journal entries are drafted, not posted. Exceptions are flagged, not hidden.", icon: LockKey },
   { eyebrow: "Speed",       t: "Live in under a week",        d: "Pre-built agents for common workflows. Connect your ERP, configure your rules, and start automating without a 6-month implementation.", icon: Lightning },
   { eyebrow: "Intelligence", t: "Agents that learn your business", d: "Vaku learns your chart of accounts, vendor patterns and approval hierarchies. Accuracy improves every cycle.", icon: Brain },
-  { eyebrow: "Open by design", t: "Transparent by design",   d: "Our ERP connectors are documented and inspectable. Audit the integrations, verify the security, build custom flows on a foundation you can trust.", icon: GitBranch },
+  { eyebrow: "Tenancy", t: "Isolated by tenant", d: "Per-tenant keys, per-tenant data. Your books never share a database with another customer's books — by design.", icon: GitBranch },
 ];
 
 const fadeUp = {
@@ -642,7 +642,7 @@ export default function HomePage() {
                 ERP-native AI, <span className="italic" style={{ color: GOLD }}>not a bolt-on</span>
               </h2>
               <p className="mt-5 text-base font-light leading-relaxed text-white/70 max-w-md">
-                Vaku reads and writes directly to your ERP through native APIs. No CSV exports, no middleware,
+                Vaku reads and writes directly to your ERP. No CSV exports, no middleware,
                 no sync delays. Your agents operate on live data with full audit trails.
               </p>
             </div>

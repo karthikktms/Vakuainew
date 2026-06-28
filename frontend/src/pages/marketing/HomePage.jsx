@@ -268,32 +268,87 @@ const CloseChecklistDemo = () => {
   );
 };
 
-// ── AI-agent chat demo: user message + animated typing dots.
-const AgentChatDemo = () => (
-  <div className="mt-6" data-testid="demo-agent-chat">
-    <div className="flex items-center gap-2 mb-4">
-      <div className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold"
-           style={{ background: `${GOLD}1A`, border: `1px solid ${GOLD}55`, color: GOLD }}>
-        VK
+// ── AI-agent chat demo: multi-turn conversation that builds up over time.
+const CHAT_SCRIPT = [
+  { kind: "user",  body: "Run accruals for December close" },
+  { kind: "typing" },
+  { kind: "agent", body: (
+      <>
+        Analyzed <b style={{ color: "#fff" }}>1,284 GL entries</b> across <b style={{ color: "#fff" }}>4 entities</b>.<br/>
+        <b style={{ color: GREEN }}>36 accruals found</b> totaling <b style={{ color: "#fff" }}>$486,250</b>.
+        <div className="mt-2 pt-2 border-t flex items-center gap-2 text-[11px]" style={{ borderColor: `${GREEN}33`, color: GREEN }}>
+          <Check size={12} weight="bold" /> Posted to Fusion SaaS. Awaiting approval.
+        </div>
+      </>
+    ) },
+  { kind: "user",  body: "Approve and send summary to CFO" },
+  { kind: "typing" },
+  { kind: "agent", body: (
+      <>
+        <b style={{ color: GREEN }}>Done.</b> 36 entries posted. Summary sent to CFO.
+        <div className="mt-2 pt-2 border-t flex items-center gap-2 text-[11px]" style={{ borderColor: `${GREEN}33`, color: GREEN }}>
+          <Check size={12} weight="bold" /> Audit trail saved. Checklist updated.
+        </div>
+      </>
+    ) },
+];
+const AgentChatDemo = () => {
+  const [step, setStep] = React.useState(0);
+  React.useEffect(() => {
+    const tick = () => setStep((s) => (s + 1) % (CHAT_SCRIPT.length + 2));
+    const id = setInterval(tick, 1400);
+    return () => clearInterval(id);
+  }, []);
+  const visible = CHAT_SCRIPT.slice(0, Math.min(step, CHAT_SCRIPT.length));
+  const scrollRef = React.useRef(null);
+  React.useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  }, [step]);
+  return (
+    <div className="mt-6 flex flex-col" data-testid="demo-agent-chat">
+      <div className="flex items-center gap-2 mb-3">
+        <div className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold"
+             style={{ background: `${GOLD}1A`, border: `1px solid ${GOLD}55`, color: GOLD }}>
+          VK
+        </div>
+        <span className="text-xs" style={{ color: "rgba(255,255,255,0.7)" }}>Vaku Agent</span>
       </div>
-      <span className="text-xs" style={{ color: "rgba(255,255,255,0.7)" }}>Vaku Agent</span>
-    </div>
-    <div className="flex justify-end mb-3">
-      <div className="rounded-2xl rounded-tr-sm px-4 py-2 text-sm max-w-[80%]"
-           style={{ background: `${GOLD}1A`, border: `1px solid ${GOLD}55`, color: "#fff" }}>
-        Run accruals for December close
+      <div ref={scrollRef} className="flex flex-col gap-2 overflow-y-auto pr-1"
+           style={{ maxHeight: 280, scrollBehavior: "smooth" }}>
+        {visible.map((m, i) => {
+          if (m.kind === "typing") {
+            return (
+              <motion.div key={`t-${i}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+                className="flex gap-1.5 px-2 py-1.5">
+                {[0, 1, 2].map((d) => (
+                  <motion.span key={d}
+                    animate={{ opacity: [0.25, 1, 0.25] }}
+                    transition={{ duration: 1.1, repeat: Infinity, delay: d * 0.18, ease: "easeInOut" }}
+                    className="w-1.5 h-1.5 rounded-full" style={{ background: GREEN }} />
+                ))}
+              </motion.div>
+            );
+          }
+          const isUser = m.kind === "user";
+          return (
+            <motion.div key={`m-${i}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, ease: "easeOut" }}
+              className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
+              <div className="rounded-2xl px-3.5 py-2 text-sm max-w-[88%] leading-snug"
+                   style={isUser
+                     ? { background: `${GOLD}1A`, border: `1px solid ${GOLD}55`, color: "#fff",
+                         borderTopRightRadius: 6 }
+                     : { background: `${GREEN}0F`, border: `1px solid ${GREEN}55`, color: "rgba(255,255,255,0.92)",
+                         borderTopLeftRadius: 6 }}>
+                {m.body}
+              </div>
+            </motion.div>
+          );
+        })}
       </div>
     </div>
-    <div className="flex gap-1.5 px-2 py-2">
-      {[0, 1, 2].map((i) => (
-        <motion.span key={i}
-          animate={{ opacity: [0.2, 1, 0.2] }}
-          transition={{ duration: 1.2, repeat: Infinity, delay: i * 0.18, ease: "easeInOut" }}
-          className="w-1.5 h-1.5 rounded-full" style={{ background: GREEN }} />
-      ))}
-    </div>
-  </div>
-);
+  );
+};
 
 // ── Integration hub demo: pulse-ring around a central VK puck + ERP chips.
 const ERP_CHIPS = ["NetSuite", "SAP", "JD Edwards", "Acumatica", "Dynamics 365", "Snowflake"];
@@ -333,10 +388,10 @@ const IntegrationHubDemo = () => (
 
 // ── Audit-trail demo: rows scroll in one by one and cycle.
 const AUDIT_ROWS = [
-  { t: "09:14", body: "GL recon completed, 4,812 matched", pill: "Matched",  tone: GREEN },
-  { t: "09:31", body: "14 accruals posted to NetSuite",    pill: "Posted",   tone: GREEN },
-  { t: "09:33", body: "Approved by Sarah K., Controller",  pill: "Approved", tone: GOLD  },
-  { t: "09:47", body: "Variance $42K flagged on COGS delta", pill: "Flagged",  tone: GOLD  },
+  { t: "09:14", body: "GL recon completed, 642 matched",   pill: "Matched",  tone: GREEN },
+  { t: "09:31", body: "36 accruals posted to Fusion SaaS", pill: "Posted",   tone: GREEN },
+  { t: "09:33", body: "Approved by Karthikk K., Controller", pill: "Approved", tone: GOLD  },
+  { t: "09:47", body: "Variance $46K flagged on COGS delta", pill: "Flagged",  tone: GOLD  },
   { t: "10:02", body: "Board summary sent to CFO",         pill: "Sent",     tone: GREEN },
 ];
 const AuditTrailDemo = () => {
@@ -628,26 +683,26 @@ export default function HomePage() {
       </section>
 
       {/* ===================== STATS =========================================== */}
-      <section className="py-24 sm:py-32 relative overflow-hidden bg-white">
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[400px] rounded-full pointer-events-none"
-             style={{ background: `${GOLD}14`, filter: "blur(120px)" }} />
+      <section className="py-12 sm:py-16 relative overflow-hidden bg-white">
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[700px] h-[200px] rounded-full pointer-events-none"
+             style={{ background: `${GOLD}14`, filter: "blur(100px)" }} />
         <div className="relative max-w-7xl mx-auto px-6 lg:px-8">
-          <Reveal className="max-w-2xl mb-16">
+          <Reveal className="max-w-2xl mb-8">
             <Overline tone={GOLD}>By the numbers</Overline>
-            <h2 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-light tracking-tight mt-4 leading-[1.05]"
+            <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-light tracking-tight mt-3 leading-[1.1]"
                 style={{ color: NAVY }}>
               Outcomes finance leaders <span className="italic" style={{ color: GOLD }}>measure</span>.
             </h2>
           </Reveal>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-12 lg:gap-20">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-12">
             {STATS.map((s, i) => (
-              <Reveal key={s.l} delay={i * 0.1} className="border-t pt-8" style={{ borderColor: `${NAVY}15` }}>
+              <Reveal key={s.l} delay={i * 0.1} className="border-t pt-5" style={{ borderColor: `${NAVY}15` }}>
                 <div className="font-serif font-light leading-none tracking-tighter" style={{ color: GOLD }}>
-                  <span className="text-[clamp(4rem,9vw,8rem)]">{s.n}</span>
-                  {s.suffix && <span className="text-3xl sm:text-4xl ml-1" style={{ color: `${GOLD}CC` }}>{s.suffix}</span>}
+                  <span className="text-[clamp(2.5rem,5vw,4rem)]">{s.n}</span>
+                  {s.suffix && <span className="text-xl sm:text-2xl ml-1" style={{ color: `${GOLD}CC` }}>{s.suffix}</span>}
                 </div>
-                <div className="mt-6 text-xl font-light" style={{ color: NAVY }}>{s.l}</div>
-                <div className="mt-2 text-sm font-mono inline-flex items-center gap-2" style={{ color: GREEN }}>
+                <div className="mt-3 text-base font-light" style={{ color: NAVY }}>{s.l}</div>
+                <div className="mt-1 text-xs font-mono inline-flex items-center gap-2" style={{ color: GREEN }}>
                   <span className="inline-block w-1.5 h-1.5 rounded-full" style={{ background: GREEN }} />
                   {s.s}
                 </div>

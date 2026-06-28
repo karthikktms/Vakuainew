@@ -305,13 +305,13 @@ export default function HomePage() {
         <div className="pb-10" />
       </div>
 
-      {/* ===================== WORD STACK: "Fortune 500 companies are using Vaku for" */}
+      {/* ===================== WORD STACK: "Companies are using Vaku for" ====== */}
       <section className="py-20 sm:py-28 border-t" style={{ background: NAVY, borderColor: `${NAVY}10` }}>
         <div className="max-w-7xl mx-auto px-6 lg:px-8 grid lg:grid-cols-2 gap-12 lg:gap-20 items-center">
           <Reveal>
             <Overline tone={GOLD}>What teams run on Vaku</Overline>
             <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-light tracking-tight mt-5 leading-[1.1] text-white">
-              Fortune 500 companies are using <span className="italic" style={{ color: GOLD }}>Vaku</span> for
+              Companies are using <span className="italic" style={{ color: GOLD }}>Vaku</span> for
             </h2>
             <p className="mt-6 text-base font-light leading-relaxed max-w-md" style={{ color: "rgba(255,255,255,0.65)" }}>
               Eight finance workflows. One agent. Live inside your ERP — no rip-and-replace, no CSV exports, no sync delays.

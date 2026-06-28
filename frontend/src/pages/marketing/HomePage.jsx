@@ -6,7 +6,7 @@ import { useMarketing } from "@/components/marketing/MarketingLayout";
 import {
   ArrowRight, ArrowsClockwise, FileText, ShieldCheck, ChartLineUp, Robot,
   Plugs, UsersThree, LockKey, Coin, Rocket, ShieldStar, Lightning, GitBranch,
-  Sparkle, Brain, ClockClockwise,
+  Sparkle, Brain, ClockClockwise, Check, Circle,
 } from "@phosphor-icons/react";
 
 // ── Strict three-colour palette ─────────────────────────────────────────────
@@ -221,6 +221,166 @@ const WordStack = () => {
   );
 };
 
+// ── Close-checklist demo: ticks 4 items one-by-one, then resets.
+const CHECKLIST = ["GL reconciliation", "Accruals posted", "Variance analysis", "Journal entries reviewed"];
+const CloseChecklistDemo = () => {
+  const [step, setStep] = React.useState(0);
+  React.useEffect(() => {
+    const id = setInterval(() => setStep((s) => (s + 1) % (CHECKLIST.length + 2)), 900);
+    return () => clearInterval(id);
+  }, []);
+  const ticked = Math.min(step, CHECKLIST.length);
+  const day = Math.max(3, 10 - ticked * 2);
+  return (
+    <div className="rounded-xl p-5 mt-6" style={{ background: "rgba(31,107,74,0.08)", border: `1px solid ${GREEN}44` }}
+         data-testid="demo-close-checklist">
+      <div className="flex items-center justify-between mb-4">
+        <div className="text-[10px] font-mono font-bold uppercase tracking-[0.2em]" style={{ color: GREEN }}>Close checklist</div>
+        <div className="text-[10px] font-mono font-bold px-2 py-1 rounded" style={{ background: `${GREEN}1A`, color: GREEN, border: `1px solid ${GREEN}55` }}>
+          Day {day}
+        </div>
+      </div>
+      <div className="space-y-2">
+        {CHECKLIST.map((item, i) => {
+          const done = i < ticked;
+          return (
+            <motion.div key={item}
+              animate={{ background: done ? `${GREEN}1A` : "transparent" }}
+              transition={{ duration: 0.4 }}
+              className="flex items-center gap-3 px-3 py-2 rounded-md"
+              style={{ border: `1px solid ${done ? `${GREEN}55` : `${NAVY}30`}` }}>
+              {done
+                ? <Check size={14} weight="bold" style={{ color: GREEN }} />
+                : <Circle size={14} weight="regular" style={{ color: "rgba(255,255,255,0.35)" }} />}
+              <span className="text-xs" style={{ color: done ? "#fff" : "rgba(255,255,255,0.55)" }}>{item}</span>
+            </motion.div>
+          );
+        })}
+      </div>
+      <div className="mt-3 flex items-center gap-2">
+        <div className="flex-1 h-1 rounded-full overflow-hidden" style={{ background: "rgba(255,255,255,0.08)" }}>
+          <motion.div className="h-full" animate={{ width: `${(ticked / CHECKLIST.length) * 100}%` }}
+                       transition={{ duration: 0.5 }} style={{ background: GREEN }} />
+        </div>
+        <span className="text-[10px] font-mono" style={{ color: "rgba(255,255,255,0.6)" }}>{ticked} / {CHECKLIST.length}</span>
+      </div>
+    </div>
+  );
+};
+
+// ── AI-agent chat demo: user message + animated typing dots.
+const AgentChatDemo = () => (
+  <div className="mt-6" data-testid="demo-agent-chat">
+    <div className="flex items-center gap-2 mb-4">
+      <div className="w-7 h-7 rounded-full flex items-center justify-center text-[10px] font-bold"
+           style={{ background: `${GOLD}1A`, border: `1px solid ${GOLD}55`, color: GOLD }}>
+        VK
+      </div>
+      <span className="text-xs" style={{ color: "rgba(255,255,255,0.7)" }}>Vaku Agent</span>
+    </div>
+    <div className="flex justify-end mb-3">
+      <div className="rounded-2xl rounded-tr-sm px-4 py-2 text-sm max-w-[80%]"
+           style={{ background: `${GOLD}1A`, border: `1px solid ${GOLD}55`, color: "#fff" }}>
+        Run accruals for December close
+      </div>
+    </div>
+    <div className="flex gap-1.5 px-2 py-2">
+      {[0, 1, 2].map((i) => (
+        <motion.span key={i}
+          animate={{ opacity: [0.2, 1, 0.2] }}
+          transition={{ duration: 1.2, repeat: Infinity, delay: i * 0.18, ease: "easeInOut" }}
+          className="w-1.5 h-1.5 rounded-full" style={{ background: GREEN }} />
+      ))}
+    </div>
+  </div>
+);
+
+// ── Integration hub demo: pulse-ring around a central VK puck + ERP chips.
+const ERP_CHIPS = ["NetSuite", "SAP", "JD Edwards", "Acumatica", "Dynamics 365", "Snowflake"];
+const IntegrationHubDemo = () => (
+  <div className="mt-6 relative h-56 flex flex-col items-center justify-end gap-4" data-testid="demo-integration-hub">
+    {/* hub */}
+    <div className="relative">
+      <motion.div className="absolute inset-0 rounded-full border"
+        style={{ borderColor: `${GOLD}88` }}
+        animate={{ scale: [1, 1.7], opacity: [0.5, 0] }}
+        transition={{ duration: 2.4, repeat: Infinity, ease: "easeOut" }} />
+      <motion.div className="absolute inset-0 rounded-full border"
+        style={{ borderColor: `${GOLD}66` }}
+        animate={{ scale: [1, 1.7], opacity: [0.5, 0] }}
+        transition={{ duration: 2.4, repeat: Infinity, ease: "easeOut", delay: 1.2 }} />
+      <div className="relative w-16 h-16 rounded-full flex items-center justify-center font-bold text-sm"
+           style={{ background: `${GOLD}1A`, border: `1px solid ${GOLD}88`, color: GOLD }}>
+        VK
+      </div>
+    </div>
+    {/* chips */}
+    <div className="flex flex-wrap gap-2 justify-center max-w-md">
+      {ERP_CHIPS.map((c, i) => (
+        <motion.div key={c}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.15 * i, ease: "easeOut" }}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-mono"
+          style={{ background: "rgba(255,255,255,0.04)", border: `1px solid ${GREEN}44`, color: "rgba(255,255,255,0.85)" }}>
+          <span className="w-1.5 h-1.5 rounded-full" style={{ background: GREEN }} />
+          {c}
+        </motion.div>
+      ))}
+    </div>
+  </div>
+);
+
+// ── Audit-trail demo: rows scroll in one by one and cycle.
+const AUDIT_ROWS = [
+  { t: "09:14", body: "GL recon completed, 4,812 matched", pill: "Matched",  tone: GREEN },
+  { t: "09:31", body: "14 accruals posted to NetSuite",    pill: "Posted",   tone: GREEN },
+  { t: "09:33", body: "Approved by Sarah K., Controller",  pill: "Approved", tone: GOLD  },
+  { t: "09:47", body: "Variance $42K flagged on COGS delta", pill: "Flagged",  tone: GOLD  },
+  { t: "10:02", body: "Board summary sent to CFO",         pill: "Sent",     tone: GREEN },
+];
+const AuditTrailDemo = () => {
+  const [count, setCount] = React.useState(1);
+  React.useEffect(() => {
+    const id = setInterval(() => setCount((c) => (c % AUDIT_ROWS.length) + 1), 1100);
+    return () => clearInterval(id);
+  }, []);
+  const visible = AUDIT_ROWS.slice(0, count);
+  return (
+    <div className="rounded-xl p-4 mt-6" style={{ background: "rgba(31,107,74,0.06)", border: `1px solid ${GREEN}44` }}
+         data-testid="demo-audit-trail">
+      <div className="flex items-center gap-2 mb-3 pb-3 border-b" style={{ borderColor: "rgba(255,255,255,0.06)" }}>
+        <span className="w-1.5 h-1.5 rounded-full" style={{ background: GREEN }} />
+        <span className="text-[10px] font-mono font-bold uppercase tracking-[0.2em]" style={{ color: GREEN }}>Live audit trail</span>
+      </div>
+      <div className="space-y-2">
+        {visible.map((r) => (
+          <motion.div key={`${r.t}-${r.body}`}
+            initial={{ opacity: 0, x: -8 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ duration: 0.45, ease: "easeOut" }}
+            className="flex items-center gap-3 text-[11px]">
+            <span className="font-mono" style={{ color: "rgba(255,255,255,0.45)" }}>{r.t}</span>
+            <span className="flex-1 truncate" style={{ color: "rgba(255,255,255,0.85)" }}>{r.body}</span>
+            <span className="text-[9px] font-mono font-bold uppercase tracking-[0.15em] px-1.5 py-0.5 rounded shrink-0"
+                  style={{ background: `${r.tone}1A`, color: r.tone, border: `1px solid ${r.tone}55` }}>
+              {r.pill}
+            </span>
+          </motion.div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// ── "Built for how finance teams actually work" — 4 demo cards on a navy band.
+const HOW_CARDS = [
+  { eyebrow: "Month-end close", t: "Close in 3 days.",       d: "AI agents run your checklist, post entries, and flag exceptions automatically every month.", Demo: CloseChecklistDemo },
+  { eyebrow: "AI agents",       t: "AI that executes.",       d: "Tell it to run a reconciliation or post accruals. It does it inside your ERP.",              Demo: AgentChatDemo      },
+  { eyebrow: "Integrations",    t: "16 ERPs. One platform.",  d: "Native connectors that read and write directly. No CSV exports. No sync delays.",            Demo: IntegrationHubDemo },
+  { eyebrow: "Compliance",      t: "Every action recorded.",  d: "Who ran it, what changed, when it was approved. Ready to export for your auditors.",         Demo: AuditTrailDemo     },
+];
+
 export default function HomePage() {
   const { openDemo } = useMarketing();
 
@@ -380,6 +540,38 @@ export default function HomePage() {
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* ===================== HOW IT WORKS: 4 animated demo cards ============= */}
+      <section className="py-20 sm:py-28 border-t" style={{ background: NAVY, borderColor: `${NAVY}10` }}>
+        <div className="max-w-7xl mx-auto px-6 lg:px-8">
+          <Reveal className="max-w-3xl mb-12 mx-auto text-center">
+            <Overline tone={GREEN}>How it works</Overline>
+            <h2 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-light tracking-tight mt-4 leading-[1.05] text-white">
+              Built for how finance teams <span className="italic" style={{ color: GOLD }}>actually work</span>.
+            </h2>
+            <p className="mt-5 text-base sm:text-lg font-light leading-relaxed" style={{ color: "rgba(255,255,255,0.65)" }}>
+              From close to reporting, Vaku executes the work. Not just the chat.
+            </p>
+          </Reveal>
+
+          <motion.div className="grid md:grid-cols-2 gap-5"
+            initial="hidden" whileInView="visible" viewport={{ once: true, margin: "-80px" }} variants={stagger}
+            data-testid="how-it-works-grid">
+            {HOW_CARDS.map(({ eyebrow, t, d, Demo }) => (
+              <motion.div key={t} variants={fadeUp}
+                data-testid={`how-card-${eyebrow.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`}
+                className="rounded-2xl p-7 sm:p-8 flex flex-col transition-all hover:-translate-y-1"
+                style={{ background: "rgba(255,255,255,0.04)", border: `1px solid ${GOLD}33`,
+                          boxShadow: "0 6px 18px rgba(0,0,0,0.18)" }}>
+                <div className="text-[10px] font-mono uppercase tracking-[0.25em]" style={{ color: GREEN }}>{eyebrow}</div>
+                <h3 className="mt-2 font-serif text-2xl sm:text-3xl font-medium tracking-tight text-white">{t}</h3>
+                <p className="mt-3 text-sm font-light leading-relaxed" style={{ color: "rgba(255,255,255,0.65)" }}>{d}</p>
+                <Demo />
+              </motion.div>
+            ))}
+          </motion.div>
         </div>
       </section>
 

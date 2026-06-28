@@ -120,7 +120,7 @@ export default function MarketingLayout({ children }) {
                 <div className="text-[10px] font-mono uppercase tracking-[0.2em] mb-4" style={{ color: GOLD }}>Company</div>
                 <ul className="space-y-2 text-sm text-white/80">
                   <li><button onClick={openDemo} className="hover:text-white" data-testid="footer-book-demo">Book a Demo</button></li>
-                  <li><a href="mailto:hello@vakuai.com" className="hover:text-white">hello@vakuai.com</a></li>
+                  <li><a href="mailto:Karthikk@vakuai.com" className="hover:text-white">Karthikk@vakuai.com</a></li>
                 </ul>
               </div>
               <div>

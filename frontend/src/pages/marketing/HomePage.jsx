@@ -238,13 +238,6 @@ export default function HomePage() {
         <div className="relative max-w-7xl mx-auto px-6 lg:px-8 pt-20 pb-24 lg:pt-28 lg:pb-32 grid lg:grid-cols-12 gap-12 lg:gap-16 items-center">
           <motion.div className="lg:col-span-7"
             initial="hidden" animate="visible" variants={stagger}>
-            <motion.div variants={fadeUp} data-testid="hero-eyebrow"
-              className="inline-flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.25em] font-semibold mb-8 px-4 py-2 rounded-full border bg-white"
-              style={{ color: GREEN, borderColor: `${GREEN}55` }}>
-              <span className="inline-block w-1.5 h-1.5 rounded-full animate-pulse"
-                    style={{ background: GREEN }} />
-              Now supporting 16 ERPs
-            </motion.div>
             <motion.h1 variants={fadeUp}
               className="font-serif text-[clamp(2.6rem,7vw,5.5rem)] font-light tracking-tighter leading-[1.02]"
               style={{ color: NAVY }} data-testid="hero-h1">

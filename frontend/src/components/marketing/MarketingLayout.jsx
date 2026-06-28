@@ -43,7 +43,7 @@ export default function MarketingLayout({ children }) {
               <div className="leading-none">
                 <div className="font-black text-lg tracking-tight" style={{ color: NAVY }}>Vaku</div>
                 <div className="text-[9px] font-mono tracking-[0.18em] uppercase mt-1" style={{ color: GOLD }}>
-                  AI for finance
+                  AI for business
                 </div>
               </div>
             </Link>
@@ -143,7 +143,7 @@ export default function MarketingLayout({ children }) {
             </div>
             <div className="mt-16 pt-8 border-t border-white/10 flex flex-col md:flex-row items-start md:items-end justify-between gap-6">
               <div className="text-[clamp(3rem,12vw,9rem)] font-black leading-none tracking-tighter" style={{ color: GOLD }}>VĀKU</div>
-              <div className="text-xs text-white/40 font-mono">© {new Date().getFullYear()} Vaku · AI for finance</div>
+              <div className="text-xs text-white/40 font-mono">© {new Date().getFullYear()} Vaku · AI for business</div>
             </div>
           </div>
         </footer>

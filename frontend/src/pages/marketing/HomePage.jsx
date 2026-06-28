@@ -15,11 +15,9 @@ const NAVY  = "#0B1E3F";
 const GOLD  = "#C8A24B";
 const GREEN = "#1F6B4A";
 
-// 13 ERPs — referenced in the "Now supporting 16 ERPs" pill / marquee.
+// Integration logos shown in the marquee under the hero.
 const INTEGRATIONS = [
-  "Oracle Fusion", "Oracle EBS", "Microsoft Dynamics 365", "SAP",
-  "NetSuite", "Workday", "Snowflake", "Sage Intacct",
-  "QuickBooks", "Xero", "IFS", "JD Edwards", "Acumatica",
+  "Oracle Fusion", "Oracle EBS", "NetSuite", "Workday", "Microsoft Dynamics 365", "IFS",
 ];
 
 // Word-stack — finance functions used as a vertical marquee that highlights
@@ -283,7 +281,7 @@ export default function HomePage() {
       {/* ===================== INTEGRATIONS marquee ============================ */}
       <div className="border-y bg-white" style={{ borderColor: `${NAVY}10` }}>
         <div className="text-center pt-10 pb-5">
-          <Overline>Works with the ERP you already run</Overline>
+          <Overline>Works with the ERP, EPM or HCM tool you already run</Overline>
         </div>
         <Marquee gradient gradientColor="#FFFFFF" gradientWidth={120} speed={45} pauseOnHover>
           {INTEGRATIONS.concat(INTEGRATIONS).map((i, idx) => (

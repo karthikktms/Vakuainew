@@ -351,7 +351,7 @@ const AgentChatDemo = () => {
 };
 
 // ── Integration hub demo: pulse-ring around a central VK puck + ERP chips.
-const ERP_CHIPS = ["NetSuite", "SAP", "JD Edwards", "Acumatica", "Dynamics 365", "Snowflake"];
+const ERP_CHIPS = ["Oracle Fusion", "Oracle EBS", "Dynamics 365", "NetSuite", "IFS", "Workday"];
 const IntegrationHubDemo = () => (
   <div className="mt-6 relative h-56 flex flex-col items-center justify-end gap-4" data-testid="demo-integration-hub">
     {/* hub */}

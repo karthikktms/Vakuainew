@@ -401,3 +401,8 @@ Live under /planning/workforce, 4 tabs: Existing Employees, New Hires, Pay Scale
 - Approval workflow: epbcs_approvals per (pov_key 4-part, section in revenue/opex/capex/workforce/financials). Transitions: submit(first_pass|rejected→under_review, roles admin/preparer/alt_preparer), approve/reject(under_review→, roles admin/reviewer), reopen(admin). Approved ⇒ _assert_unlocked raises 423 in budget-line/contracts/projects/tasks/assets/employees/hires writes. Full audit history array.
 - Dashboards: POST /api/epbcs/dashboard → KPIs (revenue/opex/workforce/capex/depreciation/net_income/headcount/new_headcount) + 24-month series; recharts UI (DashboardsSection.jsx).
 - FinancialsSection.jsx (income/balance/approvals tabs). ScaffoldSections.jsx deleted — ALL 7 EPBCS sections now live.
+
+### Oracle TB → EPBCS Actuals sync (DONE, self-tested, June 2026)
+- POST /api/epbcs/actuals/sync-tb {entity, ledger_id?} (admin): loads epm_trial_balances/lines for actual months into epbcs_actuals (source oracle_tb). Latest TB per period wins; sign: Revenue/Liability/Equity = credit−debit, Expense/Asset = debit−credit; TB account segment must equal EPBCS account code; unmatched codes reported.
+- GET /api/epbcs/actuals/status: coverage per entity×source.
+- UI: Setup → Budget Cycle → "Actuals Sources" card (status table, entity+ledger selects, sync button, result banner). Verified end-to-end with manual TBs (340,000 = 345k cr − 5k dr flowed into grid Jan-26), then cleaned up and demo actuals restored (preview currently all-demo).

@@ -1318,6 +1318,87 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             },
         }
 
+    @api.get("/epbcs/actuals/status")
+    async def actuals_status(user: dict = Depends(get_current_user)):
+        tid = _tid(user)
+        rows = await db.epbcs_actuals.aggregate([
+            {"$match": {"tenant_id": tid}},
+            {"$group": {"_id": {"source": "$source", "entity": "$entity"},
+                        "datapoints": {"$sum": 1},
+                        "from_month": {"$min": "$month"},
+                        "to_month": {"$max": "$month"},
+                        "codes": {"$addToSet": "$code"}}},
+            {"$sort": {"_id.entity": 1, "_id.source": 1}},
+        ]).to_list(100)
+        return [{"entity": r["_id"].get("entity", ""),
+                 "source": r["_id"].get("source", "") or "demo",
+                 "datapoints": r["datapoints"], "accounts": len(r["codes"]),
+                 "from_month": r["from_month"], "to_month": r["to_month"]}
+                for r in rows]
+
+    @api.post("/epbcs/actuals/sync-tb")
+    async def sync_actuals_from_tb(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        """Load real actuals from EPM Trial Balances (Oracle connector pulls or
+        manual/CSV uploads) into EPBCS actuals for the budget cycle's actual months.
+
+        Sign convention by account type: Revenue/Liability/Equity = credit − debit,
+        Expense/Asset = debit − credit. TB account segment must equal the EPBCS
+        account code.
+        """
+        await _require_admin(user)
+        tid = _tid(user)
+        entity = (body.get("entity") or "").strip()
+        if not entity:
+            raise HTTPException(400, "entity required")
+        cyc = await _cycle(tid)
+        actual_months = [m for m in cyc["months"] if m <= cyc["actuals_through"]]
+        q = {"tenant_id": tid, "period": {"$in": actual_months}}
+        if body.get("ledger_id"):
+            q["ledger_id"] = body["ledger_id"]
+        headers = await db.epm_trial_balances.find(q).to_list(500)
+        if not headers:
+            return {"ok": False, "periods": [], "values_written": 0,
+                    "accounts_matched": [], "unmatched_tb_accounts": [],
+                    "message": ("No Trial Balances found for the actual months "
+                                f"({actual_months[0]}..{actual_months[-1]}). Pull them first "
+                                "under EPM → Trial Balance (Oracle connector or CSV upload).")}
+        by_period = {}
+        for h in headers:
+            cur = by_period.get(h["period"])
+            if not cur or h.get("uploaded_at", "") > cur.get("uploaded_at", ""):
+                by_period[h["period"]] = h
+        accounts = {a["code"]: a for a in await db.epbcs_dimensions.find(
+            {"tenant_id": tid, "dim_type": "account"}).to_list(5000)}
+        written, matched, unmatched = 0, set(), set()
+        for period, h in by_period.items():
+            sums = {}
+            async for l in db.epm_trial_balance_lines.find({"tb_id": h["id"], "tenant_id": tid}):
+                code = (l.get("account") or "").strip()
+                if code not in accounts:
+                    if code:
+                        unmatched.add(code)
+                    continue
+                dr_cr = sums.setdefault(code, [0.0, 0.0])
+                dr_cr[0] += float(l.get("debit", 0) or 0)
+                dr_cr[1] += float(l.get("credit", 0) or 0)
+            for code, (dr, cr) in sums.items():
+                at = accounts[code].get("attrs", {}).get("account_type", "Expense")
+                val = round(cr - dr, 2) if at in ("Revenue", "Liability", "Equity") else round(dr - cr, 2)
+                await db.epbcs_actuals.update_one(
+                    {"tenant_id": tid, "entity": entity, "code": code, "month": period},
+                    {"$set": {"tenant_id": tid, "entity": entity, "code": code,
+                              "month": period, "value": val, "source": "oracle_tb",
+                              "tb_id": h["id"], "ledger_id": h.get("ledger_id", ""),
+                              "synced_at": _iso_now(), "synced_by": user.get("email", "")}},
+                    upsert=True)
+                written += 1
+                matched.add(code)
+        return {"ok": True, "periods": sorted(by_period),
+                "values_written": written, "accounts_matched": sorted(matched),
+                "unmatched_tb_accounts": sorted(unmatched)[:50],
+                "message": (f"Synced {written} datapoints across {len(by_period)} period(s) "
+                            f"for {len(matched)} account(s).")}
+
     # ===== Demo seed ========================================================
     @api.post("/epbcs/seed-demo")
     async def seed_demo(user: dict = Depends(get_current_user)):

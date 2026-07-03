@@ -190,6 +190,7 @@ const CycleTab = ({ isAdmin }) => {
   };
   const upd = (k) => (e) => setS({ ...s, [k]: e.target.value });
   return (
+    <div className="space-y-5">
     <Card title="Budget Cycle Configuration"
       subtitle="Months up to the “actuals through” period are populated from actual data; the remaining months are open for planning input."
       testid="epbcs-cycle-card">
@@ -205,6 +206,109 @@ const CycleTab = ({ isAdmin }) => {
         <div className="mt-4 flex items-center gap-3">
           <Btn onClick={save} data-testid="epbcs-cycle-save"><FloppyDisk size={12} className="inline mr-1" />Save configuration</Btn>
           {saved && <span className="text-[12px] font-semibold text-green-700">Saved ✓</span>}
+        </div>
+      )}
+    </Card>
+    <ActualsCard isAdmin={isAdmin} />
+    </div>
+  );
+};
+
+// ------------------------------------------------------ Actuals sources ----
+const ActualsCard = ({ isAdmin }) => {
+  const [status, setStatus] = useState(null);
+  const [entities, setEntities] = useState([]);
+  const [ledgers, setLedgers] = useState([]);
+  const [entity, setEntity] = useState("");
+  const [ledgerId, setLedgerId] = useState("");
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = () => api.get("/epbcs/actuals/status").then((r) => setStatus(r.data));
+  useEffect(() => {
+    load();
+    api.get("/epbcs/dimensions?dim_type=entity").then((r) => {
+      setEntities(r.data);
+      if (r.data[0]) setEntity(r.data[0].code);
+    });
+    api.get("/epm/ledgers").then((r) => setLedgers(r.data || [])).catch(() => setLedgers([]));
+  }, []);
+
+  const sync = async () => {
+    setBusy(true); setResult(null);
+    try {
+      const { data } = await api.post("/epbcs/actuals/sync-tb",
+        { entity, ...(ledgerId ? { ledger_id: ledgerId } : {}) });
+      setResult(data);
+      load();
+    } catch (e) {
+      setResult({ ok: false, message: e?.response?.data?.detail || e.message });
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <Card title="Actuals Sources"
+      subtitle="Actual months of every budgeting grid are populated from these datapoints. Sync real actuals from your Oracle Fusion Trial Balance pulls (EPM → Trial Balance), or use demo data."
+      testid="epbcs-actuals-card">
+      {status && status.length > 0 ? (
+        <table className="w-full text-sm mb-4">
+          <thead>
+            <tr className="text-left text-[10px] tracking-[0.15em] uppercase text-gray-500 border-b border-gray-200">
+              <th className="py-2 pr-3">Entity</th><th className="py-2 pr-3">Source</th>
+              <th className="py-2 pr-3">Accounts</th><th className="py-2 pr-3">Datapoints</th>
+              <th className="py-2 pr-3">Coverage</th>
+            </tr>
+          </thead>
+          <tbody>
+            {status.map((r, i) => (
+              <tr key={i} className="border-b border-gray-100" data-testid={`actuals-status-${r.entity}-${r.source}`}>
+                <td className="py-2 pr-3 font-mono text-[12px]">{r.entity}</td>
+                <td className="py-2 pr-3">
+                  <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                    r.source === "oracle_tb" ? "bg-green-50 text-green-700 border border-green-200" : "bg-amber-50 text-amber-700 border border-amber-200"}`}>
+                    {r.source === "oracle_tb" ? "Oracle TB" : "Demo"}
+                  </span>
+                </td>
+                <td className="py-2 pr-3">{r.accounts}</td>
+                <td className="py-2 pr-3">{r.datapoints}</td>
+                <td className="py-2 pr-3 font-mono text-[12px]">{r.from_month} → {r.to_month}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="text-sm text-gray-400 mb-4" data-testid="actuals-status-empty">No actuals loaded yet.</p>
+      )}
+      {isAdmin && (
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="Entity">
+            <Select value={entity} data-testid="actuals-sync-entity" onChange={(e) => setEntity(e.target.value)}>
+              {entities.map((en) => <option key={en.code} value={en.code}>{en.code} — {en.name}</option>)}
+            </Select>
+          </Field>
+          <Field label="Ledger (optional)">
+            <Select value={ledgerId} data-testid="actuals-sync-ledger" onChange={(e) => setLedgerId(e.target.value)}>
+              <option value="">All ledgers</option>
+              {ledgers.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </Select>
+          </Field>
+          <Btn onClick={sync} disabled={busy || !entity} data-testid="actuals-sync-btn">
+            {busy ? "Syncing…" : "Sync from Oracle Trial Balance"}
+          </Btn>
+        </div>
+      )}
+      {result && (
+        <div className={`mt-3 rounded-lg border px-3 py-2 text-[12px] ${result.ok ? "border-green-200 bg-green-50 text-green-800" : "border-amber-200 bg-amber-50 text-amber-800"}`}
+          data-testid="actuals-sync-result">
+          <b>{result.ok ? "Sync complete." : "Nothing synced."}</b> {result.message}
+          {result.ok && result.periods?.length > 0 && (
+            <div className="mt-1 text-[11px]">
+              Periods: {result.periods.join(", ")} · Accounts matched: {result.accounts_matched.length}
+              {result.unmatched_tb_accounts?.length > 0 && (
+                <> · TB accounts without an EPBCS master (skipped): {result.unmatched_tb_accounts.join(", ")}</>
+              )}
+            </div>
+          )}
         </div>
       )}
     </Card>

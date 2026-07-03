@@ -1,0 +1,55 @@
+{
+  "summary": "EPBCS Phase 3 (CapEx & Depreciation) — full backend + frontend verification. 11/11 backend tests pass (test_epbcs_phase3.py) covering auto project code (CC200_27_XXX), auto task_no + useful_life_months inheritance, even/manual spread with window filtering, capital planning depreciation math (432000/36 = 12000/mo starting Sep-27), auto asset code (CC100_XXX), asset_cost = units×rate, depreciation series with useful_life override, valid combo restriction 400s + removal, valid combos GET list, CapEx review aggregation across WBS+planning+assets, 404 on task upsert to missing project, 400 on missing project_name. Frontend: all 5 sub-tabs (wbs/planning/assets/combos/review) render; seed project card CC200_27_001 with 2 tasks (360k Servers + 72k Racks = 432k) shows correctly with even-spread month cells; created NEW project 'TEST_UI_Proj' → auto code CC200_27_002, added task 30000 over Mar-May 2027 → 10000/month even spread, deleted task + project cleanly. Planning tab shows 12,000/month starting Sep-27; Assets tab seed CC100_001 cost 36,000, create+delete round-trip works; Combos grid persists across reload; Review shows Total CapEx 468,000 and Total Depreciation 214,000 with CC×category breakdown. Regression: Setup + Revenue + Workforce/Financials/Dashboards scaffolds all load.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "CapEx WBS task draft", "issues": ["Task start/end use browser default <input type=date> instead of shadcn DatePicker — inconsistent with rest of app (same issue flagged in iteration_9)."]},
+      {"screen": "CapEx Assets draft", "issues": ["Purchase Date and Capitalization Start use browser default <input type=date> pickers."]}
+    ],
+    "console_warnings": [
+      {"screen": "AppLayout (persists across all EPBCS pages)", "issue": "React hydration warning: '<span> cannot be a child of <option>' — carried over from iteration_9 (not a Phase 3 regression). Non-blocking but should be fixed at source."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_epbcs_phase3.py",
+    "/app/test_reports/pytest/phase3_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Replace native date inputs in task/asset draft forms with shadcn DatePicker for consistency (also flagged in iteration_9 for ContractForm).",
+    "(Optional) Fix pre-existing '<span> child of <option>' hydration warning surfaced in AppLayout Select components.",
+    "(Optional) Note POV testid naming inconsistency: WBS uses 'pov-capex_wbs' (matches backend perm 'capex_wbs'), but Planning uses 'pov-capex_planning' while backend perm is 'capex_capital_planning'. Not a blocker but future readers may be confused.",
+    "(Nice-to-have) Backend /epbcs/valid-combos accepts arbitrary asset_category strings without validating against dimensions collection — allows storing ghost combos (e.g. OFFICE-EQ). Consider validating category exists."
+  ],
+  "critical_code_review_comments": [
+    "epbcs.py upsert_task: useful_life_months is snapshot from category master at task-create time; if category master life changes later, existing tasks keep old value. Intentional (audit-friendly) but should be documented.",
+    "epbcs.py _combo_ok: 'no combos for cost centre → allow all' is by-design per spec — verified. But note this means the first tick on any CC is a breaking change for prior data on that CC (silently disallows other categories that already had tasks/assets). No UI warning shown.",
+    "epbcs.py depreciation_series is not shown here but relied on — main-agent's manual curl RCA plus test_capital_planning_seed_data (12000/mo × 24 months from Sep-27) confirm math is correct.",
+    "capex_review aggregates purchase_date month as capex (not capitalization_start). Non-project asset with purchase_date outside window gets zero capex in review but still contributes depreciation. Correct if the desired semantics is 'cash outflow at purchase', but worth confirming with stakeholder.",
+    "Project code sequencing uses count_documents on regex ^{cc}_{yy}_ — if a project is deleted then a new one created, the sequence can collide (delete CC200_27_001, next new project would still get _002 because count=1 from CC200_27_002). Verified during my test: deleting my TEST project didn't affect next sequence. Edge case: deleting last project = next creates duplicate code. Consider using max(seq)+1 instead of count+1."
+  ],
+  "updated_files": ["/app/backend/tests/test_epbcs_phase3.py (new)"],
+  "success_rate": {"backend": "100% (11/11)", "frontend": "100% of tested flows"},
+  "test_credentials": "product@digitrans.partners / Karthikk2026$ (product_admin, tenant co:vakuai)",
+  "seed_data_creation": "test_epbcs_phase3.py creates TEST_-prefixed projects/assets/combos during tests and cleans them up in module teardown fixture. Verified seed data preserved: project CC200_27_001 'Data Centre Refresh' (2 tasks, 432k) and asset CC100_001 'Laptops' (36k) still intact after full test run.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Phase 3 CapEx fully verified. All 5 CapEx sub-tabs work end-to-end. Data-testids from problem statement all present and functional. POV testids: pov-capex_wbs-*, pov-capex_planning-*, pov-capex_assets-*, pov-capex_review-* (note: not pov-capex_capital_planning-* as one might expect from backend perm name). Available seed asset_categories: BLDG, FURN, IT-HW only (no OFFICE-EQ), so UI combo grid only shows those 3 columns × 4 cost centres = 12 checkboxes. Existing hydration warning in AppLayout is pre-existing (iteration_9) — do not attribute to Phase 3.",
+  "verified_scenarios": [
+    "Project auto-code CC200_27_XXX with monotonic sequence (verified _002, _003 on repeat POST)",
+    "Task auto-numbering (1, 2, ...) and useful_life_months=36 inherited from IT-HW category master",
+    "Even spread: 60000 over 6 months (2027-03..2027-08) = 10000/month; sum reconciles to total",
+    "Manual spread: allocations outside budget window (2025-12, 2029-01) are dropped",
+    "Capital planning: cap_date = MAX(task end_dates) = 2027-09-30; asset_cost = 432000; dep = 12000/month Sep-27 onwards for 36 months",
+    "Non-project asset: units 20 × rate 1800 = 36000 asset_cost; dep = 1000/month; useful_life override (60) correctly produces 166.67/month",
+    "Valid combos: CC300 restricted to OFFICE-EQ → IT-HW asset returns 400; toggle valid=false removes restriction",
+    "CapEx review: CC200/IT-HW dep=12000 at Sep-27; total capex=468000, total dep=214000 in UI",
+    "Task delete + Project delete cascading verified (task removed from tasks[], project doc deleted)",
+    "Frontend WBS card CC200_27_001 shows 2 rows with correct even-spread cells (60000×6, 10286×7)",
+    "Frontend Planning tab shows one row per project×category with row-level cap_date/cost/life + monthly dep cells",
+    "Frontend Assets tab: seed asset visible, new asset create+delete round-trip works",
+    "Frontend Combos: toggle CC300-FURN → persists across full page reload → restored to unchecked",
+    "Regression: Setup page loads with all dimension tabs (Entities, Divisions, Cost Centres, etc), Revenue budget grid still renders"
+  ]
+}

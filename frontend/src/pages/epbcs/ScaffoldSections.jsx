@@ -10,39 +10,6 @@ import { Card, PhaseBadge } from "./common";
 const MONTHS = ["Jan-27", "Feb-27", "Mar-27", "…", "Dec-28"];
 
 const SCAFFOLDS = {
-  capex: {
-    phase: 3,
-    forms: [
-      {
-        title: "Project CapEx — WBS Budget",
-        desc: "Projects & tasks with auto-generated codes; spread total budget over the task timeline.",
-        pov: ["Entity", "Division", "Version", "Scenario"],
-        cols: ["Project Code (auto: DEN_26_001)", "Task # (auto)", "Project Name", "Task Name", "Description", "Supplier", "Start Date", "End Date", "Asset Category", "Useful Life (Mths)", "Currency", "Spread Method", "Total Budget", ...MONTHS],
-        rules: ["Project Code = DeptCode_Year_Seq", "Even or Manual spread of Total Budget"],
-      },
-      {
-        title: "Capital Planning & Depreciation Forecasting",
-        desc: "Auto-derived capitalisation dates and monthly depreciation per project.",
-        pov: ["Entity", "Division", "Version", "Scenario"],
-        cols: ["Project Code", "Task #", "Project Name", "Useful Life", "Currency", "Capitalisation Date (auto)", "Asset Cost (auto)", ...MONTHS],
-        rules: ["Capitalisation Date = latest Task End Date in project", "Depreciation = (Asset Cost − Salvage) ÷ Useful Life"],
-      },
-      {
-        title: "Non-Project CapEx (Direct Procurement)",
-        desc: "Direct asset purchases with automatic depreciation.",
-        pov: ["Entity", "Division", "Version", "Scenario"],
-        cols: ["Asset Code (auto: DEN_001)", "Description", "Purchase Date", "Supplier", "Useful Life", "Capitalization Start", "Units", "Rate", "Currency", "Salvage Value", "Asset Cost", ...MONTHS],
-        rules: ["Depreciation = (Asset Cost − Salvage) ÷ Useful Life"],
-      },
-      {
-        title: "Valid Combinations & Review",
-        desc: "Cost Centre × Asset Category validity plus a consolidated CapEx & depreciation review.",
-        pov: ["Entity", "Division", "Cost Centre"],
-        cols: ["Cost Centre", "Asset Category", "Budgeted CapEx", "Depreciation Impact (existing + new)", ...MONTHS],
-        rules: ["Asset Category masters (useful life & accounts) are already live under Setup → Dimension Masters"],
-      },
-    ],
-  },
   workforce: {
     phase: 4,
     forms: [
@@ -125,7 +92,7 @@ export default function ScaffoldSection({ section }) {
         <LockSimple size={18} weight="fill" className="text-amber-600 shrink-0" />
         <p className="text-[13px] text-amber-800">
           These forms are <b>scaffolded from your functional specification</b> and activate in{" "}
-          <b>Phase {cfg.phase}</b>. Phases 1 &amp; 2 (Setup, Revenue and OpEx budgeting) are live now.
+          <b>Phase {cfg.phase}</b>. Phases 1–3 (Setup, Revenue, OpEx and CapEx) are live now.
         </p>
       </div>
       <div className="grid gap-5 lg:grid-cols-2">

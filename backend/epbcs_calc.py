@@ -101,6 +101,22 @@ def even_spread(value: float, start_date: str, end_date: str, window_months: lis
     return alloc
 
 
+def months_since(start: str, m: str) -> int:
+    return (int(m[:4]) - int(start[:4])) * 12 + int(m[5:7]) - int(start[5:7])
+
+
+def depreciation_series(asset_cost, salvage, life_months, start_month: str,
+                        window_months: list[str]) -> dict:
+    """Straight-line: (cost − salvage) / life, from start_month for life months."""
+    life = int(life_months or 0)
+    cost = float(asset_cost or 0)
+    if life <= 0 or not start_month or not cost:
+        return {}
+    monthly = round((cost - float(salvage or 0)) / life, 2)
+    return {m: monthly for m in window_months
+            if m >= start_month and months_since(start_month, m) < life}
+
+
 def demo_actual(entity: str, code: str, month: str, kind: str) -> float:
     h = int(hashlib.sha1(f"{entity}|{code}".encode()).hexdigest(), 16)
     wob = (int(hashlib.sha1(f"{code}|{month}".encode()).hexdigest(), 16) % 21 - 10) / 100.0

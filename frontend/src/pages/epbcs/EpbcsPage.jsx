@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import SetupSection from "./SetupSection";
 import ScaffoldSection from "./ScaffoldSections";
 import { RevenueSection, OpexSection } from "./Phase2Sections";
+import CapexSection from "./CapexSection";
 
 const SECTIONS = [
   { key: "setup",      label: "Setup" },
@@ -56,7 +57,8 @@ export default function EpbcsPage() {
         {active === "setup" && <SetupSection />}
         {active === "revenue" && <RevenueSection />}
         {active === "opex" && <OpexSection />}
-        {!["setup", "revenue", "opex"].includes(active) && <ScaffoldSection section={active} />}
+        {active === "capex" && <CapexSection />}
+        {!["setup", "revenue", "opex", "capex"].includes(active) && <ScaffoldSection section={active} />}
       </div>
     </div>
   );

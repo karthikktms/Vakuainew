@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from epbcs_calc import (month_range, compute_series, eval_formula,
-                        even_spread, demo_actual, BASELINES)
+                        even_spread, demo_actual, depreciation_series, BASELINES)
 
 
 def _tid(user: dict) -> str:
@@ -538,6 +538,299 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
                         upsert=True)
                     count += 1
         return {"ok": True, "seeded": count}
+
+    # ===== Phase 3: CapEx & Depreciation ====================================
+    CAPEX_POV = ("entity", "division", "scenario", "version")
+
+    def _capex_pk(pov: dict) -> str:
+        return "|".join((pov.get(k) or "") for k in CAPEX_POV)
+
+    async def _combo_ok(tid: str, cost_centre: str, asset_category: str) -> bool:
+        combos = await db.epbcs_valid_combos.find(
+            {"tenant_id": tid, "cost_centre": cost_centre}).to_list(500)
+        return (not combos) or any(c["asset_category"] == asset_category for c in combos)
+
+    async def _asset_cats(tid: str) -> dict:
+        cats = await db.epbcs_dimensions.find(
+            {"tenant_id": tid, "dim_type": "asset_category"}).to_list(500)
+        return {c["code"]: c for c in cats}
+
+    async def _budget_year_2d(tid: str) -> str:
+        cyc = await _cycle(tid)
+        return cyc["budget_months"][0][2:4]
+
+    # ---- WBS projects ------------------------------------------------------
+    @api.post("/epbcs/projects/list")
+    async def list_projects(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        perm = await _perm(user, "capex_wbs")
+        if perm == "none":
+            raise HTTPException(403, "No access to this form")
+        tid = _tid(user)
+        cyc = await _cycle(tid)
+        projects = await db.epbcs_projects.find(
+            {"tenant_id": tid, "pov_key": _capex_pk(body.get("pov") or {})}, {"_id": 0}).to_list(1000)
+        return {"months": cyc["budget_months"], "projects": projects, "perm": perm}
+
+    @api.post("/epbcs/projects")
+    async def upsert_project(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        if await _perm(user, "capex_wbs") not in ("input", "full"):
+            raise HTTPException(403, "Input permission required")
+        tid = _tid(user)
+        pov = body.get("pov") or {}
+        if body.get("id"):
+            await db.epbcs_projects.update_one(
+                {"id": body["id"], "tenant_id": tid},
+                {"$set": {"project_name": body.get("project_name", ""),
+                          "description": body.get("description", ""),
+                          "updated_at": _iso_now(), "updated_by": user.get("email", "")}})
+            return await db.epbcs_projects.find_one({"id": body["id"], "tenant_id": tid}, {"_id": 0})
+        cc = body.get("cost_centre", "")
+        if not cc or not body.get("project_name"):
+            raise HTTPException(400, "project_name and cost_centre required")
+        yy = await _budget_year_2d(tid)
+        prefix = f"{cc}_{yy}_"
+        seq = await db.epbcs_projects.count_documents(
+            {"tenant_id": tid, "project_code": {"$regex": f"^{prefix}"}}) + 1
+        doc = {
+            "id": new_id(), "tenant_id": tid, "pov_key": _capex_pk(pov), "pov": pov,
+            "project_code": f"{prefix}{seq:03d}", "project_name": body["project_name"],
+            "cost_centre": cc, "description": body.get("description", ""),
+            "tasks": [], "updated_at": _iso_now(), "updated_by": user.get("email", ""),
+        }
+        await db.epbcs_projects.insert_one({**doc})
+        return doc
+
+    @api.delete("/epbcs/projects/{pid}")
+    async def delete_project(pid: str, user: dict = Depends(get_current_user)):
+        if await _perm(user, "capex_wbs") not in ("input", "full"):
+            raise HTTPException(403, "Input permission required")
+        await db.epbcs_projects.delete_one({"id": pid, "tenant_id": _tid(user)})
+        return {"ok": True}
+
+    @api.post("/epbcs/projects/{pid}/tasks")
+    async def upsert_task(pid: str, body: dict = Body(...), user: dict = Depends(get_current_user)):
+        if await _perm(user, "capex_wbs") not in ("input", "full"):
+            raise HTTPException(403, "Input permission required")
+        tid = _tid(user)
+        proj = await db.epbcs_projects.find_one({"id": pid, "tenant_id": tid})
+        if not proj:
+            raise HTTPException(404, "Project not found")
+        cat = body.get("asset_category", "")
+        if cat and not await _combo_ok(tid, proj["cost_centre"], cat):
+            raise HTTPException(400, f"Asset category {cat} is not a valid combination for cost centre {proj['cost_centre']}")
+        cats = await _asset_cats(tid)
+        cyc = await _cycle(tid)
+        window = cyc["budget_months"]
+        value = float(body.get("total_budget", 0) or 0)
+        spread = body.get("spread_method", "even")
+        if spread == "even":
+            alloc = even_spread(value, body.get("start_date", ""), body.get("end_date", ""), window)
+        else:
+            alloc = {m: float(v or 0) for m, v in (body.get("allocations") or {}).items() if m in window}
+        tasks = proj.get("tasks", [])
+        task = {
+            "task_no": int(body.get("task_no") or (max((t["task_no"] for t in tasks), default=0) + 1)),
+            "task_name": body.get("task_name", ""),
+            "description": body.get("description", ""),
+            "supplier": body.get("supplier", ""),
+            "start_date": body.get("start_date", ""),
+            "end_date": body.get("end_date", ""),
+            "asset_category": cat,
+            "useful_life_months": int(cats.get(cat, {}).get("attrs", {}).get("useful_life_months", 0) or 0),
+            "currency": body.get("currency", ""),
+            "spread_method": spread,
+            "total_budget": value,
+            "allocations": alloc,
+        }
+        tasks = [t for t in tasks if t["task_no"] != task["task_no"]] + [task]
+        tasks.sort(key=lambda t: t["task_no"])
+        await db.epbcs_projects.update_one(
+            {"id": pid, "tenant_id": tid},
+            {"$set": {"tasks": tasks, "updated_at": _iso_now(), "updated_by": user.get("email", "")}})
+        return task
+
+    @api.delete("/epbcs/projects/{pid}/tasks/{task_no}")
+    async def delete_task(pid: str, task_no: int, user: dict = Depends(get_current_user)):
+        if await _perm(user, "capex_wbs") not in ("input", "full"):
+            raise HTTPException(403, "Input permission required")
+        tid = _tid(user)
+        proj = await db.epbcs_projects.find_one({"id": pid, "tenant_id": tid})
+        if proj:
+            tasks = [t for t in proj.get("tasks", []) if t["task_no"] != task_no]
+            await db.epbcs_projects.update_one(
+                {"id": pid, "tenant_id": tid}, {"$set": {"tasks": tasks}})
+        return {"ok": True}
+
+    # ---- Capital planning (derived) ----------------------------------------
+    def _planning_rows(projects: list, cats: dict, window: list) -> list:
+        rows = []
+        for p in projects:
+            tasks = p.get("tasks", [])
+            end_dates = [t["end_date"] for t in tasks if t.get("end_date")]
+            cap_date = max(end_dates) if end_dates else ""
+            cap_month = cap_date[:7] if cap_date else ""
+            by_cat = {}
+            for t in tasks:
+                by_cat.setdefault(t.get("asset_category", ""), 0)
+                by_cat[t.get("asset_category", "")] += t.get("total_budget", 0)
+            for cat, cost in by_cat.items():
+                life = int(cats.get(cat, {}).get("attrs", {}).get("useful_life_months", 0) or 0)
+                rows.append({
+                    "project_code": p["project_code"], "project_name": p["project_name"],
+                    "cost_centre": p["cost_centre"], "asset_category": cat,
+                    "capitalisation_date": cap_date, "asset_cost": round(cost, 2),
+                    "useful_life_months": life,
+                    "depreciation": depreciation_series(cost, 0, life, cap_month, window),
+                })
+        return rows
+
+    @api.post("/epbcs/capital-planning")
+    async def capital_planning(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        perm = await _perm(user, "capex_capital_planning")
+        if perm == "none":
+            raise HTTPException(403, "No access to this form")
+        tid = _tid(user)
+        cyc = await _cycle(tid)
+        projects = await db.epbcs_projects.find(
+            {"tenant_id": tid, "pov_key": _capex_pk(body.get("pov") or {})}, {"_id": 0}).to_list(1000)
+        cats = await _asset_cats(tid)
+        return {"months": cyc["budget_months"],
+                "rows": _planning_rows(projects, cats, cyc["budget_months"]), "perm": perm}
+
+    # ---- Non-project CapEx ---------------------------------------------------
+    def _asset_view(a: dict, window: list) -> dict:
+        out = {k: v for k, v in a.items() if k != "_id"}
+        out["asset_cost"] = round(float(a.get("units", 0) or 0) * float(a.get("rate", 0) or 0), 2)
+        out["depreciation"] = depreciation_series(
+            out["asset_cost"], a.get("salvage_value", 0), a.get("useful_life_months", 0),
+            (a.get("capitalization_start") or "")[:7], window)
+        return out
+
+    @api.post("/epbcs/assets/list")
+    async def list_assets(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        perm = await _perm(user, "capex_non_project")
+        if perm == "none":
+            raise HTTPException(403, "No access to this form")
+        tid = _tid(user)
+        cyc = await _cycle(tid)
+        assets = await db.epbcs_assets.find(
+            {"tenant_id": tid, "pov_key": _capex_pk(body.get("pov") or {})}).to_list(1000)
+        return {"months": cyc["budget_months"],
+                "assets": [_asset_view(a, cyc["budget_months"]) for a in assets], "perm": perm}
+
+    @api.post("/epbcs/assets")
+    async def upsert_asset(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        if await _perm(user, "capex_non_project") not in ("input", "full"):
+            raise HTTPException(403, "Input permission required")
+        tid = _tid(user)
+        pov = body.get("pov") or {}
+        cc = body.get("cost_centre", "")
+        cat = body.get("asset_category", "")
+        if cat and not await _combo_ok(tid, cc, cat):
+            raise HTTPException(400, f"Asset category {cat} is not a valid combination for cost centre {cc}")
+        cats = await _asset_cats(tid)
+        life = int(body.get("useful_life_months") or
+                   cats.get(cat, {}).get("attrs", {}).get("useful_life_months", 0) or 0)
+        code = body.get("asset_code", "")
+        if not code:
+            if not cc:
+                raise HTTPException(400, "cost_centre required")
+            seq = await db.epbcs_assets.count_documents(
+                {"tenant_id": tid, "asset_code": {"$regex": f"^{cc}_"}}) + 1
+            code = f"{cc}_{seq:03d}"
+        doc = {
+            "id": body.get("id") or new_id(), "tenant_id": tid,
+            "pov_key": _capex_pk(pov), "pov": pov,
+            "asset_code": code, "cost_centre": cc,
+            "description": body.get("description", ""),
+            "purchase_date": body.get("purchase_date", ""),
+            "supplier": body.get("supplier", ""),
+            "asset_category": cat, "useful_life_months": life,
+            "capitalization_start": body.get("capitalization_start", ""),
+            "units": float(body.get("units", 0) or 0),
+            "rate": float(body.get("rate", 0) or 0),
+            "currency": body.get("currency", ""),
+            "salvage_value": float(body.get("salvage_value", 0) or 0),
+            "updated_at": _iso_now(), "updated_by": user.get("email", ""),
+        }
+        await db.epbcs_assets.update_one(
+            {"id": doc["id"], "tenant_id": tid}, {"$set": doc}, upsert=True)
+        cyc = await _cycle(tid)
+        return _asset_view(doc, cyc["budget_months"])
+
+    @api.delete("/epbcs/assets/{aid}")
+    async def delete_asset(aid: str, user: dict = Depends(get_current_user)):
+        if await _perm(user, "capex_non_project") not in ("input", "full"):
+            raise HTTPException(403, "Input permission required")
+        await db.epbcs_assets.delete_one({"id": aid, "tenant_id": _tid(user)})
+        return {"ok": True}
+
+    # ---- Valid combinations --------------------------------------------------
+    @api.get("/epbcs/valid-combos")
+    async def list_combos(user: dict = Depends(get_current_user)):
+        if await _perm(user, "capex_valid_combinations") == "none":
+            raise HTTPException(403, "No access to this form")
+        return await db.epbcs_valid_combos.find(
+            {"tenant_id": _tid(user)}, {"_id": 0}).to_list(2000)
+
+    @api.post("/epbcs/valid-combos")
+    async def toggle_combo(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        if await _perm(user, "capex_valid_combinations") not in ("input", "full"):
+            raise HTTPException(403, "Input permission required")
+        tid = _tid(user)
+        cc, cat = body.get("cost_centre", ""), body.get("asset_category", "")
+        if not cc or not cat:
+            raise HTTPException(400, "cost_centre and asset_category required")
+        if body.get("valid"):
+            await db.epbcs_valid_combos.update_one(
+                {"tenant_id": tid, "cost_centre": cc, "asset_category": cat},
+                {"$set": {"tenant_id": tid, "cost_centre": cc, "asset_category": cat,
+                          "updated_at": _iso_now(), "updated_by": user.get("email", "")}},
+                upsert=True)
+        else:
+            await db.epbcs_valid_combos.delete_one(
+                {"tenant_id": tid, "cost_centre": cc, "asset_category": cat})
+        return {"ok": True}
+
+    # ---- CapEx review (aggregated) -------------------------------------------
+    @api.post("/epbcs/capex-review")
+    async def capex_review(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        perm = await _perm(user, "capex_review")
+        if perm == "none":
+            raise HTTPException(403, "No access to this form")
+        tid = _tid(user)
+        cyc = await _cycle(tid)
+        window = cyc["budget_months"]
+        pk = _capex_pk(body.get("pov") or {})
+        cats = await _asset_cats(tid)
+        agg = {}
+
+        def bucket(cc, cat):
+            return agg.setdefault((cc, cat), {"capex": {}, "depreciation": {}})
+
+        projects = await db.epbcs_projects.find({"tenant_id": tid, "pov_key": pk}).to_list(1000)
+        for p in projects:
+            for t in p.get("tasks", []):
+                b = bucket(p["cost_centre"], t.get("asset_category", ""))
+                for m, v in (t.get("allocations") or {}).items():
+                    b["capex"][m] = round(b["capex"].get(m, 0) + v, 2)
+        for row in _planning_rows(projects, cats, window):
+            b = bucket(row["cost_centre"], row["asset_category"])
+            for m, v in row["depreciation"].items():
+                b["depreciation"][m] = round(b["depreciation"].get(m, 0) + v, 2)
+        assets = await db.epbcs_assets.find({"tenant_id": tid, "pov_key": pk}).to_list(1000)
+        for a in assets:
+            view = _asset_view(a, window)
+            b = bucket(a["cost_centre"], a.get("asset_category", ""))
+            pm = (a.get("purchase_date") or "")[:7]
+            if pm in window:
+                b["capex"][pm] = round(b["capex"].get(pm, 0) + view["asset_cost"], 2)
+            for m, v in view["depreciation"].items():
+                b["depreciation"][m] = round(b["depreciation"].get(m, 0) + v, 2)
+
+        rows = [{"cost_centre": cc, "asset_category": cat, **vals}
+                for (cc, cat), vals in sorted(agg.items())]
+        return {"months": window, "rows": rows, "perm": perm}
 
     # ===== Demo seed ========================================================
     @api.post("/epbcs/seed-demo")

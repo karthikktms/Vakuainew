@@ -7,18 +7,20 @@ import React from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { PageHeader } from "@/components/layout/PageHeader";
 import SetupSection from "./SetupSection";
-import ScaffoldSection from "./ScaffoldSections";
 import { RevenueSection, OpexSection } from "./Phase2Sections";
 import CapexSection from "./CapexSection";
+import WorkforceSection from "./WorkforceSection";
+import FinancialsSection from "./FinancialsSection";
+import DashboardsSection from "./DashboardsSection";
 
 const SECTIONS = [
   { key: "setup",      label: "Setup" },
   { key: "revenue",    label: "Revenue" },
   { key: "opex",       label: "OpEx" },
   { key: "capex",      label: "CapEx" },
-  { key: "workforce",  label: "Workforce",  phase: 4 },
-  { key: "financials", label: "Financials", phase: 5 },
-  { key: "dashboards", label: "Dashboards", phase: 5 },
+  { key: "workforce",  label: "Workforce" },
+  { key: "financials", label: "Financials" },
+  { key: "dashboards", label: "Dashboards" },
 ];
 
 const SUBTITLES = {
@@ -58,7 +60,9 @@ export default function EpbcsPage() {
         {active === "revenue" && <RevenueSection />}
         {active === "opex" && <OpexSection />}
         {active === "capex" && <CapexSection />}
-        {!["setup", "revenue", "opex", "capex"].includes(active) && <ScaffoldSection section={active} />}
+        {active === "workforce" && <WorkforceSection />}
+        {active === "financials" && <FinancialsSection />}
+        {active === "dashboards" && <DashboardsSection />}
       </div>
     </div>
   );

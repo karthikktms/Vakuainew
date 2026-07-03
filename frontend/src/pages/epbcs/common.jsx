@@ -34,12 +34,6 @@ export const Card = ({ title, subtitle, children, testid, actions }) => (
   </div>
 );
 
-export const PhaseBadge = ({ phase }) => (
-  <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border border-amber-300 bg-amber-50 text-amber-700">
-    Phase {phase}
-  </span>
-);
-
 export const Btn = ({ children, ...props }) => (
   <button {...props}
     className={`bg-[${ACCENT}] text-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded disabled:opacity-50 ${props.className || ""}`}

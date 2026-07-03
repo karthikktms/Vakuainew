@@ -126,6 +126,13 @@ DEMO_DIMENSIONS = [
     {"dim_type": "account", "code": "60200", "name": "Housing Allowance", "attrs": {"account_type": "Expense", "budget_method": "workforce"}},
     {"dim_type": "account", "code": "60300", "name": "Transport Allowance", "attrs": {"account_type": "Expense", "budget_method": "workforce"}},
     {"dim_type": "account", "code": "70100", "name": "Depreciation Expense", "attrs": {"account_type": "Expense", "budget_method": "capex"}},
+    # balance sheet accounts
+    {"dim_type": "account", "code": "10100", "name": "Cash & Bank", "attrs": {"account_type": "Asset", "budget_method": "manual"}},
+    {"dim_type": "account", "code": "12100", "name": "Loans & Advances", "attrs": {"account_type": "Asset", "budget_method": "manual"}},
+    {"dim_type": "account", "code": "20100", "name": "Customer Deposits", "attrs": {"account_type": "Liability", "budget_method": "manual"}},
+    {"dim_type": "account", "code": "21100", "name": "Borrowings", "attrs": {"account_type": "Liability", "budget_method": "manual"}},
+    {"dim_type": "account", "code": "30100", "name": "Share Capital", "attrs": {"account_type": "Equity", "budget_method": "manual"}},
+    {"dim_type": "account", "code": "30200", "name": "Retained Earnings", "attrs": {"account_type": "Equity", "budget_method": "manual"}},
     # currencies
     {"dim_type": "currency", "code": "USD", "name": "US Dollar", "attrs": {"symbol": "$"}},
     {"dim_type": "currency", "code": "AED", "name": "UAE Dirham", "attrs": {"symbol": "د.إ"}},
@@ -315,10 +322,11 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
 
     # ===== Phase 2: budgeting grids & contracts =============================
     GRID_FORMS = {
-        "revenue_other":  ("Revenue", {"other", "manual", ""}),
-        "revenue_driver": ("Revenue", {"driver"}),
-        "opex_other":     ("Expense", {"other", "manual", ""}),
-        "opex_driver":    ("Expense", {"driver"}),
+        "revenue_other":     ({"Revenue"}, {"other", "manual", ""}),
+        "revenue_driver":    ({"Revenue"}, {"driver"}),
+        "opex_other":        ({"Expense"}, {"other", "manual", ""}),
+        "opex_driver":       ({"Expense"}, {"driver"}),
+        "fin_balance_sheet": ({"Asset", "Liability", "Equity"}, None),
     }
     CONTRACT_FORMS = {"revenue_contract": "Revenue", "opex_contract": "Expense"}
     POV_KEYS = ("entity", "division", "cost_centre", "currency", "scenario", "version")
@@ -360,13 +368,13 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         tid = _tid(user)
         pov = body.get("pov") or {}
         cyc = await _cycle(tid)
-        acct_type, methods = GRID_FORMS[form]
+        acct_types, methods = GRID_FORMS[form]
         is_driver_form = form.endswith("_driver")
 
         dims = await db.epbcs_dimensions.find({"tenant_id": tid, "dim_type": {"$in": ["account", "driver"]}}, {"_id": 0}).to_list(5000)
         accounts = [d for d in dims if d["dim_type"] == "account"
-                    and d.get("attrs", {}).get("account_type") == acct_type
-                    and (d.get("attrs", {}).get("budget_method") or "") in methods]
+                    and d.get("attrs", {}).get("account_type") in acct_types
+                    and (methods is None or (d.get("attrs", {}).get("budget_method") or "") in methods)]
         drivers = [d for d in dims if d["dim_type"] == "driver"] if is_driver_form else []
 
         codes = [d["code"] for d in drivers + accounts]
@@ -430,6 +438,9 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             raise HTTPException(400, f"baseline must be one of {BASELINES}")
         tid = _tid(user)
         pov = body.get("pov") or {}
+        section = ("revenue" if form.startswith("revenue")
+                   else "opex" if form.startswith("opex") else "financials")
+        await _assert_unlocked(tid, section, pov)
         pk = _pov_key(pov)
         code = body.get("code", "")
         if not code:
@@ -477,6 +488,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         cyc = await _cycle(tid)
         window = cyc["budget_months"]
         pov = body.get("pov") or {}
+        await _assert_unlocked(tid, "revenue" if form.startswith("revenue") else "opex", pov)
         value = float(body.get("contract_value", 0) or 0)
         spread = body.get("spread_method", "even")
         if spread == "even":
@@ -577,6 +589,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             raise HTTPException(403, "Input permission required")
         tid = _tid(user)
         pov = body.get("pov") or {}
+        await _assert_unlocked(tid, "capex", pov)
         if body.get("id"):
             await db.epbcs_projects.update_one(
                 {"id": body["id"], "tenant_id": tid},
@@ -615,6 +628,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         proj = await db.epbcs_projects.find_one({"id": pid, "tenant_id": tid})
         if not proj:
             raise HTTPException(404, "Project not found")
+        await _assert_unlocked(tid, "capex", proj.get("pov", {}))
         cat = body.get("asset_category", "")
         if cat and not await _combo_ok(tid, proj["cost_centre"], cat):
             raise HTTPException(400, f"Asset category {cat} is not a valid combination for cost centre {proj['cost_centre']}")
@@ -724,6 +738,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             raise HTTPException(403, "Input permission required")
         tid = _tid(user)
         pov = body.get("pov") or {}
+        await _assert_unlocked(tid, "capex", pov)
         cc = body.get("cost_centre", "")
         cat = body.get("asset_category", "")
         if cat and not await _combo_ok(tid, cc, cat):
@@ -831,6 +846,477 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         rows = [{"cost_centre": cc, "asset_category": cat, **vals}
                 for (cc, cat), vals in sorted(agg.items())]
         return {"months": window, "rows": rows, "perm": perm}
+
+    # ===== Phase 4: Workforce =================================================
+    async def _salary_accounts(tid: str) -> list:
+        accs = await db.epbcs_dimensions.find(
+            {"tenant_id": tid, "dim_type": "account"}, {"_id": 0}).to_list(5000)
+        return [a for a in accs if a.get("attrs", {}).get("budget_method") == "workforce"]
+
+    async def _pay_rates(tid: str) -> dict:
+        out = {}
+        async for s in db.epbcs_pay_scales.find({"tenant_id": tid}):
+            out[(s["scale_type"], s["code"], s["employee_category"])] = s.get("rates", {})
+        return out
+
+    def _merged_rates(pay: dict, grade: str, position: str, category: str) -> dict:
+        rates = dict(pay.get(("grade", grade, category), {}))
+        rates.update(pay.get(("position", position, category), {}))
+        return rates
+
+    async def _workforce_data(tid: str, pk: str, window: list) -> dict:
+        """Employees, hires (with computed compensation) and account totals."""
+        sal_accounts = await _salary_accounts(tid)
+        pay = await _pay_rates(tid)
+        employees = await db.epbcs_employees.find(
+            {"tenant_id": tid, "pov_key": pk}, {"_id": 0}).to_list(2000)
+        hires = await db.epbcs_new_hires.find(
+            {"tenant_id": tid, "pov_key": pk}, {"_id": 0}).to_list(2000)
+        existing = {}
+        for e in employees:
+            monthly = e.get("monthly", {})
+            e["monthly_total"] = round(sum(float(v or 0) for v in monthly.values()), 2)
+            for acct, v in monthly.items():
+                for m in window:
+                    existing.setdefault(acct, {})[m] = round(
+                        existing.get(acct, {}).get(m, 0) + float(v or 0), 2)
+        new = {}
+        for h in hires:
+            rates = _merged_rates(pay, h.get("grade", ""), h.get("position", ""),
+                                  h.get("employee_category", ""))
+            hc = float(h.get("headcounts", 0) or 0)
+            start = (h.get("start_date") or "")[:7]
+            comp = {a: round(float(r or 0) * hc, 2) for a, r in rates.items()}
+            h["compensation"] = comp
+            h["monthly_total"] = round(sum(comp.values()), 2)
+            active = [m for m in window if not start or m >= start]
+            h["active_months"] = len(active)
+            for acct, v in comp.items():
+                for m in active:
+                    new.setdefault(acct, {})[m] = round(
+                        new.get(acct, {}).get(m, 0) + v, 2)
+        return {"salary_accounts": sal_accounts, "employees": employees,
+                "hires": hires, "existing": existing, "new": new}
+
+    @api.get("/epbcs/pay-scales")
+    async def list_pay_scales(scale_type: str = "", user: dict = Depends(get_current_user)):
+        form = "wf_position_pay" if scale_type == "position" else "wf_grade_pay"
+        if await _perm(user, form) == "none":
+            raise HTTPException(403, "No access to pay scales")
+        q = {"tenant_id": _tid(user)}
+        if scale_type:
+            q["scale_type"] = scale_type
+        return await db.epbcs_pay_scales.find(q, {"_id": 0}).to_list(1000)
+
+    @api.post("/epbcs/pay-scales")
+    async def upsert_pay_scale(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        st = body.get("scale_type", "")
+        if st not in ("grade", "position"):
+            raise HTTPException(400, "scale_type must be grade or position")
+        form = "wf_position_pay" if st == "position" else "wf_grade_pay"
+        if await _perm(user, form) not in ("input", "full"):
+            raise HTTPException(403, "Input permission required")
+        code, cat = body.get("code", ""), body.get("employee_category", "")
+        if not code or not cat:
+            raise HTTPException(400, "code and employee_category required")
+        tid = _tid(user)
+        await db.epbcs_pay_scales.update_one(
+            {"tenant_id": tid, "scale_type": st, "code": code, "employee_category": cat},
+            {"$set": {"tenant_id": tid, "scale_type": st, "code": code,
+                      "employee_category": cat,
+                      "rates": {a: float(v or 0) for a, v in (body.get("rates") or {}).items()},
+                      "updated_at": _iso_now(), "updated_by": user.get("email", "")}},
+            upsert=True)
+        return {"ok": True}
+
+    @api.post("/epbcs/employees/list")
+    async def list_employees(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        perm = await _perm(user, "wf_existing")
+        if perm == "none":
+            raise HTTPException(403, "No access to this form")
+        tid = _tid(user)
+        cyc = await _cycle(tid)
+        wf = await _workforce_data(tid, _capex_pk(body.get("pov") or {}), cyc["budget_months"])
+        return {"months": cyc["budget_months"], "salary_accounts": wf["salary_accounts"],
+                "employees": wf["employees"], "perm": perm}
+
+    @api.post("/epbcs/employees")
+    async def upsert_employee(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        if await _perm(user, "wf_existing") not in ("input", "full"):
+            raise HTTPException(403, "Input permission required")
+        tid = _tid(user)
+        pov = body.get("pov") or {}
+        await _assert_unlocked(tid, "workforce", pov)
+        if not body.get("employee_code"):
+            raise HTTPException(400, "employee_code required")
+        doc = {
+            "id": body.get("id") or new_id(), "tenant_id": tid,
+            "pov_key": _capex_pk(pov), "pov": pov,
+            "cost_centre": body.get("cost_centre", ""),
+            "employee_code": body.get("employee_code", ""),
+            "employee_name": body.get("employee_name", ""),
+            "position": body.get("position", ""), "grade": body.get("grade", ""),
+            "employee_category": body.get("employee_category", "Permanent"),
+            "monthly": {a: float(v or 0) for a, v in (body.get("monthly") or {}).items()},
+            "updated_at": _iso_now(), "updated_by": user.get("email", ""),
+        }
+        await db.epbcs_employees.update_one(
+            {"id": doc["id"], "tenant_id": tid}, {"$set": doc}, upsert=True)
+        return doc
+
+    @api.delete("/epbcs/employees/{eid}")
+    async def delete_employee(eid: str, user: dict = Depends(get_current_user)):
+        if await _perm(user, "wf_existing") not in ("input", "full"):
+            raise HTTPException(403, "Input permission required")
+        await db.epbcs_employees.delete_one({"id": eid, "tenant_id": _tid(user)})
+        return {"ok": True}
+
+    @api.post("/epbcs/new-hires/list")
+    async def list_new_hires(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        perm = await _perm(user, "wf_new_hires")
+        if perm == "none":
+            raise HTTPException(403, "No access to this form")
+        tid = _tid(user)
+        cyc = await _cycle(tid)
+        wf = await _workforce_data(tid, _capex_pk(body.get("pov") or {}), cyc["budget_months"])
+        return {"months": cyc["budget_months"], "salary_accounts": wf["salary_accounts"],
+                "hires": wf["hires"], "perm": perm}
+
+    @api.post("/epbcs/new-hires")
+    async def upsert_new_hire(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        if await _perm(user, "wf_new_hires") not in ("input", "full"):
+            raise HTTPException(403, "Input permission required")
+        tid = _tid(user)
+        pov = body.get("pov") or {}
+        await _assert_unlocked(tid, "workforce", pov)
+        if not body.get("position") and not body.get("grade"):
+            raise HTTPException(400, "position or grade required")
+        doc = {
+            "id": body.get("id") or new_id(), "tenant_id": tid,
+            "pov_key": _capex_pk(pov), "pov": pov,
+            "cost_centre": body.get("cost_centre", ""),
+            "position": body.get("position", ""), "grade": body.get("grade", ""),
+            "start_date": body.get("start_date", ""),
+            "nationality_type": body.get("nationality_type", "National"),
+            "employee_category": body.get("employee_category", "Permanent"),
+            "headcounts": float(body.get("headcounts", 1) or 1),
+            "updated_at": _iso_now(), "updated_by": user.get("email", ""),
+        }
+        await db.epbcs_new_hires.update_one(
+            {"id": doc["id"], "tenant_id": tid}, {"$set": doc}, upsert=True)
+        return doc
+
+    @api.delete("/epbcs/new-hires/{hid}")
+    async def delete_new_hire(hid: str, user: dict = Depends(get_current_user)):
+        if await _perm(user, "wf_new_hires") not in ("input", "full"):
+            raise HTTPException(403, "Input permission required")
+        await db.epbcs_new_hires.delete_one({"id": hid, "tenant_id": _tid(user)})
+        return {"ok": True}
+
+    @api.post("/epbcs/workforce-review")
+    async def workforce_review(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        perm = await _perm(user, "wf_review")
+        if perm == "none":
+            raise HTTPException(403, "No access to this form")
+        tid = _tid(user)
+        cyc = await _cycle(tid)
+        window = cyc["budget_months"]
+        wf = await _workforce_data(tid, _capex_pk(body.get("pov") or {}), window)
+        rows = []
+        for a in wf["salary_accounts"]:
+            code = a["code"]
+            ex, nw = wf["existing"].get(code, {}), wf["new"].get(code, {})
+            total = {m: round(ex.get(m, 0) + nw.get(m, 0), 2) for m in window}
+            rows.append({"account": code, "name": a["name"],
+                         "existing": ex, "new_hires": nw, "total": total})
+        return {"months": window, "rows": rows, "perm": perm}
+
+    @api.post("/epbcs/workforce/seed-demo")
+    async def seed_demo_workforce(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        await _require_admin(user)
+        tid = _tid(user)
+        pov = body.get("pov") or {}
+        pk = _capex_pk(pov)
+        sal = [a["code"] for a in await _salary_accounts(tid)]
+        base = {"60100": 8000, "60200": 2500, "60300": 800}
+        for st, codes in (("grade", ["G1", "G2", "G3"]), ("position", ["P01", "P02", "P03"])):
+            for i, code in enumerate(codes):
+                for cat, mult in (("Permanent", 1.0), ("Contract", 0.85)):
+                    rates = {a: round(base.get(a, 1000) * (1 + 0.35 * i) * mult, 2) for a in sal}
+                    await db.epbcs_pay_scales.update_one(
+                        {"tenant_id": tid, "scale_type": st, "code": code, "employee_category": cat},
+                        {"$set": {"tenant_id": tid, "scale_type": st, "code": code,
+                                  "employee_category": cat, "rates": rates,
+                                  "updated_at": _iso_now(), "updated_by": user.get("email", "")}},
+                        upsert=True)
+        demo_emps = [
+            ("EMP001", "Aisha Rahman", "CC100", "P01", "G2"),
+            ("EMP002", "Omar Khalid", "CC100", "P01", "G1"),
+            ("EMP003", "Fatima Noor", "CC200", "P02", "G2"),
+            ("EMP004", "Yusuf Hamdan", "CC300", "P03", "G3"),
+            ("EMP005", "Layla Haddad", "CC400", "P02", "G2"),
+        ]
+        pay = await _pay_rates(tid)
+        for code, name, cc, pos, grade in demo_emps:
+            monthly = _merged_rates(pay, grade, pos, "Permanent")
+            await db.epbcs_employees.update_one(
+                {"tenant_id": tid, "pov_key": pk, "employee_code": code},
+                {"$set": {"tenant_id": tid, "pov_key": pk, "pov": pov,
+                          "cost_centre": cc, "employee_code": code, "employee_name": name,
+                          "position": pos, "grade": grade, "employee_category": "Permanent",
+                          "monthly": monthly, "updated_at": _iso_now(),
+                          "updated_by": user.get("email", "")},
+                 "$setOnInsert": {"id": new_id()}},
+                upsert=True)
+        return {"ok": True, "pay_scales": 12, "employees": len(demo_emps)}
+
+    # ===== Phase 5: Financial statements, approvals, dashboards ==============
+    APPROVAL_SECTIONS = ["revenue", "opex", "capex", "workforce", "financials"]
+
+    async def _assert_unlocked(tid: str, section: str, pov: dict):
+        pk = _capex_pk(pov)
+        doc = await db.epbcs_approvals.find_one(
+            {"tenant_id": tid, "pov_key": pk, "section": section, "status": "approved"})
+        if doc:
+            raise HTTPException(423, f"The {section} budget is approved and locked for this POV")
+
+    async def _dep_totals(tid: str, pk: str, window: list) -> dict:
+        """Total monthly depreciation (WBS capital planning + non-project assets)."""
+        cats = await _asset_cats(tid)
+        totals = {}
+        projects = await db.epbcs_projects.find({"tenant_id": tid, "pov_key": pk}).to_list(1000)
+        for row in _planning_rows(projects, cats, window):
+            for m, v in row["depreciation"].items():
+                totals[m] = round(totals.get(m, 0) + v, 2)
+        async for a in db.epbcs_assets.find({"tenant_id": tid, "pov_key": pk}):
+            for m, v in _asset_view(a, window)["depreciation"].items():
+                totals[m] = round(totals.get(m, 0) + v, 2)
+        return totals
+
+    async def _statement_data(tid: str, pov: dict) -> dict:
+        cyc = await _cycle(tid)
+        months = cyc["months"]
+        window = cyc["budget_months"]
+        pk4 = _capex_pk(pov)
+        accounts = await db.epbcs_dimensions.find(
+            {"tenant_id": tid, "dim_type": "account"}, {"_id": 0}).to_list(5000)
+        acct_by_code = {a["code"]: a for a in accounts}
+        rev_codes = [a["code"] for a in accounts if a.get("attrs", {}).get("account_type") == "Revenue"]
+        opex_codes = [a["code"] for a in accounts
+                      if a.get("attrs", {}).get("account_type") == "Expense"
+                      and a.get("attrs", {}).get("budget_method") in ("other", "manual", "driver", "contract", "")]
+        wf_codes = [a["code"] for a in accounts if a.get("attrs", {}).get("budget_method") == "workforce"]
+
+        def _match(p):
+            return all(p.get(k) == pov.get(k) for k in CAPEX_POV)
+
+        acc_values = {}
+
+        def _add(code, series):
+            tgt = acc_values.setdefault(code, {})
+            for m, v in series.items():
+                tgt[m] = round(tgt.get(m, 0) + v, 2)
+
+        # plannable values from saved grid lines (grouped by sub-POV for driver deps)
+        lines = [l async for l in db.epbcs_budget_lines.find(
+            {"tenant_id": tid, "form": {"$in": list(GRID_FORMS)}})
+            if _match(l.get("pov", {})) and l["form"] != "fin_balance_sheet"]
+        groups = {}
+        for l in lines:
+            groups.setdefault((l["form"], l["pov_key"]), []).append(l)
+        actuals_cache = await _actuals_map(
+            tid, pov.get("entity", ""),
+            [a["code"] for a in accounts] + [d["code"] async for d in
+             db.epbcs_dimensions.find({"tenant_id": tid, "dim_type": "driver"})])
+        plannable = [m for m in months if m > cyc["actuals_through"]]
+
+        for (form, _), grp in groups.items():
+            grp_by_code = {l["code"]: l for l in grp}
+            driver_series = {}
+            if form.endswith("_driver"):
+                for code, l in grp_by_code.items():
+                    if l.get("row_type") == "driver":
+                        driver_series[code] = compute_series(
+                            method=l.get("method", "manual"), baseline=l.get("baseline", "prior_month"),
+                            inc_pct=l.get("increment_pct", 0), stored=l.get("values", {}),
+                            actuals=actuals_cache.get(code, {}), months=months,
+                            actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"])
+                target = rev_codes if form.startswith("revenue") else opex_codes
+                for code in target:
+                    formula = acct_by_code.get(code, {}).get("attrs", {}).get("driver_formula", "")
+                    if formula and driver_series:
+                        _add(code, {m: eval_formula(formula, {c: s.get(m, 0) for c, s in driver_series.items()}) or 0
+                                    for m in plannable})
+            for code, l in grp_by_code.items():
+                if l.get("row_type") == "driver":
+                    continue
+                if form.endswith("_driver") and acct_by_code.get(code, {}).get("attrs", {}).get("driver_formula"):
+                    continue
+                series = compute_series(
+                    method=l.get("method", "manual"), baseline=l.get("baseline", "prior_month"),
+                    inc_pct=l.get("increment_pct", 0), stored=l.get("values", {}),
+                    actuals=actuals_cache.get(code, {}), months=months,
+                    actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"])
+                _add(code, {m: series.get(m, 0) for m in plannable})
+
+        # contracts → account allocations
+        async for c in db.epbcs_contracts.find(
+                {"tenant_id": tid, "form": {"$in": ["revenue_contract", "opex_contract"]}}):
+            if _match(c.get("pov", {})):
+                _add(c["pov"].get("account", ""), c.get("allocations", {}))
+
+        # actual months once per account (entity level)
+        actual_months = [m for m in months if m <= cyc["actuals_through"]]
+        for code in rev_codes + opex_codes:
+            _add(code, {m: float(actuals_cache.get(code, {}).get(m, 0) or 0) for m in actual_months})
+
+        wf = await _workforce_data(tid, pk4, window)
+        dep = await _dep_totals(tid, pk4, window)
+
+        def _rows(codes, source=None):
+            out = []
+            for code in codes:
+                vals = source(code) if source else acc_values.get(code, {})
+                if not any(vals.values()):
+                    continue
+                out.append({"code": code, "name": acct_by_code.get(code, {}).get("name", code), "values": vals})
+            return out
+
+        def _wf_vals(code):
+            ex, nw = wf["existing"].get(code, {}), wf["new"].get(code, {})
+            return {m: round(ex.get(m, 0) + nw.get(m, 0), 2) for m in window}
+
+        rev_rows = _rows(rev_codes)
+        opex_rows = _rows(opex_codes)
+        wf_rows = _rows(wf_codes, _wf_vals)
+
+        def _total(rows):
+            t = {}
+            for r in rows:
+                for m, v in r["values"].items():
+                    t[m] = round(t.get(m, 0) + v, 2)
+            return t
+
+        rev_t, opex_t, wf_t = _total(rev_rows), _total(opex_rows), _total(wf_rows)
+        net = {m: round(rev_t.get(m, 0) - opex_t.get(m, 0) - wf_t.get(m, 0) - dep.get(m, 0), 2)
+               for m in months}
+        return {
+            "months": months, "actuals_through": cyc["actuals_through"],
+            "sections": [
+                {"key": "revenue", "title": "Revenue", "rows": rev_rows, "total": rev_t},
+                {"key": "opex", "title": "Operating Expenses", "rows": opex_rows, "total": opex_t},
+                {"key": "workforce", "title": "Workforce Costs", "rows": wf_rows, "total": wf_t},
+                {"key": "depreciation", "title": "Depreciation",
+                 "rows": [{"code": "70100", "name": "Depreciation Expense", "values": dep}] if any(dep.values()) else [],
+                 "total": dep},
+            ],
+            "net_income": net,
+        }
+
+    @api.post("/epbcs/income-statement")
+    async def income_statement(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        perm = await _perm(user, "fin_income_statement")
+        if perm == "none":
+            raise HTTPException(403, "No access to this form")
+        data = await _statement_data(_tid(user), body.get("pov") or {})
+        data["perm"] = perm
+        return data
+
+    # ---- Approval workflow ---------------------------------------------------
+    @api.post("/epbcs/approvals/list")
+    async def list_approvals(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        tid = _tid(user)
+        pk = _capex_pk(body.get("pov") or {})
+        saved = {a["section"]: a async for a in
+                 db.epbcs_approvals.find({"tenant_id": tid, "pov_key": pk}, {"_id": 0})}
+        role = await _get_role(user)
+        return {"role": role, "approvals": [
+            saved.get(s) or {"section": s, "status": "first_pass", "owner": "", "history": []}
+            for s in APPROVAL_SECTIONS]}
+
+    @api.post("/epbcs/approvals/action")
+    async def approval_action(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        section = body.get("section", "")
+        action = body.get("action", "")
+        if section not in APPROVAL_SECTIONS:
+            raise HTTPException(400, f"section must be one of {APPROVAL_SECTIONS}")
+        role = await _get_role(user)
+        tid = _tid(user)
+        pov = body.get("pov") or {}
+        pk = _capex_pk(pov)
+        doc = await db.epbcs_approvals.find_one({"tenant_id": tid, "pov_key": pk, "section": section})
+        status = (doc or {}).get("status", "first_pass")
+        transitions = {
+            "submit":  ({"first_pass", "rejected"}, "under_review", {"admin", "preparer", "alt_preparer"}),
+            "approve": ({"under_review"}, "approved", {"admin", "reviewer"}),
+            "reject":  ({"under_review"}, "rejected", {"admin", "reviewer"}),
+            "reopen":  ({"approved", "rejected"}, "first_pass", {"admin"}),
+        }
+        if action not in transitions:
+            raise HTTPException(400, f"action must be one of {list(transitions)}")
+        allowed_from, to_status, roles = transitions[action]
+        if role not in roles:
+            raise HTTPException(403, f"Role '{role}' cannot {action}")
+        if status not in allowed_from:
+            raise HTTPException(400, f"Cannot {action} from status '{status}'")
+        entry = {"action": action, "from": status, "to": to_status,
+                 "by": user.get("email", ""), "at": _iso_now(),
+                 "comment": body.get("comment", "")}
+        await db.epbcs_approvals.update_one(
+            {"tenant_id": tid, "pov_key": pk, "section": section},
+            {"$set": {"tenant_id": tid, "pov_key": pk, "pov": pov, "section": section,
+                      "status": to_status, "owner": user.get("email", ""),
+                      "updated_at": _iso_now()},
+             "$push": {"history": entry}},
+            upsert=True)
+        return {"ok": True, "status": to_status}
+
+    # ---- Dashboards ------------------------------------------------------------
+    @api.post("/epbcs/dashboard")
+    async def dashboard(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        perm = await _perm(user, "fin_dashboards")
+        if perm == "none":
+            raise HTTPException(403, "No access to dashboards")
+        tid = _tid(user)
+        pov = body.get("pov") or {}
+        stmt = await _statement_data(tid, pov)
+        cyc = await _cycle(tid)
+        window = cyc["budget_months"]
+        pk = _capex_pk(pov)
+        capex_t = {}
+        async for p in db.epbcs_projects.find({"tenant_id": tid, "pov_key": pk}):
+            for t in p.get("tasks", []):
+                for m, v in (t.get("allocations") or {}).items():
+                    capex_t[m] = round(capex_t.get(m, 0) + v, 2)
+        async for a in db.epbcs_assets.find({"tenant_id": tid, "pov_key": pk}):
+            pm = (a.get("purchase_date") or "")[:7]
+            if pm in window:
+                capex_t[pm] = round(capex_t.get(pm, 0) +
+                                    float(a.get("units", 0) or 0) * float(a.get("rate", 0) or 0), 2)
+        headcount = await db.epbcs_employees.count_documents({"tenant_id": tid, "pov_key": pk})
+        hires = await db.epbcs_new_hires.find({"tenant_id": tid, "pov_key": pk}).to_list(2000)
+        new_heads = sum(float(h.get("headcounts", 0) or 0) for h in hires)
+        secs = {s["key"]: s["total"] for s in stmt["sections"]}
+        series = [{"month": m,
+                   "revenue": secs["revenue"].get(m, 0),
+                   "opex": secs["opex"].get(m, 0),
+                   "workforce": secs["workforce"].get(m, 0),
+                   "depreciation": secs["depreciation"].get(m, 0),
+                   "capex": capex_t.get(m, 0),
+                   "net_income": stmt["net_income"].get(m, 0)}
+                  for m in window]
+        return {
+            "months": window, "series": series, "perm": perm,
+            "kpis": {
+                "revenue": round(sum(secs["revenue"].get(m, 0) for m in window), 2),
+                "opex": round(sum(secs["opex"].get(m, 0) for m in window), 2),
+                "workforce": round(sum(secs["workforce"].get(m, 0) for m in window), 2),
+                "capex": round(sum(capex_t.values()), 2),
+                "depreciation": round(sum(secs["depreciation"].get(m, 0) for m in window), 2),
+                "net_income": round(sum(stmt["net_income"].get(m, 0) for m in window), 2),
+                "headcount": headcount, "new_headcount": new_heads,
+            },
+        }
 
     # ===== Demo seed ========================================================
     @api.post("/epbcs/seed-demo")

@@ -48,7 +48,21 @@ export default function EpmPage() {
         {tab === "tb" && <TbTab />}
         {tab === "cons" && <ConsTab />}
         {tab === "run" && <RunTab />}
-        {tab === "plan" && <PlanTab />}
+        {tab === "plan" && (
+          <div className="space-y-6">
+            <div className="rounded-xl border border-[#0020C2]/20 bg-blue-50 px-5 py-4 flex flex-wrap items-center justify-between gap-3" data-testid="epm-epbcs-banner">
+              <div>
+                <div className="font-bold tracking-tight text-[#0020C2]">EPBCS Suite — full Planning &amp; Budgeting module</div>
+                <p className="text-[12px] text-gray-600 mt-0.5">Setup Masters, Role Matrix, Revenue, OpEx, CapEx, Workforce and Budgeted Financials now live as a dedicated module.</p>
+              </div>
+              <a href="/planning/setup" data-testid="epm-open-epbcs-link"
+                className="bg-[#0020C2] text-white px-4 py-2 text-[11px] font-bold uppercase tracking-wider rounded">
+                Open EPBCS Suite →
+              </a>
+            </div>
+            <PlanTab />
+          </div>
+        )}
       </div>
     </div>
   );

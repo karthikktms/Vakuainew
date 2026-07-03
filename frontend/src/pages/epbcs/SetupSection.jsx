@@ -1,0 +1,333 @@
+/**
+ * EPBCS Phase 1 — Setup: Dimension Masters, Budget Cycle, Role Matrix, User Access.
+ */
+import React, { useEffect, useState } from "react";
+import api from "@/lib/api";
+import { Plus, Trash, Sparkle, ArrowCounterClockwise, FloppyDisk } from "@phosphor-icons/react";
+import { Field, Input, Select, Card, Btn } from "./common";
+
+const DIM_CONFIG = {
+  entity:         { label: "Entities",          attrs: [{ k: "base_currency", label: "Base Currency", type: "text" }] },
+  division:       { label: "Divisions",         attrs: [] },
+  cost_centre:    { label: "Cost Centres",      attrs: [], parentLabel: "Division Code" },
+  account:        { label: "Accounts",          attrs: [
+    { k: "account_type", label: "Account Type", type: "select", options: ["Revenue", "Expense", "Asset", "Liability", "Equity"] },
+    { k: "budget_method", label: "Budget Method", type: "select", options: ["manual", "driver", "contract", "other", "workforce", "capex"] },
+  ] },
+  currency:       { label: "Currencies",        attrs: [{ k: "symbol", label: "Symbol", type: "text" }] },
+  scenario:       { label: "Scenarios",         attrs: [{ k: "scenario_type", label: "Type", type: "select", options: ["Actual", "Budget", "Forecast"] }] },
+  version:        { label: "Versions",          attrs: [{ k: "version_type", label: "Type", type: "select", options: ["Working", "Baseline", "Final"] }] },
+  driver:         { label: "Drivers",           attrs: [
+    { k: "unit", label: "Unit", type: "select", options: ["count", "units", "amount", "percent"] },
+    { k: "formula_hint", label: "Formula Hint", type: "text" },
+  ] },
+  asset_category: { label: "Asset Categories",  attrs: [
+    { k: "useful_life_months", label: "Useful Life (Months)", type: "number" },
+    { k: "depreciation_expense_account", label: "Deprn Expense A/c", type: "text" },
+    { k: "asset_cost_account", label: "Asset Cost A/c", type: "text" },
+    { k: "accum_deprn_account", label: "Accum Deprn A/c", type: "text" },
+    { k: "cip_cost_account", label: "CIP Cost A/c", type: "text" },
+  ] },
+  grade:          { label: "Grades",            attrs: [] },
+  position:       { label: "Positions",         attrs: [] },
+};
+
+const PERM_COLORS = {
+  none: "bg-gray-100 text-gray-400", view: "bg-blue-50 text-blue-700",
+  input: "bg-green-50 text-green-700", approve: "bg-amber-50 text-amber-700",
+  full: "bg-[#0020C2]/10 text-[#0020C2]",
+};
+
+export default function SetupSection() {
+  const [sub, setSub] = useState("masters");
+  const [access, setAccess] = useState(null);
+  useEffect(() => { api.get("/epbcs/my-access").then((r) => setAccess(r.data)); }, []);
+  const isAdmin = access?.role === "admin";
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-2" data-testid="epbcs-setup-subtabs">
+        {[["masters", "Dimension Masters"], ["cycle", "Budget Cycle"],
+          ["matrix", "Role Matrix"], ["users", "User Access"]].map(([k, l]) => (
+          <button key={k} onClick={() => setSub(k)} data-testid={`epbcs-setup-subtab-${k}`}
+            className={`px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded-full border transition-colors ${
+              sub === k ? "border-[#0020C2] bg-[#0020C2] text-white" : "border-gray-300 text-gray-600 hover:border-gray-500"
+            }`}>{l}</button>
+        ))}
+        {access && (
+          <span className="ml-auto text-[11px] text-gray-500" data-testid="epbcs-my-role">
+            Your EPBCS role: <b className="uppercase text-[#0020C2]">{access.role.replace("_", " ")}</b>
+          </span>
+        )}
+      </div>
+      {sub === "masters" && <MastersTab isAdmin={isAdmin} />}
+      {sub === "cycle" && <CycleTab isAdmin={isAdmin} />}
+      {sub === "matrix" && <MatrixTab isAdmin={isAdmin} />}
+      {sub === "users" && <UsersTab isAdmin={isAdmin} />}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------ Masters ------
+const MastersTab = ({ isAdmin }) => {
+  const [dimType, setDimType] = useState("entity");
+  const [items, setItems] = useState([]);
+  const [draft, setDraft] = useState({ code: "", name: "", parent_code: "", attrs: {} });
+  const [seeding, setSeeding] = useState(false);
+  const cfg = DIM_CONFIG[dimType];
+  const load = () => api.get(`/epbcs/dimensions?dim_type=${dimType}`).then((r) => setItems(r.data));
+  useEffect(() => { load(); setDraft({ code: "", name: "", parent_code: "", attrs: {} }); }, [dimType]); // eslint-disable-line
+
+  const save = async () => {
+    await api.post("/epbcs/dimensions", { dim_type: dimType, ...draft });
+    setDraft({ code: "", name: "", parent_code: "", attrs: {} });
+    load();
+  };
+  const seed = async () => {
+    setSeeding(true);
+    try { await api.post("/epbcs/seed-demo"); load(); } finally { setSeeding(false); }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap gap-1.5" data-testid="epbcs-dim-chips">
+        {Object.entries(DIM_CONFIG).map(([k, c]) => (
+          <button key={k} onClick={() => setDimType(k)} data-testid={`epbcs-dim-chip-${k}`}
+            className={`px-2.5 py-1 text-[11px] font-semibold rounded border transition-colors ${
+              dimType === k ? "border-[#0020C2] text-[#0020C2] bg-blue-50" : "border-gray-200 text-gray-600 hover:border-gray-400"
+            }`}>{c.label}</button>
+        ))}
+        {isAdmin && (
+          <button onClick={seed} disabled={seeding} data-testid="epbcs-seed-demo-btn"
+            className="ml-auto inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider rounded border border-amber-300 text-amber-700 bg-amber-50 hover:bg-amber-100 disabled:opacity-50">
+            <Sparkle size={12} weight="fill" /> {seeding ? "Seeding…" : "Seed demo masters"}
+          </button>
+        )}
+      </div>
+
+      {isAdmin && (
+        <Card title={`Add / edit ${cfg.label.toLowerCase().replace(/s$/, "")}`} testid="epbcs-dim-editor">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <Field label="Code"><Input data-testid="epbcs-dim-code" value={draft.code}
+              onChange={(e) => setDraft({ ...draft, code: e.target.value })} /></Field>
+            <Field label="Name"><Input data-testid="epbcs-dim-name" value={draft.name}
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
+            {cfg.parentLabel && (
+              <Field label={cfg.parentLabel}><Input value={draft.parent_code}
+                onChange={(e) => setDraft({ ...draft, parent_code: e.target.value })} /></Field>
+            )}
+            {cfg.attrs.map((a) => (
+              <Field key={a.k} label={a.label}>
+                {a.type === "select" ? (
+                  <Select value={draft.attrs[a.k] || ""} onChange={(e) => setDraft({ ...draft, attrs: { ...draft.attrs, [a.k]: e.target.value } })}>
+                    <option value="">—</option>
+                    {a.options.map((o) => <option key={o}>{o}</option>)}
+                  </Select>
+                ) : (
+                  <Input type={a.type} value={draft.attrs[a.k] ?? ""}
+                    onChange={(e) => setDraft({ ...draft, attrs: { ...draft.attrs, [a.k]: a.type === "number" ? +e.target.value : e.target.value } })} />
+                )}
+              </Field>
+            ))}
+          </div>
+          <div className="mt-3 flex justify-end">
+            <Btn onClick={save} disabled={!draft.code || !draft.name} data-testid="epbcs-dim-save">
+              <Plus size={12} className="inline mr-1" />Save member
+            </Btn>
+          </div>
+        </Card>
+      )}
+
+      <Card title={`${cfg.label} (${items.length})`} testid="epbcs-dim-list">
+        {items.length === 0 ? (
+          <p className="text-sm text-gray-400">No members yet.{isAdmin ? " Add one above or seed demo masters." : ""}</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-[10px] tracking-[0.15em] uppercase text-gray-500 border-b border-gray-200">
+                  <th className="py-2 pr-3">Code</th><th className="py-2 pr-3">Name</th>
+                  {cfg.parentLabel && <th className="py-2 pr-3">{cfg.parentLabel}</th>}
+                  {cfg.attrs.map((a) => <th key={a.k} className="py-2 pr-3">{a.label}</th>)}
+                  {isAdmin && <th className="py-2 w-8" />}
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((it) => (
+                  <tr key={it.id} className="border-b border-gray-100 hover:bg-gray-50" data-testid={`epbcs-dim-row-${it.code}`}>
+                    <td className="py-2 pr-3 font-mono text-[12px]">{it.code}</td>
+                    <td className="py-2 pr-3 font-medium">{it.name}</td>
+                    {cfg.parentLabel && <td className="py-2 pr-3 text-gray-500 font-mono text-[12px]">{it.parent_code || "—"}</td>}
+                    {cfg.attrs.map((a) => <td key={a.k} className="py-2 pr-3 text-gray-600 text-[12px]">{it.attrs?.[a.k] ?? "—"}</td>)}
+                    {isAdmin && (
+                      <td className="py-2">
+                        <button onClick={async () => { await api.delete(`/epbcs/dimensions/${it.id}`); load(); }}
+                          data-testid={`epbcs-dim-delete-${it.code}`}
+                          className="text-gray-400 hover:text-red-600"><Trash size={14} /></button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+};
+
+// ------------------------------------------------------- Budget cycle ------
+const CycleTab = ({ isAdmin }) => {
+  const [s, setS] = useState(null);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => { api.get("/epbcs/settings").then((r) => setS(r.data)); }, []);
+  if (!s) return <p className="text-sm text-gray-400">Loading…</p>;
+  const save = async () => {
+    const { data } = await api.post("/epbcs/settings", s);
+    setS(data); setSaved(true); setTimeout(() => setSaved(false), 2000);
+  };
+  const upd = (k) => (e) => setS({ ...s, [k]: e.target.value });
+  return (
+    <Card title="Budget Cycle Configuration"
+      subtitle="Months up to the “actuals through” period are populated from actual data; the remaining months are open for planning input."
+      testid="epbcs-cycle-card">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 max-w-3xl">
+        <Field label="Current Year"><Input data-testid="epbcs-cycle-current-year" value={s.current_year} onChange={upd("current_year")} /></Field>
+        <Field label="Budget Year"><Input data-testid="epbcs-cycle-budget-year" value={s.budget_year} onChange={upd("budget_year")} /></Field>
+        <Field label="Base Currency"><Input value={s.base_currency} onChange={upd("base_currency")} /></Field>
+        <Field label="Budget Start (YYYY-MM)"><Input value={s.budget_start} onChange={upd("budget_start")} /></Field>
+        <Field label="Budget End (YYYY-MM)"><Input value={s.budget_end} onChange={upd("budget_end")} /></Field>
+        <Field label="Actuals Through (YYYY-MM)"><Input value={s.actuals_through} onChange={upd("actuals_through")} /></Field>
+      </div>
+      {isAdmin && (
+        <div className="mt-4 flex items-center gap-3">
+          <Btn onClick={save} data-testid="epbcs-cycle-save"><FloppyDisk size={12} className="inline mr-1" />Save configuration</Btn>
+          {saved && <span className="text-[12px] font-semibold text-green-700">Saved ✓</span>}
+        </div>
+      )}
+    </Card>
+  );
+};
+
+// -------------------------------------------------------- Role matrix ------
+const MatrixTab = ({ isAdmin }) => {
+  const [forms, setForms] = useState([]);
+  const [roles, setRoles] = useState([]);
+  const [perms, setPerms] = useState([]);
+  const [matrix, setMatrix] = useState(null);
+  const [saved, setSaved] = useState(false);
+  const load = () => Promise.all([api.get("/epbcs/forms"), api.get("/epbcs/role-matrix")])
+    .then(([f, m]) => { setForms(f.data.forms); setRoles(f.data.roles); setPerms(f.data.permissions); setMatrix(m.data.matrix); });
+  useEffect(() => { load(); }, []);
+  if (!matrix) return <p className="text-sm text-gray-400">Loading…</p>;
+
+  const save = async () => {
+    await api.post("/epbcs/role-matrix", { matrix });
+    setSaved(true); setTimeout(() => setSaved(false), 2000);
+  };
+  const reset = async () => {
+    const { data } = await api.post("/epbcs/role-matrix/reset");
+    setMatrix(data.matrix);
+  };
+  const phases = [...new Set(forms.map((f) => f.phase))].sort();
+
+  return (
+    <Card title="Form-to-Role Access Matrix"
+      subtitle="Controls what each EPBCS role can do on every form. Platform admins & product admins are always EPBCS admins."
+      testid="epbcs-matrix-card"
+      actions={isAdmin && (
+        <div className="flex gap-2">
+          <button onClick={reset} data-testid="epbcs-matrix-reset"
+            className="inline-flex items-center gap-1 border border-gray-300 text-gray-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded hover:border-gray-500">
+            <ArrowCounterClockwise size={12} /> Reset defaults
+          </button>
+          <Btn onClick={save} data-testid="epbcs-matrix-save"><FloppyDisk size={12} className="inline mr-1" />Save matrix</Btn>
+        </div>
+      )}>
+      {saved && <div className="mb-2 text-[12px] font-semibold text-green-700">Matrix saved ✓</div>}
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-[10px] tracking-[0.15em] uppercase text-gray-500 border-b border-gray-200">
+              <th className="py-2 pr-3">Form</th>
+              {roles.map((r) => <th key={r} className="py-2 px-2 text-center">{r.replace("_", " ")}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {phases.map((p) => (
+              <React.Fragment key={p}>
+                <tr><td colSpan={roles.length + 1} className="pt-3 pb-1 text-[10px] tracking-[0.2em] uppercase font-bold text-amber-700">Phase {p}</td></tr>
+                {forms.filter((f) => f.phase === p).map((f) => (
+                  <tr key={f.key} className="border-b border-gray-100" data-testid={`epbcs-matrix-row-${f.key}`}>
+                    <td className="py-1.5 pr-3 font-medium text-[13px]">{f.label}</td>
+                    {roles.map((r) => (
+                      <td key={r} className="py-1.5 px-2 text-center">
+                        {isAdmin ? (
+                          <select value={matrix[r]?.[f.key] || "none"} data-testid={`epbcs-matrix-${r}-${f.key}`}
+                            onChange={(e) => setMatrix({ ...matrix, [r]: { ...matrix[r], [f.key]: e.target.value } })}
+                            className={`text-[11px] font-semibold rounded px-1.5 py-1 border-0 ${PERM_COLORS[matrix[r]?.[f.key] || "none"]}`}>
+                            {perms.map((pm) => <option key={pm} value={pm}>{pm}</option>)}
+                          </select>
+                        ) : (
+                          <span className={`inline-block text-[11px] font-semibold rounded px-2 py-0.5 ${PERM_COLORS[matrix[r]?.[f.key] || "none"]}`}>
+                            {matrix[r]?.[f.key] || "none"}
+                          </span>
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </React.Fragment>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+};
+
+// --------------------------------------------------------- User access -----
+const UsersTab = ({ isAdmin }) => {
+  const [users, setUsers] = useState([]);
+  const load = () => api.get("/epbcs/users").then((r) => setUsers(r.data));
+  useEffect(() => { load(); }, []);
+  const assign = async (email, role) => {
+    await api.post("/epbcs/user-roles", { email, epbcs_role: role });
+    load();
+  };
+  return (
+    <Card title="User Access"
+      subtitle="Assign an EPBCS role to each user in your organisation. Users without an assignment default to Viewer."
+      testid="epbcs-users-card">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-[10px] tracking-[0.15em] uppercase text-gray-500 border-b border-gray-200">
+            <th className="py-2 pr-3">User</th><th className="py-2 pr-3">Platform Role</th><th className="py-2 pr-3">EPBCS Role</th>
+          </tr>
+        </thead>
+        <tbody>
+          {users.map((u) => (
+            <tr key={u.email} className="border-b border-gray-100" data-testid={`epbcs-user-row-${u.email}`}>
+              <td className="py-2 pr-3 font-medium">{u.email}</td>
+              <td className="py-2 pr-3 text-gray-500 text-[12px] uppercase">{u.role || "user"}</td>
+              <td className="py-2 pr-3">
+                {u.is_platform_admin ? (
+                  <span className="text-[11px] font-bold uppercase text-[#0020C2]">Admin (always)</span>
+                ) : isAdmin ? (
+                  <select value={u.epbcs_role} data-testid={`epbcs-user-role-${u.email}`}
+                    onChange={(e) => assign(u.email, e.target.value)}
+                    className="border border-gray-300 px-2 py-1 text-[12px] bg-white rounded">
+                    {["admin", "preparer", "alt_preparer", "reviewer", "viewer"].map((r) => <option key={r} value={r}>{r.replace("_", " ")}</option>)}
+                  </select>
+                ) : (
+                  <span className="text-[12px] uppercase font-semibold">{u.epbcs_role.replace("_", " ")}</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Card>
+  );
+};

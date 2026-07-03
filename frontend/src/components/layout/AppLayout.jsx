@@ -23,6 +23,12 @@ import {
   Warning,
   Sun,
   Moon,
+  Calculator,
+  TrendUp,
+  Buildings as BuildingsIcon,
+  UsersThree,
+  Files,
+  SquaresFour,
 } from "@phosphor-icons/react";
 import ProfileSetupModal from "@/components/erp/ProfileSetupModal";
 import AgentRunModal from "@/components/erp/AgentRunModal";
@@ -132,6 +138,7 @@ export default function AppLayout({ children }) {
   const [adminOpen, toggleAdmin] = useGroup("admin");
   const [p2pOpen, toggleP2p] = useGroup("p2p");
   const [epmOpen, toggleEpm] = useGroup("epm");
+  const [epbcsOpen, toggleEpbcs] = useGroup("epbcs");
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   const closeMobile = () => setMobileOpen(false);
@@ -315,6 +322,41 @@ export default function AppLayout({ children }) {
                     <ChartLineUp size={16} weight="bold" />
                     <span>Entity Consolidation</span>
                   </NavLink>
+                </div>
+              )}
+            </div>
+            )}
+
+            {/* Planning & Budgeting (EPBCS) group */}
+            {canSee("epbcs") && (
+            <div className="pt-4 mt-2 border-t border-white/10" data-testid="epbcs-group">
+              <button
+                onClick={toggleEpbcs}
+                data-testid="epbcs-group-toggle"
+                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 hover:text-white"
+              >
+                <span className="flex items-center gap-2">
+                  <Calculator size={14} weight="fill" className="text-amber-400" /> Planning &amp; Budgeting
+                </span>
+                <CaretDown size={12} weight="bold" className={`transition-transform ${epbcsOpen ? "" : "-rotate-90"}`} />
+              </button>
+              {epbcsOpen && (
+                <div className="mt-1 space-y-0.5">
+                  {[
+                    ["setup", "Setup & Masters", Gear],
+                    ["revenue", "Revenue Budgeting", TrendUp],
+                    ["opex", "OpEx Budgeting", Coins],
+                    ["capex", "CapEx & Depreciation", BuildingsIcon],
+                    ["workforce", "Workforce Budgeting", UsersThree],
+                    ["financials", "Budgeted Financials", Files],
+                    ["dashboards", "Dashboards", SquaresFour],
+                  ].map(([key, label, Icon]) => (
+                    <NavLink key={key} to={`/planning/${key}`} data-testid={`nav-epbcs-${key}`}
+                      className={navItemClass} onClick={closeMobile}>
+                      <Icon size={16} weight="bold" />
+                      <span>{label}</span>
+                    </NavLink>
+                  ))}
                 </div>
               )}
             </div>

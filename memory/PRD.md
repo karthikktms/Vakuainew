@@ -387,3 +387,17 @@ Live under /planning/capex, 5 tabs: WBS Projects, Capital Planning, Non-Project,
 - Review: aggregated capex + depreciation by cost_centre × asset_category (WBS allocations + asset purchase month cost + all dep).
 - Endpoints: POST /api/epbcs/projects[/list], POST/DELETE projects/{id}/tasks/{no}, POST /api/epbcs/capital-planning, POST /api/epbcs/assets[/list], GET/POST /api/epbcs/valid-combos, POST /api/epbcs/capex-review. Collections: epbcs_projects, epbcs_assets, epbcs_valid_combos. CapEx POV: entity|division|scenario|version.
 - Frontend: CapexSection.jsx (tabs+WBS), CapexAnalysis.jsx. Demo data preserved: project CC200_27_001 + asset CC100_001 in POV E100/D30/BUD/V1.
+
+### Phase 4 — Workforce Budgeting (DONE, tested iteration_11, June 2026)
+Live under /planning/workforce, 4 tabs: Existing Employees, New Hires, Pay Scales, Review.
+- Pay scales: epbcs_pay_scales {scale_type grade|position, code, employee_category, rates{acct:monthly}}. Hire compensation = grade rates overridden by position rates × headcounts, from start month.
+- Employees: epbcs_employees (POV entity|division|scenario|version) with monthly{acct:amt} applied to all window months. Demo seed POST /api/epbcs/workforce/seed-demo {pov} (12 scales + EMP001-005).
+- Review: per salary account (budget_method=workforce) existing/new_hires/total.
+- Endpoints: GET/POST /api/epbcs/pay-scales, POST /api/epbcs/employees[/list], /api/epbcs/new-hires[/list], /api/epbcs/workforce-review, DELETE employees/{id}, new-hires/{id}. Frontend: WorkforceSection.jsx.
+
+### Phase 5 — Financials, Approvals, Dashboards (DONE, tested iteration_11, June 2026)
+- Income Statement (derived, POST /api/epbcs/income-statement): consolidates revenue/opex grid lines (all sub-POVs of entity/division/scenario/version, recomputed via calc engine incl driver formulas), contracts, workforce totals, capex depreciation. Actual months added once at entity level. net_income per month. 36-month view.
+- Balance Sheet: reuses BudgetGrid with form fin_balance_sheet (Asset/Liability/Equity accounts; 6 seeded: 10100,12100,20100,21100,30100,30200).
+- Approval workflow: epbcs_approvals per (pov_key 4-part, section in revenue/opex/capex/workforce/financials). Transitions: submit(first_pass|rejected→under_review, roles admin/preparer/alt_preparer), approve/reject(under_review→, roles admin/reviewer), reopen(admin). Approved ⇒ _assert_unlocked raises 423 in budget-line/contracts/projects/tasks/assets/employees/hires writes. Full audit history array.
+- Dashboards: POST /api/epbcs/dashboard → KPIs (revenue/opex/workforce/capex/depreciation/net_income/headcount/new_headcount) + 24-month series; recharts UI (DashboardsSection.jsx).
+- FinancialsSection.jsx (income/balance/approvals tabs). ScaffoldSections.jsx deleted — ALL 7 EPBCS sections now live.

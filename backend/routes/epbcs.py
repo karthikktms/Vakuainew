@@ -11,9 +11,13 @@ Collections (all tenant-tagged):
   epbcs_user_roles   — per-user EPBCS role assignment
 """
 from datetime import datetime, timezone
+import io
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 
+from email_helper import send_email, smtp_configured
+from epbcs_excel import wb_income_statement, wb_grid, wb_capex_review
 from epbcs_calc import (month_range, compute_series, eval_formula,
                         even_spread, demo_actual, depreciation_series, BASELINES)
 
@@ -365,8 +369,11 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         perm = await _perm(user, form)
         if perm == "none":
             raise HTTPException(403, "No access to this form")
-        tid = _tid(user)
-        pov = body.get("pov") or {}
+        grid = await _compute_grid(_tid(user), form, body.get("pov") or {})
+        grid["perm"] = perm
+        return grid
+
+    async def _compute_grid(tid: str, form: str, pov: dict) -> dict:
         cyc = await _cycle(tid)
         acct_types, methods = GRID_FORMS[form]
         is_driver_form = form.endswith("_driver")
@@ -423,7 +430,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
                          "baseline": line.get("baseline", "prior_month"),
                          "increment_pct": line.get("increment_pct", 0), "values": series})
         return {"months": cyc["months"], "actuals_through": cyc["actuals_through"],
-                "cy_year": cyc["cy_year"], "rows": rows, "perm": perm,
+                "cy_year": cyc["cy_year"], "rows": rows,
                 "has_actuals": has_actuals, "baselines": BASELINES}
 
     @api.post("/epbcs/budget-line")
@@ -808,15 +815,9 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         return {"ok": True}
 
     # ---- CapEx review (aggregated) -------------------------------------------
-    @api.post("/epbcs/capex-review")
-    async def capex_review(body: dict = Body(...), user: dict = Depends(get_current_user)):
-        perm = await _perm(user, "capex_review")
-        if perm == "none":
-            raise HTTPException(403, "No access to this form")
-        tid = _tid(user)
+    async def _capex_review_data(tid: str, pk: str) -> dict:
         cyc = await _cycle(tid)
         window = cyc["budget_months"]
-        pk = _capex_pk(body.get("pov") or {})
         cats = await _asset_cats(tid)
         agg = {}
 
@@ -845,7 +846,16 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
 
         rows = [{"cost_centre": cc, "asset_category": cat, **vals}
                 for (cc, cat), vals in sorted(agg.items())]
-        return {"months": window, "rows": rows, "perm": perm}
+        return {"months": window, "rows": rows}
+
+    @api.post("/epbcs/capex-review")
+    async def capex_review(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        perm = await _perm(user, "capex_review")
+        if perm == "none":
+            raise HTTPException(403, "No access to this form")
+        data = await _capex_review_data(_tid(user), _capex_pk(body.get("pov") or {}))
+        data["perm"] = perm
+        return data
 
     # ===== Phase 4: Workforce =================================================
     async def _salary_accounts(tid: str) -> list:
@@ -1222,6 +1232,38 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         data["perm"] = perm
         return data
 
+    # ---- Excel exports ---------------------------------------------------------
+    @api.post("/epbcs/export")
+    async def export_excel(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        report = body.get("report", "")
+        pov = body.get("pov") or {}
+        tid = _tid(user)
+        if report == "income_statement":
+            if await _perm(user, "fin_income_statement") == "none":
+                raise HTTPException(403, "No access to this report")
+            wb = wb_income_statement(await _statement_data(tid, pov), pov)
+            fname = "Budgeted_Income_Statement"
+        elif report == "balance_sheet":
+            if await _perm(user, "fin_balance_sheet") == "none":
+                raise HTTPException(403, "No access to this report")
+            wb = wb_grid(await _compute_grid(tid, "fin_balance_sheet", pov),
+                         "Budgeted Balance Sheet", pov)
+            fname = "Budgeted_Balance_Sheet"
+        elif report == "capex_review":
+            if await _perm(user, "capex_review") == "none":
+                raise HTTPException(403, "No access to this report")
+            wb = wb_capex_review(await _capex_review_data(tid, _capex_pk(pov)), pov)
+            fname = "CapEx_Review"
+        else:
+            raise HTTPException(400, "report must be income_statement, balance_sheet or capex_review")
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+        return StreamingResponse(
+            buf,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{fname}.xlsx"'})
+
     # ---- Approval workflow ---------------------------------------------------
     @api.post("/epbcs/approvals/list")
     async def list_approvals(body: dict = Body(...), user: dict = Depends(get_current_user)):
@@ -1234,8 +1276,71 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             saved.get(s) or {"section": s, "status": "first_pass", "owner": "", "history": []}
             for s in APPROVAL_SECTIONS]}
 
+    SECTION_LABELS = {"revenue": "Revenue Budget", "opex": "OpEx Budget",
+                      "capex": "CapEx Budget", "workforce": "Workforce Budget",
+                      "financials": "Financial Statements"}
+
+    async def _epbcs_users_by_role(tid: str, comp: str, roles: set) -> list:
+        q = ({"company": {"$regex": f"^{comp}$", "$options": "i"}}
+             if comp else {"_id": None})
+        users = await db.users.find(q, {"email": 1, "role": 1}).to_list(500)
+        assigned = {r["user_email"]: r["epbcs_role"]
+                    async for r in db.epbcs_user_roles.find({"tenant_id": tid})}
+        out = []
+        for u in users:
+            role = ("admin" if u.get("role") in ("admin", "product_admin")
+                    else assigned.get(u.get("email", ""), "viewer"))
+            if role in roles and u.get("email"):
+                out.append(u["email"])
+        return out
+
+    def _render_approval_email(section: str, action: str, to_status: str,
+                               pov: dict, by: str, comment: str) -> tuple:
+        label = SECTION_LABELS.get(section, section)
+        pov_str = " · ".join(f"{k.title()}: {v}" for k, v in pov.items() if v)
+        verb = {"submit": "submitted for review", "approve": "approved",
+                "reject": "rejected"}.get(action, action)
+        subject = f"[Vaku Planning] {label} {verb} — {pov.get('entity', '')}/{pov.get('division', '')}"
+        cta = ("Please review and approve or reject it in the EPBCS Approval Workflow."
+               if action == "submit" else
+               "The section is now locked for editing." if action == "approve" else
+               "Please revise the budget and resubmit.")
+        comment_html = (f'<p style="margin:12px 0 0 0;font:13px/1.55 -apple-system,sans-serif;'
+                        f'color:#475569;"><b>Comment:</b> {comment}</p>' if comment else "")
+        html = f"""<!doctype html>
+<html><body style="margin:0;padding:0;background:#F8FAFC;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F8FAFC;padding:24px 0;">
+    <tr><td align="center">
+      <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:#fff;border:1px solid #E2E8F0;">
+        <tr><td style="background:#0B1E3F;padding:18px 22px;">
+          <span style="display:inline-block;width:28px;height:28px;background:#C8A24B;color:#0B1E3F;
+            font:800 16px/28px -apple-system,sans-serif;text-align:center;vertical-align:middle;">V</span>
+          <span style="font:800 16px/28px -apple-system,sans-serif;color:#fff;margin-left:10px;
+            letter-spacing:1px;vertical-align:middle;">VĀ<span style="color:#C8A24B;">KU</span> · Planning &amp; Budgeting</span>
+        </td></tr>
+        <tr><td style="padding:22px;">
+          <div style="font:600 11px/1 -apple-system,sans-serif;color:#0020C2;letter-spacing:0.2em;
+            text-transform:uppercase;margin-bottom:8px;">{to_status.replace('_', ' ')}</div>
+          <h2 style="margin:0 0 12px 0;font:800 20px/1.25 -apple-system,sans-serif;color:#0F172A;">
+            {label} {verb}
+          </h2>
+          <p style="margin:0;font:13px/1.55 -apple-system,sans-serif;color:#475569;">
+            <b>{by}</b> {verb} the <b>{label}</b> for POV {pov_str}. {cta}
+          </p>{comment_html}
+        </td></tr>
+        <tr><td style="background:#F1F5F9;padding:14px 22px;font:11px/1.5 -apple-system,sans-serif;color:#64748B;">
+          Vaku EPBCS · open the app → Planning &amp; Budgeting → Budgeted Financials → Approval Workflow
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>"""
+        return subject, html
+
     @api.post("/epbcs/approvals/action")
-    async def approval_action(body: dict = Body(...), user: dict = Depends(get_current_user)):
+    async def approval_action(background_tasks: BackgroundTasks,
+                              body: dict = Body(...),
+                              user: dict = Depends(get_current_user)):
         section = body.get("section", "")
         action = body.get("action", "")
         if section not in APPROVAL_SECTIONS:
@@ -1269,7 +1374,24 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
                       "updated_at": _iso_now()},
              "$push": {"history": entry}},
             upsert=True)
-        return {"ok": True, "status": to_status}
+        notified = []
+        if smtp_configured() and action in ("submit", "approve", "reject"):
+            comp = (user.get("company") or "").strip()
+            if action == "submit":
+                recipients = await _epbcs_users_by_role(tid, comp, {"reviewer", "admin"})
+            else:
+                recipients = await _epbcs_users_by_role(tid, comp, {"preparer", "alt_preparer"})
+                history = ((doc or {}).get("history") or []) + [entry]
+                last_submit = next((h for h in reversed(history) if h["action"] == "submit"), None)
+                if last_submit and last_submit.get("by"):
+                    recipients.append(last_submit["by"])
+            recipients = sorted({r for r in recipients if r and r != user.get("email")})
+            subject, html = _render_approval_email(
+                section, action, to_status, pov, user.get("email", ""), body.get("comment", ""))
+            for r in recipients:
+                background_tasks.add_task(send_email, r, subject, html)
+            notified = recipients
+        return {"ok": True, "status": to_status, "notified": notified}
 
     # ---- Dashboards ------------------------------------------------------------
     @api.post("/epbcs/dashboard")

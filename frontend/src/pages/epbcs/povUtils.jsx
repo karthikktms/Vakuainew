@@ -54,3 +54,28 @@ export const fmtMonth = (m) => {
 export const fmtNum = (v) =>
   (v === null || v === undefined || v === "") ? "—" :
     Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 });
+
+export function ExportButton({ report, pov }) {
+  const [busy, setBusy] = useState(false);
+  const download = async () => {
+    setBusy(true);
+    try {
+      const res = await api.post("/epbcs/export", { report, pov }, { responseType: "blob" });
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${report}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } finally { setBusy(false); }
+  };
+  return (
+    <button onClick={download} disabled={busy} data-testid={`export-${report}`}
+      className="inline-flex items-center gap-1.5 border border-[#1F6B4A] text-[#1F6B4A] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded hover:bg-green-50 disabled:opacity-50">
+      <svg width="12" height="12" viewBox="0 0 256 256" fill="currentColor"><path d="M224,152v56a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V152a8,8,0,0,1,16,0v56H208V152a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,132.69V40a8,8,0,0,0-16,0v92.69L93.66,106.34a8,8,0,0,0-11.32,11.32Z"/></svg>
+      {busy ? "Exporting…" : "Export to Excel"}
+    </button>
+  );
+}

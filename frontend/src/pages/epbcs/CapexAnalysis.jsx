@@ -5,7 +5,7 @@ import React, { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { Plus, Trash } from "@phosphor-icons/react";
 import { Field, Input, Select, Btn } from "./common";
-import { PovBar, useDims, fmtMonth, fmtNum } from "./povUtils";
+import { PovBar, useDims, fmtMonth, fmtNum, ExportButton } from "./povUtils";
 import { useCapexPov, capexPovFields } from "./CapexSection";
 
 const useCapexData = (endpoint) => {
@@ -279,7 +279,12 @@ export const ReviewTab = () => {
 
   return (
     <div className="space-y-4" data-testid="capex-review-tab">
-      <PovBar testid="pov-capex_review" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div className="flex-1 min-w-[320px]">
+          <PovBar testid="pov-capex_review" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
+        </div>
+        <ExportButton report="capex_review" pov={pov} />
+      </div>
       {!data ? <p className="text-sm text-gray-400">Loading…</p> : (
         <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-x-auto">
           <table className="text-[12px] w-full">

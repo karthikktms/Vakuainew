@@ -6,7 +6,7 @@ import React, { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { CheckCircle, XCircle, PaperPlaneTilt, ArrowCounterClockwise } from "@phosphor-icons/react";
 import BudgetGrid from "./BudgetGrid";
-import { PovBar, useDims, fmtMonth, fmtNum } from "./povUtils";
+import { PovBar, useDims, fmtMonth, fmtNum, ExportButton } from "./povUtils";
 import { useCapexPov, capexPovFields } from "./CapexSection";
 
 export default function FinancialsSection({ sub }) {
@@ -14,7 +14,7 @@ export default function FinancialsSection({ sub }) {
   return (
     <div data-testid="epbcs-financials-section">
       {tab === "income" && <IncomeStatementTab />}
-      {tab === "balance" && <BudgetGrid form="fin_balance_sheet" />}
+      {tab === "balance" && <BudgetGrid form="fin_balance_sheet" exportReport="balance_sheet" />}
       {tab === "approvals" && <ApprovalsTab />}
     </div>
   );
@@ -40,10 +40,13 @@ const IncomeStatementTab = () => {
   return (
     <div className="space-y-4" data-testid="fin-income-tab">
       <PovBar testid="pov-fin_income" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
-      <p className="text-[11px] text-gray-500">
-        Fully derived — consolidates Revenue and OpEx grids, contracts, workforce costs and CapEx
-        depreciation across all cost centres of the selected POV. Grey months are actuals.
-      </p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[11px] text-gray-500">
+          Fully derived — consolidates Revenue and OpEx grids, contracts, workforce costs and CapEx
+          depreciation across all cost centres of the selected POV. Grey months are actuals.
+        </p>
+        <ExportButton report="income_statement" pov={pov} />
+      </div>
       {!data ? <p className="text-sm text-gray-400">Loading…</p> : (
         <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-x-auto">
           <table className="text-[12px] w-full">
@@ -117,6 +120,7 @@ const ApprovalsTab = () => {
   const [pov, setPov] = useCapexPov(dims);
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [info, setInfo] = useState(null);
   const [comment, setComment] = useState({});
   const [open, setOpen] = useState(null);
 
@@ -129,9 +133,11 @@ const ApprovalsTab = () => {
   if (!dims || !pov) return <p className="text-sm text-gray-400">Loading masters…</p>;
 
   const act = async (section, action) => {
-    setError(null);
+    setError(null); setInfo(null);
     try {
-      await api.post("/epbcs/approvals/action", { pov, section, action, comment: comment[section] || "" });
+      const { data } = await api.post("/epbcs/approvals/action",
+        { pov, section, action, comment: comment[section] || "" });
+      if (data.notified?.length) setInfo(`Email notification sent to: ${data.notified.join(", ")}`);
       setComment({ ...comment, [section]: "" });
       load();
     } catch (e) { setError(e?.response?.data?.detail || e.message); }
@@ -149,6 +155,7 @@ const ApprovalsTab = () => {
         their budgeting forms for this POV. Your role: <b className="uppercase text-[#0020C2]">{role?.replace("_", " ")}</b>
       </p>
       {error && <p className="text-sm text-red-600" data-testid="approval-error">{error}</p>}
+      {info && <p className="text-[12px] font-semibold text-green-700" data-testid="approval-notify-info">{info}</p>}
       {!data ? <p className="text-sm text-gray-400">Loading…</p> : (
         <div className="grid gap-3">
           {data.approvals.map((a) => (

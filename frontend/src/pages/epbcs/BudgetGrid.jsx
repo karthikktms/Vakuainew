@@ -5,7 +5,7 @@
 import React, { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { Sparkle } from "@phosphor-icons/react";
-import { PovBar, useDims, defaultPov, dimOptions, fmtMonth, fmtNum } from "./povUtils";
+import { PovBar, useDims, defaultPov, dimOptions, fmtMonth, fmtNum, ExportButton } from "./povUtils";
 
 const BASELINE_LABELS = {
   prior_month: "Prior Month", cy_budget: "CY Budget",
@@ -13,7 +13,7 @@ const BASELINE_LABELS = {
 };
 const POV_KEYS = ["entity", "division", "cost_centre", "currency", "scenario", "version"];
 
-export default function BudgetGrid({ form }) {
+export default function BudgetGrid({ form, exportReport }) {
   const dims = useDims();
   const [pov, setPov] = useState(null);
   const [grid, setGrid] = useState(null);
@@ -83,6 +83,7 @@ export default function BudgetGrid({ form }) {
               Actuals through <b>{fmtMonth(grid.actuals_through)}</b> (grey) · open months are plannable
               {saving && <span className="ml-2 text-[#0020C2] font-semibold">Saving…</span>}
             </span>
+            {exportReport && <span className="ml-auto"><ExportButton report={exportReport} pov={pov} /></span>}
             {!grid.has_actuals && isAdmin && (
               <button onClick={seedActuals} data-testid={`seed-actuals-${form}`}
                 className="ml-auto inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded border border-amber-300 text-amber-700 bg-amber-50 hover:bg-amber-100">

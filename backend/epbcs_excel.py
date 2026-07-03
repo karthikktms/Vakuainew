@@ -1,0 +1,153 @@
+"""EPBCS Excel exports (openpyxl) — Income Statement, Balance Sheet, CapEx Review."""
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
+
+NAVY = "0B1E3F"
+GOLD = "C8A24B"
+GREY = "F1F5F9"
+
+_thin = Side(style="thin", color="D9E2EC")
+BORDER = Border(left=_thin, right=_thin, top=_thin, bottom=_thin)
+H_FONT = Font(bold=True, color="FFFFFF", size=10)
+H_FILL = PatternFill("solid", fgColor=NAVY)
+SEC_FONT = Font(bold=True, color=NAVY, size=10)
+TOT_FILL = PatternFill("solid", fgColor=GREY)
+NUM_FMT = "#,##0.00"
+
+
+def _fmt_month(m: str) -> str:
+    names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    return f"{names[int(m[5:7]) - 1]}-{m[2:4]}"
+
+
+def _title_block(ws, title: str, pov: dict, n_cols: int):
+    ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=min(n_cols, 12))
+    c = ws.cell(row=1, column=1, value=title)
+    c.font = Font(bold=True, size=14, color=NAVY)
+    pov_str = " · ".join(f"{k.replace('_', ' ').title()}: {v}" for k, v in pov.items() if v)
+    p = ws.cell(row=2, column=1, value=pov_str)
+    p.font = Font(size=9, color="64748B")
+    ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=min(n_cols, 12))
+
+
+def _header_row(ws, row: int, labels: list):
+    for i, lbl in enumerate(labels, start=1):
+        c = ws.cell(row=row, column=i, value=lbl)
+        c.font = H_FONT
+        c.fill = H_FILL
+        c.border = BORDER
+        c.alignment = Alignment(horizontal="right" if i > 2 else "left")
+    ws.freeze_panes = ws.cell(row=row + 1, column=3)
+
+
+def _num(ws, row: int, col: int, val, bold=False, fill=None):
+    c = ws.cell(row=row, column=col, value=round(float(val or 0), 2))
+    c.number_format = NUM_FMT
+    c.border = BORDER
+    if bold:
+        c.font = Font(bold=True)
+    if fill:
+        c.fill = fill
+    return c
+
+
+def _txt(ws, row: int, col: int, val, bold=False, fill=None, color=None):
+    c = ws.cell(row=row, column=col, value=val)
+    c.border = BORDER
+    if bold or color:
+        c.font = Font(bold=bold, color=color or "000000")
+    if fill:
+        c.fill = fill
+    return c
+
+
+def _autosize(ws, widths: dict):
+    for col, w in widths.items():
+        ws.column_dimensions[get_column_letter(col)].width = w
+
+
+def wb_income_statement(data: dict, pov: dict) -> Workbook:
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Income Statement"
+    months = data["months"]
+    _title_block(ws, "Budgeted Income Statement", pov, 2 + len(months))
+    _header_row(ws, 4, ["Code", "Line"] + [_fmt_month(m) for m in months])
+    r = 5
+    for sec in data["sections"]:
+        _txt(ws, r, 1, sec["title"].upper(), bold=True, color=NAVY)
+        r += 1
+        for row in sec["rows"]:
+            _txt(ws, r, 1, row["code"])
+            _txt(ws, r, 2, row["name"])
+            for i, m in enumerate(months):
+                _num(ws, r, 3 + i, row["values"].get(m, 0))
+            r += 1
+        _txt(ws, r, 1, "", fill=TOT_FILL)
+        _txt(ws, r, 2, f"Total {sec['title']}", bold=True, fill=TOT_FILL)
+        for i, m in enumerate(months):
+            _num(ws, r, 3 + i, sec["total"].get(m, 0), bold=True, fill=TOT_FILL)
+        r += 1
+    gold_fill = PatternFill("solid", fgColor="FBF3DF")
+    _txt(ws, r, 1, "", fill=gold_fill)
+    _txt(ws, r, 2, "NET INCOME", bold=True, fill=gold_fill, color=NAVY)
+    for i, m in enumerate(months):
+        _num(ws, r, 3 + i, data["net_income"].get(m, 0), bold=True, fill=gold_fill)
+    _autosize(ws, {1: 10, 2: 34, **{i: 12 for i in range(3, 3 + len(months))}})
+    return wb
+
+
+def wb_grid(grid: dict, title: str, pov: dict) -> Workbook:
+    wb = Workbook()
+    ws = wb.active
+    ws.title = title[:31]
+    months = grid["months"]
+    _title_block(ws, title, pov, 5 + len(months))
+    _header_row(ws, 4, ["Code", "Account", "Method", "Baseline", "Incr %"] +
+                [_fmt_month(m) for m in months])
+    r = 5
+    for row in grid["rows"]:
+        _txt(ws, r, 1, row["code"])
+        _txt(ws, r, 2, row["name"])
+        _txt(ws, r, 3, row.get("method", ""))
+        _txt(ws, r, 4, row.get("baseline", "") if row.get("method") == "calculated" else "")
+        _txt(ws, r, 5, row.get("increment_pct", 0) if row.get("method") == "calculated" else "")
+        for i, m in enumerate(months):
+            _num(ws, r, 6 + i, row["values"].get(m, 0))
+        r += 1
+    _autosize(ws, {1: 10, 2: 30, 3: 11, 4: 13, 5: 8, **{i: 12 for i in range(6, 6 + len(months))}})
+    return wb
+
+
+def wb_capex_review(data: dict, pov: dict) -> Workbook:
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "CapEx Review"
+    months = data["months"]
+    _title_block(ws, "CapEx & Depreciation Review", pov, 4 + len(months))
+    _header_row(ws, 4, ["Cost Centre", "Asset Category", "Measure", "Total"] +
+                [_fmt_month(m) for m in months])
+    r = 5
+    totals = {"capex": {}, "depreciation": {}}
+    for row in data["rows"]:
+        for key, label in (("capex", "CapEx"), ("depreciation", "Depreciation")):
+            vals = row.get(key) or {}
+            _txt(ws, r, 1, row["cost_centre"] if key == "capex" else "")
+            _txt(ws, r, 2, row["asset_category"] if key == "capex" else "")
+            _txt(ws, r, 3, label, color=NAVY if key == "capex" else "B45309")
+            _num(ws, r, 4, sum(vals.values()), bold=True)
+            for i, m in enumerate(months):
+                _num(ws, r, 5 + i, vals.get(m, 0))
+                totals[key][m] = totals[key].get(m, 0) + float(vals.get(m, 0) or 0)
+            r += 1
+    for key, label in (("capex", "Total CapEx"), ("depreciation", "Total Depreciation")):
+        _txt(ws, r, 1, label, bold=True, fill=TOT_FILL)
+        _txt(ws, r, 2, "", fill=TOT_FILL)
+        _txt(ws, r, 3, "", fill=TOT_FILL)
+        _num(ws, r, 4, sum(totals[key].values()), bold=True, fill=TOT_FILL)
+        for i, m in enumerate(months):
+            _num(ws, r, 5 + i, totals[key].get(m, 0), bold=True, fill=TOT_FILL)
+        r += 1
+    _autosize(ws, {1: 14, 2: 16, 3: 14, 4: 13, **{i: 12 for i in range(5, 5 + len(months))}})
+    return wb

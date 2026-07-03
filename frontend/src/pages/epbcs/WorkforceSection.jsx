@@ -11,19 +11,10 @@ import { useCapexPov, capexPovFields } from "./CapexSection";
 
 const CATEGORIES = ["Permanent", "Temporary", "Contract"];
 
-export default function WorkforceSection() {
-  const [tab, setTab] = useState("existing");
+export default function WorkforceSection({ sub }) {
+  const tab = ["existing", "hires", "scales", "review"].includes(sub) ? sub : "existing";
   return (
-    <div className="space-y-5" data-testid="epbcs-workforce-section">
-      <div className="flex flex-wrap gap-2" data-testid="workforce-tabs">
-        {[["existing", "Existing Employees"], ["hires", "New Hires"],
-          ["scales", "Pay Scales"], ["review", "Review"]].map(([k, l]) => (
-          <button key={k} onClick={() => setTab(k)} data-testid={`workforce-tabs-${k}`}
-            className={`px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded-full border transition-colors ${
-              tab === k ? "border-[#0020C2] bg-[#0020C2] text-white" : "border-gray-300 text-gray-600 hover:border-gray-500"
-            }`}>{l}</button>
-        ))}
-      </div>
+    <div data-testid="epbcs-workforce-section">
       {tab === "existing" && <ExistingTab />}
       {tab === "hires" && <HiresTab />}
       {tab === "scales" && <ScalesTab />}

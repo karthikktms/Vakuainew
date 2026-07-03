@@ -9,18 +9,10 @@ import BudgetGrid from "./BudgetGrid";
 import { PovBar, useDims, fmtMonth, fmtNum } from "./povUtils";
 import { useCapexPov, capexPovFields } from "./CapexSection";
 
-export default function FinancialsSection() {
-  const [tab, setTab] = useState("income");
+export default function FinancialsSection({ sub }) {
+  const tab = ["income", "balance", "approvals"].includes(sub) ? sub : "income";
   return (
-    <div className="space-y-5" data-testid="epbcs-financials-section">
-      <div className="flex flex-wrap gap-2" data-testid="financials-tabs">
-        {[["income", "Income Statement"], ["balance", "Balance Sheet"], ["approvals", "Approval Workflow"]].map(([k, l]) => (
-          <button key={k} onClick={() => setTab(k)} data-testid={`financials-tabs-${k}`}
-            className={`px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded-full border transition-colors ${
-              tab === k ? "border-[#0020C2] bg-[#0020C2] text-white" : "border-gray-300 text-gray-600 hover:border-gray-500"
-            }`}>{l}</button>
-        ))}
-      </div>
+    <div data-testid="epbcs-financials-section">
       {tab === "income" && <IncomeStatementTab />}
       {tab === "balance" && <BudgetGrid form="fin_balance_sheet" />}
       {tab === "approvals" && <ApprovalsTab />}

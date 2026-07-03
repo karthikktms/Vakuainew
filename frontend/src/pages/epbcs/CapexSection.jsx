@@ -27,19 +27,10 @@ export const capexPovFields = (dims) => CAPEX_POV_KEYS.map((k) => ({
   k, label: k.charAt(0).toUpperCase() + k.slice(1), options: dimOptions(dims, k),
 }));
 
-export default function CapexSection() {
-  const [tab, setTab] = useState("wbs");
+export default function CapexSection({ sub }) {
+  const tab = ["wbs", "planning", "assets", "combos", "review"].includes(sub) ? sub : "wbs";
   return (
-    <div className="space-y-5" data-testid="epbcs-capex-section">
-      <div className="flex flex-wrap gap-2" data-testid="capex-tabs">
-        {[["wbs", "WBS Projects"], ["planning", "Capital Planning"], ["assets", "Non-Project"],
-          ["combos", "Valid Combinations"], ["review", "Review"]].map(([k, l]) => (
-          <button key={k} onClick={() => setTab(k)} data-testid={`capex-tabs-${k}`}
-            className={`px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded-full border transition-colors ${
-              tab === k ? "border-[#0020C2] bg-[#0020C2] text-white" : "border-gray-300 text-gray-600 hover:border-gray-500"
-            }`}>{l}</button>
-        ))}
-      </div>
+    <div data-testid="epbcs-capex-section">
       {tab === "wbs" && <WbsTab />}
       {tab === "planning" && <PlanningTab />}
       {tab === "assets" && <AssetsTab />}

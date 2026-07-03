@@ -406,3 +406,7 @@ Live under /planning/workforce, 4 tabs: Existing Employees, New Hires, Pay Scale
 - POST /api/epbcs/actuals/sync-tb {entity, ledger_id?} (admin): loads epm_trial_balances/lines for actual months into epbcs_actuals (source oracle_tb). Latest TB per period wins; sign: Revenue/Liability/Equity = credit−debit, Expense/Asset = debit−credit; TB account segment must equal EPBCS account code; unmatched codes reported.
 - GET /api/epbcs/actuals/status: coverage per entity×source.
 - UI: Setup → Budget Cycle → "Actuals Sources" card (status table, entity+ledger selects, sync button, result banner). Verified end-to-end with manual TBs (340,000 = 345k cr − 5k dr flowed into grid Jan-26), then cleaned up and demo actuals restored (preview currently all-demo).
+
+### EPBCS navigation restructure (DONE, self-tested, June 2026)
+- Horizontal section tabs + pill sub-tabs removed. All navigation now in left sidebar under "Planning & Budgeting": 7 sections vertical, each with nested sub-menu items (auto-expand when section active). Routes /planning/:section/:sub (e.g. /planning/workforce/hires). Data-testids: nav-epbcs-{section}, nav-epbcs-{section}-{sub}.
+- Section components accept `sub` prop (SetupSection, RevenueSection, OpexSection, CapexSection, WorkforceSection, FinancialsSection); old tab-bar testids (capex-tabs-*, workforce-tabs-*, financials-tabs-*, epbcs-setup-subtab-*, revenue-tabs-*, opex-tabs-*) REMOVED — future tests must use sidebar links.

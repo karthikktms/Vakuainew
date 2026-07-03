@@ -39,32 +39,25 @@ const PERM_COLORS = {
   full: "bg-[#0020C2]/10 text-[#0020C2]",
 };
 
-export default function SetupSection() {
-  const [sub, setSub] = useState("masters");
+export default function SetupSection({ sub }) {
+  const view = ["masters", "cycle", "matrix", "users"].includes(sub) ? sub : "masters";
   const [access, setAccess] = useState(null);
   useEffect(() => { api.get("/epbcs/my-access").then((r) => setAccess(r.data)); }, []);
   const isAdmin = access?.role === "admin";
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-2" data-testid="epbcs-setup-subtabs">
-        {[["masters", "Dimension Masters"], ["cycle", "Budget Cycle"],
-          ["matrix", "Role Matrix"], ["users", "User Access"]].map(([k, l]) => (
-          <button key={k} onClick={() => setSub(k)} data-testid={`epbcs-setup-subtab-${k}`}
-            className={`px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded-full border transition-colors ${
-              sub === k ? "border-[#0020C2] bg-[#0020C2] text-white" : "border-gray-300 text-gray-600 hover:border-gray-500"
-            }`}>{l}</button>
-        ))}
-        {access && (
-          <span className="ml-auto text-[11px] text-gray-500" data-testid="epbcs-my-role">
+      {access && (
+        <div className="flex justify-end -mb-2">
+          <span className="text-[11px] text-gray-500" data-testid="epbcs-my-role">
             Your EPBCS role: <b className="uppercase text-[#0020C2]">{access.role.replace("_", " ")}</b>
           </span>
-        )}
-      </div>
-      {sub === "masters" && <MastersTab isAdmin={isAdmin} />}
-      {sub === "cycle" && <CycleTab isAdmin={isAdmin} />}
-      {sub === "matrix" && <MatrixTab isAdmin={isAdmin} />}
-      {sub === "users" && <UsersTab isAdmin={isAdmin} />}
+        </div>
+      )}
+      {view === "masters" && <MastersTab isAdmin={isAdmin} />}
+      {view === "cycle" && <CycleTab isAdmin={isAdmin} />}
+      {view === "matrix" && <MatrixTab isAdmin={isAdmin} />}
+      {view === "users" && <UsersTab isAdmin={isAdmin} />}
     </div>
   );
 }

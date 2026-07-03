@@ -96,6 +96,7 @@ export default function App() {
             <Route path="/epm/consolidation" element={<Protected><EpmPage /></Protected>} />
             <Route path="/planning" element={<Protected><EpbcsPage /></Protected>} />
             <Route path="/planning/:section" element={<Protected><EpbcsPage /></Protected>} />
+            <Route path="/planning/:section/:sub" element={<Protected><EpbcsPage /></Protected>} />
             <Route path="/admin/llm-settings" element={<Protected><LlmSettingsPage /></Protected>} />
             <Route path="/alm/dashboard" element={<Protected><AlmDashboardPage /></Protected>} />
             <Route path="/alm/map" element={<Protected><AssetsMapPage /></Protected>} />

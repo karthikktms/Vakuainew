@@ -1,5 +1,5 @@
 import React from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { useErp } from "@/context/ErpContext";
 import {
@@ -114,6 +114,7 @@ export default function AppLayout({ children }) {
   const { user, logout } = useAuth();
   const { launchAgent, agents, setSetupOpen } = useErp();
   const nav = useNavigate();
+  const { pathname } = useLocation();
   const [theme, toggleTheme] = useTheme();
 
   // Sidebar group expand/collapse — collapsed by default, persisted to
@@ -343,20 +344,66 @@ export default function AppLayout({ children }) {
               {epbcsOpen && (
                 <div className="mt-1 space-y-0.5">
                   {[
-                    ["setup", "Setup & Masters", Gear],
-                    ["revenue", "Revenue Budgeting", TrendUp],
-                    ["opex", "OpEx Budgeting", Coins],
-                    ["capex", "CapEx & Depreciation", BuildingsIcon],
-                    ["workforce", "Workforce Budgeting", UsersThree],
-                    ["financials", "Budgeted Financials", Files],
-                    ["dashboards", "Dashboards", SquaresFour],
-                  ].map(([key, label, Icon]) => (
-                    <NavLink key={key} to={`/planning/${key}`} data-testid={`nav-epbcs-${key}`}
-                      className={navItemClass} onClick={closeMobile}>
-                      <Icon size={16} weight="bold" />
-                      <span>{label}</span>
-                    </NavLink>
-                  ))}
+                    ["setup", "Setup & Masters", Gear, [
+                      ["masters", "Dimension Masters"], ["cycle", "Budget Cycle"],
+                      ["matrix", "Role Matrix"], ["users", "User Access"]]],
+                    ["revenue", "Revenue Budgeting", TrendUp, [
+                      ["other", "Other Revenue"], ["driver", "Driver Based"], ["contract", "Contract Based"]]],
+                    ["opex", "OpEx Budgeting", Coins, [
+                      ["contract", "Contract Based"], ["driver", "Driver Based"], ["other", "Other Expenses"]]],
+                    ["capex", "CapEx & Depreciation", BuildingsIcon, [
+                      ["wbs", "WBS Projects"], ["planning", "Capital Planning"], ["assets", "Non-Project"],
+                      ["combos", "Valid Combinations"], ["review", "Review"]]],
+                    ["workforce", "Workforce Budgeting", UsersThree, [
+                      ["existing", "Existing Employees"], ["hires", "New Hires"],
+                      ["scales", "Pay Scales"], ["review", "Review"]]],
+                    ["financials", "Budgeted Financials", Files, [
+                      ["income", "Income Statement"], ["balance", "Balance Sheet"], ["approvals", "Approval Workflow"]]],
+                    ["dashboards", "Dashboards", SquaresFour, []],
+                  ].map(([key, label, Icon, subs]) => {
+                    const sectionActive = pathname === `/planning/${key}` || pathname.startsWith(`/planning/${key}/`);
+                    const currentSub = sectionActive ? (pathname.split("/")[3] || "") : "";
+                    return (
+                      <div key={key}>
+                        <button
+                          data-testid={`nav-epbcs-${key}`}
+                          onClick={() => { closeMobile(); nav(`/planning/${key}`); }}
+                          className={`w-full flex items-center gap-3 px-3 py-2.5 text-[13px] font-medium rounded-md transition-colors mx-2 text-left ${
+                            sectionActive && subs.length === 0
+                              ? "bg-[#2563EB] text-white"
+                              : sectionActive
+                                ? "bg-white/[0.08] text-white"
+                                : "text-gray-300 hover:bg-white/[0.06] hover:text-white"
+                          }`}>
+                          <Icon size={16} weight="bold" />
+                          <span className="flex-1">{label}</span>
+                          {subs.length > 0 && (
+                            <CaretDown size={11} weight="bold"
+                              className={`transition-transform ${sectionActive ? "" : "-rotate-90"} text-gray-500`} />
+                          )}
+                        </button>
+                        {sectionActive && subs.length > 0 && (
+                          <div className="mt-0.5 mb-1 space-y-0.5">
+                            {subs.map(([sk, sl], i) => {
+                              const subActive = currentSub === sk || (!currentSub && i === 0);
+                              return (
+                                <NavLink key={sk} to={`/planning/${key}/${sk}`}
+                                  data-testid={`nav-epbcs-${key}-${sk}`} onClick={closeMobile}
+                                  className={`flex items-center gap-2 ml-9 mr-2 px-3 py-1.5 text-[12px] rounded-md transition-colors ${
+                                    subActive
+                                      ? "bg-[#2563EB] text-white font-semibold"
+                                      : "text-gray-400 hover:bg-white/[0.06] hover:text-white"
+                                  }`}>
+                                  <span className={`w-1 h-1 rounded-full shrink-0 ${subActive ? "bg-white" : "bg-gray-500"}`} />
+                                  <span className="truncate">{sl}</span>
+                                </NavLink>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

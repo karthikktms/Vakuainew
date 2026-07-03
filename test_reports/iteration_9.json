@@ -1,0 +1,59 @@
+{
+  "summary": "EPBCS Phase 2 (Revenue & OpEx live budgeting) — full backend + frontend verification. 13/13 executed backend tests pass (1 skipped due to no second-tenant user). All calc engines (prior_month cascade, cy_avg, cy_actual), manual persistence across method switch, driver formulas (product), contract even/manual spread, validation 400s, and permissions perm=full all verified. Frontend flows verified end-to-end: Revenue 3 sub-tabs, POV bar, budget grid method/baseline/incr flow, driver formula reactive calc (5*20=100), contract create→row→delete round-trip, OpEx 3 tabs all load, Setup regression OK.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "ContractForm draft (Contract Based tab)", "issues": ["Uses browser default <input type=date> pickers for Start/End dates instead of shadcn Calendar — inconsistent with rest of app.", "Create Contract button is disabled until Cost Centre is selected but no visible validation message tells the user why (silent disabled state).", "Cost Centre dropdown default is 'Select…' — could pre-fill first CC to match grid POV UX where dims default to first member."]}
+    ],
+    "console_warnings": [
+      {"screen": "ContractForm draft", "issue": "React hydration warning: '<span> cannot be a child of <option>' — one of the native <select> options in ContractForm.jsx (or draft-cc Select) contains a <span> child. Non-blocking but should be fixed."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_epbcs_phase2.py",
+    "/app/test_reports/pytest/phase2_results.xml"
+  ],
+  "action_items": [
+    "Fix hydration warning: remove <span> child inside <option> in ContractForm.jsx (or wherever the Select uses spans as option content).",
+    "Consider replacing native date inputs with shadcn DatePicker for consistency.",
+    "Optionally auto-select first Cost Centre in the contract draft to avoid the silently-disabled Create button."
+  ],
+  "critical_code_review_comments": [
+    "epbcs_calc.eval_formula uses eval() — currently safe because _FORMULA_OK whitelist limits chars to [\\w\\s.+\\-*/()], but note this is still eval; consider ast.literal_eval-based safe evaluator for defense in depth.",
+    "routes/epbcs.py budget-line save: correct behaviour — 'values' only updated when method != 'calculated' (documented in code) — verified by test_manual_persistence_switch. Good defensive design.",
+    "GRID_FORMS accepts budget_method '' (empty) for other/manual — this means any account with account_type Revenue/Expense and no explicit budget_method attr will appear on the *_other grid. Behaviour looks intentional but should be documented.",
+    "delete_contract does not return 404 if contract not found — silently returns {ok: true}. Minor; not blocking."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_epbcs_phase2.py (new file)"
+  ],
+  "success_rate": {"backend": "100% (13/13 executed, 1 skipped by design)", "frontend": "100% of tested flows"},
+  "test_credentials": "product@digitrans.partners / Karthikk2026$ (product_admin, tenant co:vakuai)",
+  "seed_data_creation": "test_epbcs_phase2.py fixture resets settings to budget_start=2027-01 / budget_end=2028-12 / actuals_through=2026-07, re-seeds demo masters + actuals (idempotent). Backend saves against POV {E100,D10,CC100,USD,BUD,V1} while UI defaults to POV {E100,D10,CC100,AED,ACT,V1} — different POV keys so no cross-contamination.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Phase 2 fully verified. Settings restored to budget_start 2027-01 / budget_end 2028-12 / actuals_through 2026-07 as required. Note: iteration_8 test file (test_epbcs.py) mutates budget_year to FY28 — if you run both files together, run test_epbcs_phase2.py LAST or its fixture will restore the values. Phase 3-5 sections (CapEx/Workforce/Financials/Dashboards) are intentional scaffolds. Contract POV includes 'account' dimension instead of 'currency' — different from grid POV, by design.",
+  "verified_scenarios": [
+    "Grid shape: 36 months (2026-01..2028-12), perm=full, has_actuals=true, 40300 excluded, 40900 included",
+    "Prior-month cascade: Aug26 = Jul26*1.05, Sep26 = Aug26*1.05, cascade continues into 2027",
+    "cy_avg: all plannable months = avg(Jan26..Jul26 actuals) * factor (uniform value)",
+    "cy_actual: 2027-03 = 2026-03 * factor, 2027-07 = 2026-07 * factor",
+    "Manual→Calculated→Manual: 5000 in 2027-01 preserved (server does not overwrite when method=calculated)",
+    "Driver form: DRV01..DRV08 + derived 40100 (DRV01*DRV02), 40200 (DRV03*DRV04). Setting DRV01=10, DRV02=100 → 40100[2027-06]=1000 (backend); UI: DRV01=5, DRV02=20 → 40100 Jan-27 = 100",
+    "Even spread: 120000 over 2027-01..2027-12 → 12×10000, sum=120000",
+    "Manual spread: window filtering drops months outside 2027-01..2028-12",
+    "Contracts list returns 24 window months",
+    "DELETE contract removes it",
+    "Validation: invalid form → 400 (grid, contracts, contracts/list); invalid baseline → 400",
+    "Actuals seed: seeded>0, has_actuals=true",
+    "Frontend Revenue: 3 sub-tabs render, budget-grid-revenue_other visible, method/baseline/incr selects present, POV bar with all dimension selects",
+    "Frontend Driver Based: 8 driver rows + 40100/40200 derived rows with formula badges. DRV01=5 + DRV02=20 → 40100 shows 100 in Jan-27",
+    "Frontend Contract Based: new-contract-btn opens draft, create with valid data → row appears with allocations across 24 months → delete removes row",
+    "Frontend OpEx: 3 sub-tabs all load without errors (contract/driver/other grids)"
+  ]
+}

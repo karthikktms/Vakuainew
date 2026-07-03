@@ -8,11 +8,12 @@ import { useParams, useNavigate } from "react-router-dom";
 import { PageHeader } from "@/components/layout/PageHeader";
 import SetupSection from "./SetupSection";
 import ScaffoldSection from "./ScaffoldSections";
+import { RevenueSection, OpexSection } from "./Phase2Sections";
 
 const SECTIONS = [
-  { key: "setup",      label: "Setup",      phase: 1 },
-  { key: "revenue",    label: "Revenue",    phase: 2 },
-  { key: "opex",       label: "OpEx",       phase: 2 },
+  { key: "setup",      label: "Setup" },
+  { key: "revenue",    label: "Revenue" },
+  { key: "opex",       label: "OpEx" },
   { key: "capex",      label: "CapEx",      phase: 3 },
   { key: "workforce",  label: "Workforce",  phase: 4 },
   { key: "financials", label: "Financials", phase: 5 },
@@ -47,12 +48,15 @@ export default function EpbcsPage() {
                 : "border-transparent text-gray-500 hover:text-gray-800 hover:bg-white/60"
             }`}>
             {label}
-            {key !== "setup" && <span className="ml-1.5 text-[9px] font-bold text-amber-600">P{phase}</span>}
+            {phase && <span className="ml-1.5 text-[9px] font-bold text-amber-600">P{phase}</span>}
           </button>
         ))}
       </div>
       <div className="p-8">
-        {active === "setup" ? <SetupSection /> : <ScaffoldSection section={active} />}
+        {active === "setup" && <SetupSection />}
+        {active === "revenue" && <RevenueSection />}
+        {active === "opex" && <OpexSection />}
+        {!["setup", "revenue", "opex"].includes(active) && <ScaffoldSection section={active} />}
       </div>
     </div>
   );

@@ -14,6 +14,9 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
+from epbcs_calc import (month_range, compute_series, eval_formula,
+                        even_spread, demo_actual, BASELINES)
+
 
 def _tid(user: dict) -> str:
     comp = (user.get("company") or "").strip().lower()
@@ -111,12 +114,12 @@ DEMO_DIMENSIONS = [
     {"dim_type": "cost_centre", "code": "CC300", "name": "Branch Operations", "parent_code": "D10"},
     {"dim_type": "cost_centre", "code": "CC400", "name": "Treasury Desk", "parent_code": "D20"},
     # accounts
-    {"dim_type": "account", "code": "40100", "name": "Product Sales Revenue", "attrs": {"account_type": "Revenue", "budget_method": "driver"}},
-    {"dim_type": "account", "code": "40200", "name": "Service Fee Income", "attrs": {"account_type": "Revenue", "budget_method": "driver"}},
+    {"dim_type": "account", "code": "40100", "name": "Product Sales Revenue", "attrs": {"account_type": "Revenue", "budget_method": "driver", "driver_formula": "DRV01 * DRV02"}},
+    {"dim_type": "account", "code": "40200", "name": "Service Fee Income", "attrs": {"account_type": "Revenue", "budget_method": "driver", "driver_formula": "DRV03 * DRV04"}},
     {"dim_type": "account", "code": "40300", "name": "Contract Revenue", "attrs": {"account_type": "Revenue", "budget_method": "contract"}},
     {"dim_type": "account", "code": "40900", "name": "Other Income", "attrs": {"account_type": "Revenue", "budget_method": "other"}},
-    {"dim_type": "account", "code": "50100", "name": "Training Expenses", "attrs": {"account_type": "Expense", "budget_method": "driver"}},
-    {"dim_type": "account", "code": "50200", "name": "ATM Maintenance Cost", "attrs": {"account_type": "Expense", "budget_method": "driver"}},
+    {"dim_type": "account", "code": "50100", "name": "Training Expenses", "attrs": {"account_type": "Expense", "budget_method": "driver", "driver_formula": "DRV05 * DRV06"}},
+    {"dim_type": "account", "code": "50200", "name": "ATM Maintenance Cost", "attrs": {"account_type": "Expense", "budget_method": "driver", "driver_formula": "DRV07 * DRV08"}},
     {"dim_type": "account", "code": "50300", "name": "Outsourcing Contracts", "attrs": {"account_type": "Expense", "budget_method": "contract"}},
     {"dim_type": "account", "code": "50900", "name": "Other Operating Expenses", "attrs": {"account_type": "Expense", "budget_method": "other"}},
     {"dim_type": "account", "code": "60100", "name": "Basic Salary", "attrs": {"account_type": "Expense", "budget_method": "workforce"}},
@@ -310,6 +313,232 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             {"tenant_id": doc["tenant_id"]}, {"$set": doc}, upsert=True)
         return doc
 
+    # ===== Phase 2: budgeting grids & contracts =============================
+    GRID_FORMS = {
+        "revenue_other":  ("Revenue", {"other", "manual", ""}),
+        "revenue_driver": ("Revenue", {"driver"}),
+        "opex_other":     ("Expense", {"other", "manual", ""}),
+        "opex_driver":    ("Expense", {"driver"}),
+    }
+    CONTRACT_FORMS = {"revenue_contract": "Revenue", "opex_contract": "Expense"}
+    POV_KEYS = ("entity", "division", "cost_centre", "currency", "scenario", "version")
+
+    async def _perm(user: dict, form: str) -> str:
+        role = await _get_role(user)
+        saved = await db.epbcs_role_matrix.find_one({"tenant_id": _tid(user)})
+        matrix = (saved or {}).get("matrix") or _default_matrix()
+        return matrix.get(role, {}).get(form, "none")
+
+    async def _cycle(tid: str) -> dict:
+        s = await db.epbcs_settings.find_one({"tenant_id": tid}) or {}
+        actuals_through = s.get("actuals_through", "2026-07")
+        cy = int(actuals_through[:4])
+        budget_start = s.get("budget_start", "2027-01")
+        budget_end = s.get("budget_end", "2028-12")
+        months_cy = month_range(f"{cy}-01", f"{cy}-12")
+        months = months_cy + [m for m in month_range(budget_start, budget_end) if m > months_cy[-1]]
+        return {"months": months, "actuals_through": actuals_through, "cy_year": cy,
+                "budget_months": month_range(budget_start, budget_end)}
+
+    def _pov_key(pov: dict) -> str:
+        return "|".join((pov.get(k) or "") for k in POV_KEYS)
+
+    async def _actuals_map(tid: str, entity: str, codes: list[str]) -> dict:
+        out = {c: {} for c in codes}
+        async for a in db.epbcs_actuals.find({"tenant_id": tid, "entity": entity, "code": {"$in": codes}}):
+            out.setdefault(a["code"], {})[a["month"]] = a["value"]
+        return out
+
+    @api.post("/epbcs/budget-grid")
+    async def budget_grid(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        form = body.get("form", "")
+        if form not in GRID_FORMS:
+            raise HTTPException(400, f"form must be one of {list(GRID_FORMS)}")
+        perm = await _perm(user, form)
+        if perm == "none":
+            raise HTTPException(403, "No access to this form")
+        tid = _tid(user)
+        pov = body.get("pov") or {}
+        cyc = await _cycle(tid)
+        acct_type, methods = GRID_FORMS[form]
+        is_driver_form = form.endswith("_driver")
+
+        dims = await db.epbcs_dimensions.find({"tenant_id": tid, "dim_type": {"$in": ["account", "driver"]}}, {"_id": 0}).to_list(5000)
+        accounts = [d for d in dims if d["dim_type"] == "account"
+                    and d.get("attrs", {}).get("account_type") == acct_type
+                    and (d.get("attrs", {}).get("budget_method") or "") in methods]
+        drivers = [d for d in dims if d["dim_type"] == "driver"] if is_driver_form else []
+
+        codes = [d["code"] for d in drivers + accounts]
+        pk = _pov_key(pov)
+        lines = {}
+        async for l in db.epbcs_budget_lines.find({"tenant_id": tid, "form": form, "pov_key": pk}):
+            lines[l["code"]] = l
+        actuals = await _actuals_map(tid, pov.get("entity", ""), codes)
+        has_actuals = any(actuals.get(c) for c in codes)
+
+        rows = []
+        driver_series = {}
+        for d in drivers:
+            line = lines.get(d["code"], {})
+            series = compute_series(
+                method=line.get("method", "manual"), baseline=line.get("baseline", "prior_month"),
+                inc_pct=line.get("increment_pct", 0), stored=line.get("values", {}),
+                actuals=actuals.get(d["code"], {}), months=cyc["months"],
+                actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"])
+            driver_series[d["code"]] = series
+            rows.append({"code": d["code"], "name": d["name"], "row_type": "driver",
+                         "unit": d.get("attrs", {}).get("unit", ""), "derived": False,
+                         "method": line.get("method", "manual"),
+                         "baseline": line.get("baseline", "prior_month"),
+                         "increment_pct": line.get("increment_pct", 0), "values": series})
+        for a in accounts:
+            formula = a.get("attrs", {}).get("driver_formula", "") if is_driver_form else ""
+            line = lines.get(a["code"], {})
+            if formula:
+                series = {}
+                acct_actuals = actuals.get(a["code"], {})
+                for m in cyc["months"]:
+                    if m <= cyc["actuals_through"]:
+                        series[m] = round(float(acct_actuals.get(m, 0) or 0), 2)
+                    else:
+                        series[m] = eval_formula(formula, {c: s.get(m, 0) for c, s in driver_series.items()}) or 0
+            else:
+                series = compute_series(
+                    method=line.get("method", "manual"), baseline=line.get("baseline", "prior_month"),
+                    inc_pct=line.get("increment_pct", 0), stored=line.get("values", {}),
+                    actuals=actuals.get(a["code"], {}), months=cyc["months"],
+                    actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"])
+            rows.append({"code": a["code"], "name": a["name"], "row_type": "account",
+                         "derived": bool(formula), "formula": formula,
+                         "method": line.get("method", "manual"),
+                         "baseline": line.get("baseline", "prior_month"),
+                         "increment_pct": line.get("increment_pct", 0), "values": series})
+        return {"months": cyc["months"], "actuals_through": cyc["actuals_through"],
+                "cy_year": cyc["cy_year"], "rows": rows, "perm": perm,
+                "has_actuals": has_actuals, "baselines": BASELINES}
+
+    @api.post("/epbcs/budget-line")
+    async def save_budget_line(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        form = body.get("form", "")
+        if form not in GRID_FORMS:
+            raise HTTPException(400, "invalid form")
+        if await _perm(user, form) not in ("input", "full"):
+            raise HTTPException(403, "Input permission required for this form")
+        baseline = body.get("baseline", "prior_month")
+        if baseline not in BASELINES:
+            raise HTTPException(400, f"baseline must be one of {BASELINES}")
+        tid = _tid(user)
+        pov = body.get("pov") or {}
+        pk = _pov_key(pov)
+        code = body.get("code", "")
+        if not code:
+            raise HTTPException(400, "code required")
+        update = {
+            "tenant_id": tid, "form": form, "pov_key": pk, "pov": pov,
+            "code": code, "row_type": body.get("row_type", "account"),
+            "method": body.get("method", "manual"), "baseline": baseline,
+            "increment_pct": float(body.get("increment_pct", 0) or 0),
+            "updated_at": _iso_now(), "updated_by": user.get("email", ""),
+        }
+        # Manual inputs are only persisted when method is manual so switching
+        # to calculated never overwrites the user's typed values.
+        if update["method"] != "calculated":
+            update["values"] = {m: float(v or 0) for m, v in (body.get("values") or {}).items()}
+        await db.epbcs_budget_lines.update_one(
+            {"tenant_id": tid, "form": form, "pov_key": pk, "code": code},
+            {"$set": update, "$setOnInsert": {"id": new_id()}}, upsert=True)
+        return {"ok": True}
+
+    # ---- Contracts ---------------------------------------------------------
+    @api.post("/epbcs/contracts/list")
+    async def list_contracts(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        form = body.get("form", "")
+        if form not in CONTRACT_FORMS:
+            raise HTTPException(400, f"form must be one of {list(CONTRACT_FORMS)}")
+        perm = await _perm(user, form)
+        if perm == "none":
+            raise HTTPException(403, "No access to this form")
+        tid = _tid(user)
+        cyc = await _cycle(tid)
+        pk = _pov_key(body.get("pov") or {})
+        contracts = await db.epbcs_contracts.find(
+            {"tenant_id": tid, "form": form, "pov_key": pk}, {"_id": 0}).to_list(1000)
+        return {"months": cyc["budget_months"], "contracts": contracts, "perm": perm}
+
+    @api.post("/epbcs/contracts")
+    async def upsert_contract(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        form = body.get("form", "")
+        if form not in CONTRACT_FORMS:
+            raise HTTPException(400, "invalid form")
+        if await _perm(user, form) not in ("input", "full"):
+            raise HTTPException(403, "Input permission required for this form")
+        tid = _tid(user)
+        cyc = await _cycle(tid)
+        window = cyc["budget_months"]
+        pov = body.get("pov") or {}
+        value = float(body.get("contract_value", 0) or 0)
+        spread = body.get("spread_method", "even")
+        if spread == "even":
+            alloc = even_spread(value, body.get("start_date", ""), body.get("end_date", ""), window)
+        else:
+            alloc = {m: float(v or 0) for m, v in (body.get("allocations") or {}).items() if m in window}
+        doc = {
+            "id":            body.get("id") or new_id(),
+            "tenant_id":     tid, "form": form, "pov_key": _pov_key(pov), "pov": pov,
+            "cost_centre":   body.get("cost_centre", ""),
+            "contract_number": body.get("contract_number", ""),
+            "description":   body.get("description", ""),
+            "supplier":      body.get("supplier", ""),
+            "start_date":    body.get("start_date", ""),
+            "end_date":      body.get("end_date", ""),
+            "currency":      body.get("currency", ""),
+            "contract_value": value,
+            "spread_method": spread,
+            "allocations":   alloc,
+            "updated_at":    _iso_now(), "updated_by": user.get("email", ""),
+        }
+        await db.epbcs_contracts.update_one(
+            {"id": doc["id"], "tenant_id": tid}, {"$set": doc}, upsert=True)
+        return doc
+
+    @api.delete("/epbcs/contracts/{cid}")
+    async def delete_contract(cid: str, user: dict = Depends(get_current_user)):
+        contract = await db.epbcs_contracts.find_one({"id": cid, "tenant_id": _tid(user)})
+        if contract and await _perm(user, contract["form"]) not in ("input", "full"):
+            raise HTTPException(403, "Input permission required")
+        await db.epbcs_contracts.delete_one({"id": cid, "tenant_id": _tid(user)})
+        return {"ok": True}
+
+    # ---- Demo actuals ------------------------------------------------------
+    @api.post("/epbcs/actuals/seed-demo")
+    async def seed_demo_actuals(user: dict = Depends(get_current_user)):
+        await _require_admin(user)
+        tid = _tid(user)
+        cyc = await _cycle(tid)
+        actual_months = [m for m in cyc["months"] if m <= cyc["actuals_through"]]
+        dims = await db.epbcs_dimensions.find(
+            {"tenant_id": tid, "dim_type": {"$in": ["account", "driver", "entity"]}}).to_list(5000)
+        entities = [d["code"] for d in dims if d["dim_type"] == "entity"] or ["E100"]
+        count = 0
+        for d in dims:
+            if d["dim_type"] == "entity":
+                continue
+            if d["dim_type"] == "driver":
+                kind = "driver_amount" if d.get("attrs", {}).get("unit") == "amount" else "driver_count"
+            else:
+                kind = "revenue" if d.get("attrs", {}).get("account_type") == "Revenue" else "expense"
+            for ent in entities:
+                for m in actual_months:
+                    await db.epbcs_actuals.update_one(
+                        {"tenant_id": tid, "entity": ent, "code": d["code"], "month": m},
+                        {"$set": {"tenant_id": tid, "entity": ent, "code": d["code"],
+                                  "month": m, "value": demo_actual(ent, d["code"], m, kind),
+                                  "source": "demo"}},
+                        upsert=True)
+                    count += 1
+        return {"ok": True, "seeded": count}
+
     # ===== Demo seed ========================================================
     @api.post("/epbcs/seed-demo")
     async def seed_demo(user: dict = Depends(get_current_user)):
@@ -321,9 +550,10 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
                    "parent_code": d.get("parent_code", ""),
                    "attrs": d.get("attrs", {}),
                    "updated_at": _iso_now(), "updated_by": user.get("email", "")}
+            body_set = {k: v for k, v in doc.items() if k != "id"}
             res = await db.epbcs_dimensions.update_one(
                 {"tenant_id": tid, "dim_type": doc["dim_type"], "code": doc["code"]},
-                {"$setOnInsert": doc}, upsert=True)
+                {"$set": body_set, "$setOnInsert": {"id": doc["id"]}}, upsert=True)
             if res.upserted_id:
                 created += 1
         return {"ok": True, "created": created, "total": len(DEMO_DIMENSIONS)}

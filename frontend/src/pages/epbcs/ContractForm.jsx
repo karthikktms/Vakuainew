@@ -1,0 +1,232 @@
+/**
+ * EPBCS Phase 2 — Contract based budgeting (revenue_contract / opex_contract).
+ * Spread contract value evenly or manually across the budget window.
+ */
+import React, { useEffect, useState } from "react";
+import api from "@/lib/api";
+import { Plus, Trash, FloppyDisk } from "@phosphor-icons/react";
+import { Field, Input, Select, Btn } from "./common";
+import { PovBar, useDims, dimOptions, fmtMonth, fmtNum } from "./povUtils";
+
+const EMPTY = {
+  cost_centre: "", contract_number: "", description: "", supplier: "",
+  start_date: "", end_date: "", currency: "", contract_value: "",
+  spread_method: "even",
+};
+
+export default function ContractForm({ form }) {
+  const acctType = form.startsWith("revenue") ? "Revenue" : "Expense";
+  const dims = useDims();
+  const [pov, setPov] = useState(null);
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [draft, setDraft] = useState(null);
+
+  const contractAccounts = (dims?.account || []).filter(
+    (a) => a.attrs?.account_type === acctType && a.attrs?.budget_method === "contract");
+
+  useEffect(() => {
+    if (dims && !pov) {
+      setPov({
+        entity: dims.entity?.[0]?.code || "",
+        division: dims.division?.[0]?.code || "",
+        account: contractAccounts[0]?.code || "",
+        scenario: dims.scenario?.[0]?.code || "",
+        version: dims.version?.[0]?.code || "",
+      });
+    }
+  }, [dims]); // eslint-disable-line
+
+  const load = () => {
+    if (!pov) return;
+    setError(null);
+    api.post("/epbcs/contracts/list", { form, pov })
+      .then((r) => setData(r.data))
+      .catch((e) => { setData(null); setError(e?.response?.data?.detail || e.message); });
+  };
+  useEffect(load, [pov, form]); // eslint-disable-line
+
+  if (!dims || !pov) return <p className="text-sm text-gray-400">Loading masters…</p>;
+  if (error) return <p className="text-sm text-red-600" data-testid={`contract-error-${form}`}>{error}</p>;
+
+  const canEdit = data && (data.perm === "input" || data.perm === "full");
+
+  const save = async (c) => {
+    await api.post("/epbcs/contracts", { form, pov, ...c,
+      contract_value: +c.contract_value || 0 });
+    setDraft(null);
+    load();
+  };
+  const del = async (id) => { await api.delete(`/epbcs/contracts/${id}`); load(); };
+
+  const totals = {};
+  (data?.contracts || []).forEach((c) => {
+    Object.entries(c.allocations || {}).forEach(([m, v]) => { totals[m] = (totals[m] || 0) + v; });
+  });
+
+  return (
+    <div className="space-y-4" data-testid={`contract-form-${form}`}>
+      <PovBar testid={`pov-${form}`} pov={pov} setPov={setPov} fields={[
+        { k: "entity", label: "Entity", options: dimOptions(dims, "entity") },
+        { k: "division", label: "Division", options: dimOptions(dims, "division") },
+        { k: "account", label: "Account", options: contractAccounts.map((a) => ({ value: a.code, label: `${a.code} — ${a.name}` })) },
+        { k: "scenario", label: "Scenario", options: dimOptions(dims, "scenario") },
+        { k: "version", label: "Version", options: dimOptions(dims, "version") },
+      ]} />
+
+      {canEdit && !draft && (
+        <button onClick={() => setDraft({ ...EMPTY, currency: dims.currency?.[0]?.code || "" })}
+          data-testid={`new-contract-btn-${form}`}
+          className="inline-flex items-center gap-1.5 bg-[#0020C2] text-white px-3 py-2 text-[11px] font-bold uppercase tracking-wider rounded">
+          <Plus size={13} weight="bold" /> New contract
+        </button>
+      )}
+
+      {draft && (
+        <div className="rounded-xl border border-[#0020C2]/30 bg-blue-50/40 p-4" data-testid={`contract-draft-${form}`}>
+          <h4 className="font-bold text-sm mb-3">New contract</h4>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <Field label="Cost Centre">
+              <Select value={draft.cost_centre} data-testid={`draft-cc-${form}`}
+                onChange={(e) => setDraft({ ...draft, cost_centre: e.target.value })}>
+                <option value="">Select…</option>
+                {(dims.cost_centre || []).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Contract #"><Input data-testid={`draft-number-${form}`} value={draft.contract_number}
+              onChange={(e) => setDraft({ ...draft, contract_number: e.target.value })} /></Field>
+            <Field label="Description"><Input data-testid={`draft-desc-${form}`} value={draft.description}
+              onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></Field>
+            <Field label="Supplier"><Input value={draft.supplier}
+              onChange={(e) => setDraft({ ...draft, supplier: e.target.value })} /></Field>
+            <Field label="Start Date"><Input type="date" data-testid={`draft-start-${form}`} value={draft.start_date}
+              onChange={(e) => setDraft({ ...draft, start_date: e.target.value })} /></Field>
+            <Field label="End Date"><Input type="date" data-testid={`draft-end-${form}`} value={draft.end_date}
+              onChange={(e) => setDraft({ ...draft, end_date: e.target.value })} /></Field>
+            <Field label="Currency">
+              <Select value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value })}>
+                {(dims.currency || []).map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
+              </Select>
+            </Field>
+            <Field label="Contract Value"><Input type="number" data-testid={`draft-value-${form}`} value={draft.contract_value}
+              onChange={(e) => setDraft({ ...draft, contract_value: e.target.value })} /></Field>
+            <Field label="Spread Method">
+              <Select value={draft.spread_method} data-testid={`draft-spread-${form}`}
+                onChange={(e) => setDraft({ ...draft, spread_method: e.target.value })}>
+                <option value="even">Even Spread</option>
+                <option value="manual">Manual Spread</option>
+              </Select>
+            </Field>
+          </div>
+          <div className="mt-3 flex gap-2 justify-end">
+            <button onClick={() => setDraft(null)} className="border border-gray-300 text-gray-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
+            <Btn onClick={() => save(draft)} data-testid={`draft-save-${form}`}
+              disabled={!draft.cost_centre || !draft.contract_number || !draft.contract_value}>
+              Create contract
+            </Btn>
+          </div>
+        </div>
+      )}
+
+      {!data ? <p className="text-sm text-gray-400">Loading…</p> : (
+        <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-x-auto">
+          <table className="text-[12px] w-full">
+            <thead>
+              <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-gray-500 border-b border-gray-200 bg-gray-50">
+                <th className="py-2 px-3 min-w-[110px] sticky left-0 bg-gray-50 z-10">Contract #</th>
+                <th className="py-2 px-2 min-w-[140px]">Description</th>
+                <th className="py-2 px-2 min-w-[100px]">Supplier</th>
+                <th className="py-2 px-2 min-w-[90px]">Cost Centre</th>
+                <th className="py-2 px-2 min-w-[95px]">Start</th>
+                <th className="py-2 px-2 min-w-[95px]">End</th>
+                <th className="py-2 px-2">Ccy</th>
+                <th className="py-2 px-2 text-right min-w-[90px]">Value</th>
+                <th className="py-2 px-2 min-w-[80px]">Spread</th>
+                {data.months.map((m) => <th key={m} className="py-2 px-2 text-right min-w-[76px] whitespace-nowrap">{fmtMonth(m)}</th>)}
+                {canEdit && <th className="py-2 px-2 w-16" />}
+              </tr>
+            </thead>
+            <tbody>
+              {data.contracts.map((c) => (
+                <ContractRow key={c.id} c={c} months={data.months} canEdit={canEdit}
+                  form={form} onSave={save} onDelete={del} />
+              ))}
+              {data.contracts.length === 0 && (
+                <tr><td colSpan={10 + data.months.length} className="py-6 text-center text-gray-400">
+                  No contracts for this POV yet.{canEdit ? " Create one above." : ""}
+                </td></tr>
+              )}
+            </tbody>
+            {data.contracts.length > 0 && (
+              <tfoot>
+                <tr className="border-t-2 border-gray-300 bg-gray-50 font-bold">
+                  <td className="py-2 px-3 sticky left-0 bg-gray-50 z-10" colSpan={7}>Total</td>
+                  <td className="py-2 px-2 text-right" data-testid={`contract-total-value-${form}`}>
+                    {fmtNum(data.contracts.reduce((s, c) => s + (c.contract_value || 0), 0))}
+                  </td>
+                  <td />
+                  {data.months.map((m) => <td key={m} className="py-2 px-2 text-right whitespace-nowrap">{fmtNum(totals[m] || 0)}</td>)}
+                  {canEdit && <td />}
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const ContractRow = ({ c, months, canEdit, form, onSave, onDelete }) => {
+  const [row, setRow] = useState(c);
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => { setRow(c); setDirty(false); }, [c]);
+  const upd = (k, v) => { setRow({ ...row, [k]: v }); setDirty(true); };
+  const updAlloc = (m, v) => { setRow({ ...row, allocations: { ...row.allocations, [m]: +v || 0 } }); setDirty(true); };
+  const manual = row.spread_method === "manual";
+  const cell = "border border-gray-200 px-1 py-0.5 text-[11px] rounded w-full";
+  return (
+    <tr className="border-b border-gray-100 hover:bg-blue-50/30" data-testid={`contract-row-${form}-${c.contract_number}`}>
+      <td className="py-1.5 px-3 sticky left-0 bg-white z-10 font-mono font-semibold whitespace-nowrap">{row.contract_number}</td>
+      <td className="py-1 px-1">{canEdit ? <input className={cell} value={row.description} onChange={(e) => upd("description", e.target.value)} /> : row.description}</td>
+      <td className="py-1 px-1">{canEdit ? <input className={cell} value={row.supplier} onChange={(e) => upd("supplier", e.target.value)} /> : row.supplier}</td>
+      <td className="py-1.5 px-2 font-mono">{row.cost_centre}</td>
+      <td className="py-1 px-1">{canEdit ? <input type="date" className={cell} value={row.start_date} onChange={(e) => upd("start_date", e.target.value)} /> : row.start_date}</td>
+      <td className="py-1 px-1">{canEdit ? <input type="date" className={cell} value={row.end_date} onChange={(e) => upd("end_date", e.target.value)} /> : row.end_date}</td>
+      <td className="py-1.5 px-2">{row.currency}</td>
+      <td className="py-1 px-1">
+        {canEdit ? <input type="number" className={`${cell} text-right`} data-testid={`contract-value-${form}-${c.contract_number}`}
+          value={row.contract_value} onChange={(e) => upd("contract_value", +e.target.value || 0)} /> : fmtNum(row.contract_value)}
+      </td>
+      <td className="py-1 px-1">
+        {canEdit ? (
+          <select className={`${cell} bg-white`} value={row.spread_method} onChange={(e) => upd("spread_method", e.target.value)}>
+            <option value="even">Even</option><option value="manual">Manual</option>
+          </select>
+        ) : row.spread_method}
+      </td>
+      {months.map((m) => (
+        <td key={m} className="py-1 px-1 text-right">
+          {canEdit && manual ? (
+            <input type="number" className={`${cell} text-right w-[72px]`}
+              value={row.allocations?.[m] ?? ""} onChange={(e) => updAlloc(m, e.target.value)} />
+          ) : (
+            <span className={`whitespace-nowrap ${row.allocations?.[m] ? "text-[#0020C2] font-medium" : "text-gray-300"}`}>
+              {fmtNum(row.allocations?.[m] || 0)}
+            </span>
+          )}
+        </td>
+      ))}
+      {canEdit && (
+        <td className="py-1.5 px-2 whitespace-nowrap">
+          <button onClick={() => onSave(row)} disabled={!dirty} title="Save"
+            data-testid={`contract-save-${form}-${c.contract_number}`}
+            className={`mr-1.5 ${dirty ? "text-[#0020C2]" : "text-gray-300"}`}><FloppyDisk size={15} weight="bold" /></button>
+          <button onClick={() => onDelete(c.id)} title="Delete"
+            data-testid={`contract-delete-${form}-${c.contract_number}`}
+            className="text-gray-400 hover:text-red-600"><Trash size={14} /></button>
+        </td>
+      )}
+    </tr>
+  );
+};

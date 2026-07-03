@@ -13,6 +13,7 @@ const DIM_CONFIG = {
   account:        { label: "Accounts",          attrs: [
     { k: "account_type", label: "Account Type", type: "select", options: ["Revenue", "Expense", "Asset", "Liability", "Equity"] },
     { k: "budget_method", label: "Budget Method", type: "select", options: ["manual", "driver", "contract", "other", "workforce", "capex"] },
+    { k: "driver_formula", label: "Driver Formula (e.g. DRV01 * DRV02)", type: "text" },
   ] },
   currency:       { label: "Currencies",        attrs: [{ k: "symbol", label: "Symbol", type: "text" }] },
   scenario:       { label: "Scenarios",         attrs: [{ k: "scenario_type", label: "Type", type: "select", options: ["Actual", "Budget", "Forecast"] }] },

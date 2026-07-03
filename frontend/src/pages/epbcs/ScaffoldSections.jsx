@@ -10,58 +10,6 @@ import { Card, PhaseBadge } from "./common";
 const MONTHS = ["Jan-27", "Feb-27", "Mar-27", "…", "Dec-28"];
 
 const SCAFFOLDS = {
-  revenue: {
-    phase: 2,
-    forms: [
-      {
-        title: "Other Revenue Budgeting",
-        desc: "Manual input, increment % and trend-based methods for non-contract, non-driver revenue accounts.",
-        pov: ["Entity", "Division", "Cost Centre", "Currency", "Scenario", "Version"],
-        cols: ["Account", "Method (Manual / Calculated)", "Baseline Value", "Increment %", ...MONTHS],
-        rules: ["Budget Value = Baseline × (1 + Increment %)", "Baselines: Prior Month · CY Budget · CY Actual · Avg of CY Actual", "Jan26–Jul26 pre-filled from actuals"],
-      },
-      {
-        title: "Driver Based Revenue Budgeting",
-        desc: "Revenue derived from business drivers; recalculates instantly when a driver changes.",
-        pov: ["Entity", "Division", "Cost Centre", "Currency", "Scenario", "Version"],
-        cols: ["Driver / Account", "Method", "Baseline Value", "Increment %", ...MONTHS],
-        rules: ["Revenue = Units Sold × Selling Price", "Revenue = Customers × Avg Revenue per Customer"],
-      },
-      {
-        title: "Contract Based Revenue Budgeting",
-        desc: "Spread contract value across planning periods — evenly or manually.",
-        pov: ["Entity", "Division", "Account", "Scenario", "Version"],
-        cols: ["Contract #", "Description", "Supplier", "Start Date", "End Date", "Currency", "Contract Value", "Spread Method", ...MONTHS],
-        rules: ["Even Spread: system distributes contract value across the duration", "Manual Spread: user allocates each period"],
-      },
-    ],
-  },
-  opex: {
-    phase: 2,
-    forms: [
-      {
-        title: "Contract Based Expenses",
-        desc: "Contract-driven operating expenses with even or manual spreads.",
-        pov: ["Entity", "Division", "Account", "Scenario", "Version"],
-        cols: ["Contract #", "Description", "Supplier", "Start Date", "End Date", "Expense Account", "Currency", "Contract Value", "Spread Method", ...MONTHS],
-        rules: ["Even Spread or Manual Spread across the contract duration"],
-      },
-      {
-        title: "Driver Based Expense Budgeting",
-        desc: "Expenses calculated from operational drivers.",
-        pov: ["Entity", "Division", "Cost Centre", "Currency", "Scenario", "Version"],
-        cols: ["Driver / Account", "Method", "Baseline Value", "Increment %", ...MONTHS],
-        rules: ["Training = Employees × Training Cost per Employee", "ATM Maintenance = ATMs × Maintenance Cost per ATM"],
-      },
-      {
-        title: "Other Expenses Budgeting",
-        desc: "Manual input and trend-based methods for remaining expense accounts.",
-        pov: ["Entity", "Division", "Cost Centre", "Currency", "Scenario", "Version"],
-        cols: ["Account", "Method", "Baseline Value", "Increment %", ...MONTHS],
-        rules: ["Budget Value = Baseline × (1 + Increment %)"],
-      },
-    ],
-  },
   capex: {
     phase: 3,
     forms: [
@@ -177,7 +125,7 @@ export default function ScaffoldSection({ section }) {
         <LockSimple size={18} weight="fill" className="text-amber-600 shrink-0" />
         <p className="text-[13px] text-amber-800">
           These forms are <b>scaffolded from your functional specification</b> and activate in{" "}
-          <b>Phase {cfg.phase}</b>. The Phase 1 foundation (Setup Masters, Budget Cycle, Role Matrix) is live now.
+          <b>Phase {cfg.phase}</b>. Phases 1 &amp; 2 (Setup, Revenue and OpEx budgeting) are live now.
         </p>
       </div>
       <div className="grid gap-5 lg:grid-cols-2">

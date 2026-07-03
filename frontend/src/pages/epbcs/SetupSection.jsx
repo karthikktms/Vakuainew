@@ -106,7 +106,7 @@ const MastersTab = ({ isAdmin }) => {
       </div>
 
       {isAdmin && (
-        <Card title={`Add / edit ${cfg.label.toLowerCase().replace(/s$/, "")}`} testid="epbcs-dim-editor">
+        <Card title={`Add / edit — ${cfg.label}`} testid="epbcs-dim-editor">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Field label="Code"><Input data-testid="epbcs-dim-code" value={draft.code}
               onChange={(e) => setDraft({ ...draft, code: e.target.value })} /></Field>

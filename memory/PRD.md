@@ -355,3 +355,17 @@
 ## Test Coverage
 - `pytest` suite at `/app/backend/tests/test_treasury.py` — 15/16 endpoint groups (1 false-negative for case-normalised emails).
 - Frontend smoke: login + 7 nav links validated by testing agent.
+
+## EPBCS — Planning & Budgeting Cloud Services (added June 2026)
+User uploaded "Vaku_Planning and Budgeting Cloud Services_Overview.docx" requesting a full EPBCS module with role-based access. User chose: own top-level module with sub-navigation (+ link banner in EPM plan tab), build full foundation end-to-end (Phase 1 live + scaffolds for all phases).
+
+### Phase plan
+- Phase 1 (DONE, tested iteration_8): Setup Masters (11 dimension types: entity, division, cost_centre, account, currency, scenario, version, driver, asset_category, grade, position), Budget Cycle config, Role Matrix (5 roles × 24 forms, perms none/view/input/approve/full), User Access assignment, demo seed (47 members). Backend: /app/backend/routes/epbcs.py. Frontend: /app/frontend/src/pages/epbcs/ (EpbcsPage, SetupSection, ScaffoldSections, common). Routes /planning/:section. Sidebar group "Planning & Budgeting" gated by allowed_menus "epbcs" (backfilled at startup in server.py).
+- Phase 2 (NEXT): Revenue budgeting forms (Other/Driver/Contract — manual, increment %, driver, contract, trend methods) + OpEx forms (Contract/Driver/Other). Scaffolds already define POV + columns + formulas.
+- Phase 3: CapEx WBS projects (auto project codes DEN_26_001), Capital Planning & Depreciation forecast, Non-project CapEx, Valid Combinations, CapEx review. Depreciation = (Cost − Salvage) / Useful Life; capitalisation date = latest task end date.
+- Phase 4: Workforce — existing employees, new hires (auto compensation from Grade/Position pay scales), review by account.
+- Phase 5: Budgeted Income Statement + Balance Sheet, approval workflow (First Pass → Assigned for Comments → Under Review → Approved/Rejected; actions: take ownership, save, assign, promote, approve, reject, reassign, comment), dashboards.
+
+### Key API endpoints
+GET /api/epbcs/forms · GET/POST /api/epbcs/role-matrix (+/reset) · GET /api/epbcs/users · POST /api/epbcs/user-roles · GET /api/epbcs/my-access · GET/POST/DELETE /api/epbcs/dimensions · GET/POST /api/epbcs/settings · POST /api/epbcs/seed-demo
+Collections: epbcs_dimensions, epbcs_settings, epbcs_role_matrix, epbcs_user_roles. Writes require EPBCS admin (platform admin/product_admin always admin; others default viewer).

@@ -369,3 +369,11 @@ User uploaded "Vaku_Planning and Budgeting Cloud Services_Overview.docx" request
 ### Key API endpoints
 GET /api/epbcs/forms · GET/POST /api/epbcs/role-matrix (+/reset) · GET /api/epbcs/users · POST /api/epbcs/user-roles · GET /api/epbcs/my-access · GET/POST/DELETE /api/epbcs/dimensions · GET/POST /api/epbcs/settings · POST /api/epbcs/seed-demo
 Collections: epbcs_dimensions, epbcs_settings, epbcs_role_matrix, epbcs_user_roles. Writes require EPBCS admin (platform admin/product_admin always admin; others default viewer).
+
+### Phase 2 — Revenue & OpEx budgeting (DONE, tested iteration_9, June 2026)
+Live forms: revenue_other, revenue_driver, revenue_contract, opex_contract, opex_driver, opex_other under /planning/revenue and /planning/opex.
+- Calc engine /app/backend/epbcs_calc.py: compute_series (manual + calculated with baselines prior_month/cy_budget/cy_actual/cy_avg × increment %), eval_formula (safe driver formula eval e.g. "DRV01 * DRV02" on account attrs.driver_formula), even_spread, demo_actual.
+- Endpoints: POST /api/epbcs/budget-grid {form,pov} · POST /api/epbcs/budget-line · POST /api/epbcs/contracts/list · POST/DELETE /api/epbcs/contracts · POST /api/epbcs/actuals/seed-demo. Permission-gated via role matrix (view=read-only, input/full=edit, none=403).
+- Collections: epbcs_budget_lines (keyed tenant+form+pov_key+code), epbcs_contracts, epbcs_actuals (tenant+entity+code+month, demo-seeded).
+- Frontend: BudgetGrid.jsx (36-month grid, actual months grey, method/baseline/incr% per row, auto-save on blur), ContractForm.jsx (draft card, even/manual spread, totals footer), Phase2Sections.jsx, povUtils.jsx (PovBar/useDims).
+- Cycle window from epbcs_settings: CY months (actuals_through year) + budget_start..budget_end. Keep tenant co:vakuai at 2027-01..2028-12, actuals_through 2026-07.

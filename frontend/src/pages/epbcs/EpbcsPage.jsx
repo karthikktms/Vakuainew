@@ -15,7 +15,7 @@ const SECTIONS = [
   { key: "setup",      label: "Setup" },
   { key: "revenue",    label: "Revenue" },
   { key: "opex",       label: "OpEx" },
-  { key: "capex",      label: "CapEx",      phase: 3 },
+  { key: "capex",      label: "CapEx" },
   { key: "workforce",  label: "Workforce",  phase: 4 },
   { key: "financials", label: "Financials", phase: 5 },
   { key: "dashboards", label: "Dashboards", phase: 5 },

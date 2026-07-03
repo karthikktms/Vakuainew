@@ -377,3 +377,13 @@ Live forms: revenue_other, revenue_driver, revenue_contract, opex_contract, opex
 - Collections: epbcs_budget_lines (keyed tenant+form+pov_key+code), epbcs_contracts, epbcs_actuals (tenant+entity+code+month, demo-seeded).
 - Frontend: BudgetGrid.jsx (36-month grid, actual months grey, method/baseline/incr% per row, auto-save on blur), ContractForm.jsx (draft card, even/manual spread, totals footer), Phase2Sections.jsx, povUtils.jsx (PovBar/useDims).
 - Cycle window from epbcs_settings: CY months (actuals_through year) + budget_start..budget_end. Keep tenant co:vakuai at 2027-01..2028-12, actuals_through 2026-07.
+
+### Phase 3 — CapEx & Depreciation (DONE, tested iteration_10, June 2026)
+Live under /planning/capex, 5 tabs: WBS Projects, Capital Planning, Non-Project, Valid Combinations, Review.
+- WBS: auto project codes {CostCentre}_{YY}_{Seq} (e.g. CC200_27_001), embedded tasks (auto task_no, useful_life inherited from asset_category master, even/manual spread within budget window).
+- Capital Planning (derived): capitalisation date = MAX task end_date per project; straight-line dep = asset_cost/life from cap month (depreciation_series in epbcs_calc.py).
+- Non-Project assets: auto codes {CC}_{Seq}, asset_cost = units × rate, dep from capitalization_start, salvage supported.
+- Valid Combos: epbcs_valid_combos pairs; CC with no combos allows all; validation 400 on task/asset create.
+- Review: aggregated capex + depreciation by cost_centre × asset_category (WBS allocations + asset purchase month cost + all dep).
+- Endpoints: POST /api/epbcs/projects[/list], POST/DELETE projects/{id}/tasks/{no}, POST /api/epbcs/capital-planning, POST /api/epbcs/assets[/list], GET/POST /api/epbcs/valid-combos, POST /api/epbcs/capex-review. Collections: epbcs_projects, epbcs_assets, epbcs_valid_combos. CapEx POV: entity|division|scenario|version.
+- Frontend: CapexSection.jsx (tabs+WBS), CapexAnalysis.jsx. Demo data preserved: project CC200_27_001 + asset CC100_001 in POV E100/D30/BUD/V1.

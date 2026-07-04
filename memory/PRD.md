@@ -414,3 +414,8 @@ Live under /planning/workforce, 4 tabs: Existing Employees, New Hires, Pay Scale
 ### Email notifications + Excel exports (DONE, self-tested, June 2026)
 - Approval emails (reuses email_helper.py M365 SMTP): submit → reviewers+admins; approve/reject → preparers/alt_preparers + last submitter (actor excluded). Sent via BackgroundTasks; response includes "notified" list; ApprovalsTab shows green info line. Branded navy/gold HTML template (_render_approval_email in epbcs.py). Verified real delivery to admin@digitrans.partners.
 - Excel exports: POST /api/epbcs/export {report: income_statement|balance_sheet|capex_review, pov} → xlsx StreamingResponse (openpyxl added to requirements.txt; builders in /app/backend/epbcs_excel.py). Grid computation refactored into _compute_grid; capex review into _capex_review_data. Frontend ExportButton (povUtils.jsx, testid export-{report}) on Income Statement, Balance Sheet grid header, CapEx Review.
+
+### Fix: EPBCS missing from Users & Access menu manager (DONE, June 2026)
+- Root cause: MENU_CATALOG in /app/backend/erp_agents_catalog.py lacked "epbcs", so the Admin → Users & Access drawer couldn't show/toggle the Planning & Budgeting menu (main-menus count also excluded it).
+- Fix: added {"key":"epbcs","label":"Planning & Budgeting (EPBCS)"} to MENU_CATALOG; defaults_by_role now include it. Verified drawer shows toggle ON for karthikk@digitrans.partners; PUT /erp-agents/admin/users/{id}/menus accepts epbcs.
+- Note: karthikk's company is "Digitrans Partners" (tenant co:digitrans-partners), distinct from admin/product ("Vakuai" → co:vakuai). EPBCS data + Setup→User Access are tenant-scoped by company, so karthikk plans in his own tenant workspace unless his company is changed to Vakuai.

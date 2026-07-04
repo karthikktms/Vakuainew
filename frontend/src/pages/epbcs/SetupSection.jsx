@@ -34,9 +34,9 @@ const DIM_CONFIG = {
 };
 
 const PERM_COLORS = {
-  none: "bg-gray-100 text-gray-400", view: "bg-blue-50 text-blue-700",
+  none: "bg-gray-100 text-slate-400", view: "bg-[#0B1E3F]/5 text-blue-700",
   input: "bg-green-50 text-green-700", approve: "bg-amber-50 text-amber-700",
-  full: "bg-[#0020C2]/10 text-[#0020C2]",
+  full: "bg-[#0B1E3F]/10 text-[#0B1E3F]",
 };
 
 export default function SetupSection({ sub }) {
@@ -49,8 +49,8 @@ export default function SetupSection({ sub }) {
     <div className="space-y-6">
       {access && (
         <div className="flex justify-end -mb-2">
-          <span className="text-[11px] text-gray-500" data-testid="epbcs-my-role">
-            Your EPBCS role: <b className="uppercase text-[#0020C2]">{access.role.replace("_", " ")}</b>
+          <span className="text-[11px] text-slate-500" data-testid="epbcs-my-role">
+            Your EPBCS role: <b className="uppercase text-[#0B1E3F]">{access.role.replace("_", " ")}</b>
           </span>
         </div>
       )}
@@ -88,7 +88,7 @@ const MastersTab = ({ isAdmin }) => {
         {Object.entries(DIM_CONFIG).map(([k, c]) => (
           <button key={k} onClick={() => setDimType(k)} data-testid={`epbcs-dim-chip-${k}`}
             className={`px-2.5 py-1 text-[11px] font-semibold rounded border transition-colors ${
-              dimType === k ? "border-[#0020C2] text-[#0020C2] bg-blue-50" : "border-gray-200 text-gray-600 hover:border-gray-400"
+              dimType === k ? "border-[#0B1E3F] text-[#0B1E3F] bg-[#0B1E3F]/5" : "border-slate-200 text-slate-600 hover:border-gray-400"
             }`}>{c.label}</button>
         ))}
         {isAdmin && (
@@ -134,12 +134,12 @@ const MastersTab = ({ isAdmin }) => {
 
       <Card title={`${cfg.label} (${items.length})`} testid="epbcs-dim-list">
         {items.length === 0 ? (
-          <p className="text-sm text-gray-400">No members yet.{isAdmin ? " Add one above or seed demo masters." : ""}</p>
+          <p className="text-sm text-slate-400">No members yet.{isAdmin ? " Add one above or seed demo masters." : ""}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-[10px] tracking-[0.15em] uppercase text-gray-500 border-b border-gray-200">
+                <tr className="text-left text-[10px] tracking-[0.15em] uppercase text-slate-500 border-b border-slate-200">
                   <th className="py-2 pr-3">Code</th><th className="py-2 pr-3">Name</th>
                   {cfg.parentLabel && <th className="py-2 pr-3">{cfg.parentLabel}</th>}
                   {cfg.attrs.map((a) => <th key={a.k} className="py-2 pr-3">{a.label}</th>)}
@@ -148,16 +148,16 @@ const MastersTab = ({ isAdmin }) => {
               </thead>
               <tbody>
                 {items.map((it) => (
-                  <tr key={it.id} className="border-b border-gray-100 hover:bg-gray-50" data-testid={`epbcs-dim-row-${it.code}`}>
+                  <tr key={it.id} className="border-b border-slate-100 hover:bg-slate-50" data-testid={`epbcs-dim-row-${it.code}`}>
                     <td className="py-2 pr-3 font-mono text-[12px]">{it.code}</td>
                     <td className="py-2 pr-3 font-medium">{it.name}</td>
-                    {cfg.parentLabel && <td className="py-2 pr-3 text-gray-500 font-mono text-[12px]">{it.parent_code || "—"}</td>}
-                    {cfg.attrs.map((a) => <td key={a.k} className="py-2 pr-3 text-gray-600 text-[12px]">{it.attrs?.[a.k] ?? "—"}</td>)}
+                    {cfg.parentLabel && <td className="py-2 pr-3 text-slate-500 font-mono text-[12px]">{it.parent_code || "—"}</td>}
+                    {cfg.attrs.map((a) => <td key={a.k} className="py-2 pr-3 text-slate-600 text-[12px]">{it.attrs?.[a.k] ?? "—"}</td>)}
                     {isAdmin && (
                       <td className="py-2">
                         <button onClick={async () => { await api.delete(`/epbcs/dimensions/${it.id}`); load(); }}
                           data-testid={`epbcs-dim-delete-${it.code}`}
-                          className="text-gray-400 hover:text-red-600"><Trash size={14} /></button>
+                          className="text-slate-400 hover:text-red-600"><Trash size={14} /></button>
                       </td>
                     )}
                   </tr>
@@ -176,7 +176,7 @@ const CycleTab = ({ isAdmin }) => {
   const [s, setS] = useState(null);
   const [saved, setSaved] = useState(false);
   useEffect(() => { api.get("/epbcs/settings").then((r) => setS(r.data)); }, []);
-  if (!s) return <p className="text-sm text-gray-400">Loading…</p>;
+  if (!s) return <p className="text-sm text-slate-400">Loading…</p>;
   const save = async () => {
     const { data } = await api.post("/epbcs/settings", s);
     setS(data); setSaved(true); setTimeout(() => setSaved(false), 2000);
@@ -246,7 +246,7 @@ const ActualsCard = ({ isAdmin }) => {
       {status && status.length > 0 ? (
         <table className="w-full text-sm mb-4">
           <thead>
-            <tr className="text-left text-[10px] tracking-[0.15em] uppercase text-gray-500 border-b border-gray-200">
+            <tr className="text-left text-[10px] tracking-[0.15em] uppercase text-slate-500 border-b border-slate-200">
               <th className="py-2 pr-3">Entity</th><th className="py-2 pr-3">Source</th>
               <th className="py-2 pr-3">Accounts</th><th className="py-2 pr-3">Datapoints</th>
               <th className="py-2 pr-3">Coverage</th>
@@ -254,10 +254,10 @@ const ActualsCard = ({ isAdmin }) => {
           </thead>
           <tbody>
             {status.map((r, i) => (
-              <tr key={i} className="border-b border-gray-100" data-testid={`actuals-status-${r.entity}-${r.source}`}>
+              <tr key={i} className="border-b border-slate-100" data-testid={`actuals-status-${r.entity}-${r.source}`}>
                 <td className="py-2 pr-3 font-mono text-[12px]">{r.entity}</td>
                 <td className="py-2 pr-3">
-                  <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                  <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-sm ${
                     r.source === "oracle_tb" ? "bg-green-50 text-green-700 border border-green-200" : "bg-amber-50 text-amber-700 border border-amber-200"}`}>
                     {r.source === "oracle_tb" ? "Oracle TB" : "Demo"}
                   </span>
@@ -270,7 +270,7 @@ const ActualsCard = ({ isAdmin }) => {
           </tbody>
         </table>
       ) : (
-        <p className="text-sm text-gray-400 mb-4" data-testid="actuals-status-empty">No actuals loaded yet.</p>
+        <p className="text-sm text-slate-400 mb-4" data-testid="actuals-status-empty">No actuals loaded yet.</p>
       )}
       {isAdmin && (
         <div className="flex flex-wrap items-end gap-3">
@@ -318,7 +318,7 @@ const MatrixTab = ({ isAdmin }) => {
   const load = () => Promise.all([api.get("/epbcs/forms"), api.get("/epbcs/role-matrix")])
     .then(([f, m]) => { setForms(f.data.forms); setRoles(f.data.roles); setPerms(f.data.permissions); setMatrix(m.data.matrix); });
   useEffect(() => { load(); }, []);
-  if (!matrix) return <p className="text-sm text-gray-400">Loading…</p>;
+  if (!matrix) return <p className="text-sm text-slate-400">Loading…</p>;
 
   const save = async () => {
     await api.post("/epbcs/role-matrix", { matrix });
@@ -337,7 +337,7 @@ const MatrixTab = ({ isAdmin }) => {
       actions={isAdmin && (
         <div className="flex gap-2">
           <button onClick={reset} data-testid="epbcs-matrix-reset"
-            className="inline-flex items-center gap-1 border border-gray-300 text-gray-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded hover:border-gray-500">
+            className="inline-flex items-center gap-1 border border-slate-300 text-slate-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded hover:border-gray-500">
             <ArrowCounterClockwise size={12} /> Reset defaults
           </button>
           <Btn onClick={save} data-testid="epbcs-matrix-save"><FloppyDisk size={12} className="inline mr-1" />Save matrix</Btn>
@@ -347,7 +347,7 @@ const MatrixTab = ({ isAdmin }) => {
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-[10px] tracking-[0.15em] uppercase text-gray-500 border-b border-gray-200">
+            <tr className="text-left text-[10px] tracking-[0.15em] uppercase text-slate-500 border-b border-slate-200">
               <th className="py-2 pr-3">Form</th>
               {roles.map((r) => <th key={r} className="py-2 px-2 text-center">{r.replace("_", " ")}</th>)}
             </tr>
@@ -357,7 +357,7 @@ const MatrixTab = ({ isAdmin }) => {
               <React.Fragment key={p}>
                 <tr><td colSpan={roles.length + 1} className="pt-3 pb-1 text-[10px] tracking-[0.2em] uppercase font-bold text-amber-700">Phase {p}</td></tr>
                 {forms.filter((f) => f.phase === p).map((f) => (
-                  <tr key={f.key} className="border-b border-gray-100" data-testid={`epbcs-matrix-row-${f.key}`}>
+                  <tr key={f.key} className="border-b border-slate-100" data-testid={`epbcs-matrix-row-${f.key}`}>
                     <td className="py-1.5 pr-3 font-medium text-[13px]">{f.label}</td>
                     {roles.map((r) => (
                       <td key={r} className="py-1.5 px-2 text-center">
@@ -400,22 +400,22 @@ const UsersTab = ({ isAdmin }) => {
       testid="epbcs-users-card">
       <table className="w-full text-sm">
         <thead>
-          <tr className="text-left text-[10px] tracking-[0.15em] uppercase text-gray-500 border-b border-gray-200">
+          <tr className="text-left text-[10px] tracking-[0.15em] uppercase text-slate-500 border-b border-slate-200">
             <th className="py-2 pr-3">User</th><th className="py-2 pr-3">Platform Role</th><th className="py-2 pr-3">EPBCS Role</th>
           </tr>
         </thead>
         <tbody>
           {users.map((u) => (
-            <tr key={u.email} className="border-b border-gray-100" data-testid={`epbcs-user-row-${u.email}`}>
+            <tr key={u.email} className="border-b border-slate-100" data-testid={`epbcs-user-row-${u.email}`}>
               <td className="py-2 pr-3 font-medium">{u.email}</td>
-              <td className="py-2 pr-3 text-gray-500 text-[12px] uppercase">{u.role || "user"}</td>
+              <td className="py-2 pr-3 text-slate-500 text-[12px] uppercase">{u.role || "user"}</td>
               <td className="py-2 pr-3">
                 {u.is_platform_admin ? (
-                  <span className="text-[11px] font-bold uppercase text-[#0020C2]">Admin (always)</span>
+                  <span className="text-[11px] font-bold uppercase text-[#0B1E3F]">Admin (always)</span>
                 ) : isAdmin ? (
                   <select value={u.epbcs_role} data-testid={`epbcs-user-role-${u.email}`}
                     onChange={(e) => assign(u.email, e.target.value)}
-                    className="border border-gray-300 px-2 py-1 text-[12px] bg-white rounded">
+                    className="border border-slate-300 px-2 py-1 text-[12px] bg-white rounded">
                     {["admin", "preparer", "alt_preparer", "reviewer", "viewer"].map((r) => <option key={r} value={r}>{r.replace("_", " ")}</option>)}
                   </select>
                 ) : (

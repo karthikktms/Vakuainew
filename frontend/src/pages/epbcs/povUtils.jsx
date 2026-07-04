@@ -27,14 +27,14 @@ export function defaultPov(dims, keys) {
 
 export function PovBar({ fields, pov, setPov, testid }) {
   return (
-    <div className="flex flex-wrap gap-3 rounded-xl border border-gray-200 bg-white shadow-sm p-4" data-testid={testid}>
-      <div className="self-center text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 pr-1">POV</div>
+    <div className="bg-white border border-slate-200 rounded-sm shadow-sm px-4 py-2.5 flex items-center divide-x divide-slate-200 overflow-x-auto" data-testid={testid}>
+      <div className="pr-4 text-[10px] uppercase font-bold tracking-[0.2em] text-slate-400 shrink-0 self-center">POV</div>
       {fields.map((f) => (
-        <label key={f.k} className="min-w-[150px]">
-          <div className="text-[9px] tracking-[0.2em] uppercase font-bold text-gray-500 mb-1">{f.label}</div>
+        <label key={f.k} className="flex flex-col px-4 min-w-[130px] shrink-0">
+          <span className="text-[9px] uppercase font-bold tracking-[0.15em] text-slate-500 mb-0.5">{f.label}</span>
           <select value={pov[f.k] || ""} onChange={(e) => setPov({ ...pov, [f.k]: e.target.value })}
             data-testid={`${testid}-${f.k}`}
-            className="w-full border border-gray-300 px-2 py-1 text-[12px] bg-white rounded">
+            className="text-[13px] font-semibold text-[#0B1E3F] bg-transparent border-0 p-0 pr-5 focus:ring-0 outline-none cursor-pointer hover:text-[#C8A24B] transition-colors">
             {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
         </label>
@@ -73,8 +73,8 @@ export function ExportButton({ report, pov }) {
   };
   return (
     <button onClick={download} disabled={busy} data-testid={`export-${report}`}
-      className="inline-flex items-center gap-1.5 border border-[#1F6B4A] text-[#1F6B4A] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded hover:bg-green-50 disabled:opacity-50">
-      <svg width="12" height="12" viewBox="0 0 256 256" fill="currentColor"><path d="M224,152v56a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V152a8,8,0,0,1,16,0v56H208V152a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,132.69V40a8,8,0,0,0-16,0v92.69L93.66,106.34a8,8,0,0,0-11.32,11.32Z"/></svg>
+      className="inline-flex items-center gap-1.5 bg-white border border-slate-300 hover:border-[#1F6B4A] text-[#1F6B4A] px-3.5 py-2 text-[12px] font-semibold rounded-sm transition-colors hover:bg-green-50 disabled:opacity-50">
+      <svg width="13" height="13" viewBox="0 0 256 256" fill="currentColor"><path d="M224,152v56a16,16,0,0,1-16,16H48a16,16,0,0,1-16-16V152a8,8,0,0,1,16,0v56H208V152a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,132.69V40a8,8,0,0,0-16,0v92.69L93.66,106.34a8,8,0,0,0-11.32,11.32Z"/></svg>
       {busy ? "Exporting…" : "Export to Excel"}
     </button>
   );

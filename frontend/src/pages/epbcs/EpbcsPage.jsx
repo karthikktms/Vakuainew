@@ -1,11 +1,10 @@
 /**
  * EPBCS — Planning & Budgeting Cloud Services.
- * Navigation lives in the left sidebar (Planning & Budgeting group):
- *   /planning/:section/:sub  e.g. /planning/workforce/hires
+ * Executive layout: compact header + full-width dense content.
+ * Navigation lives in the left sidebar: /planning/:section/:sub
  */
 import React from "react";
 import { useParams } from "react-router-dom";
-import { PageHeader } from "@/components/layout/PageHeader";
 import SetupSection from "./SetupSection";
 import { RevenueSection, OpexSection } from "./Phase2Sections";
 import CapexSection from "./CapexSection";
@@ -15,25 +14,55 @@ import DashboardsSection from "./DashboardsSection";
 
 const SECTIONS = ["setup", "revenue", "opex", "capex", "workforce", "financials", "dashboards"];
 
+const TITLES = {
+  setup: "Setup & Masters", revenue: "Revenue Budgeting", opex: "OpEx Budgeting",
+  capex: "CapEx & Depreciation", workforce: "Workforce Budgeting",
+  financials: "Budgeted Financials", dashboards: "Executive Dashboards",
+};
+
+const SUB_TITLES = {
+  setup: { masters: "Dimension Masters", cycle: "Budget Cycle", matrix: "Role Matrix", users: "User Access" },
+  revenue: { other: "Other Revenue", driver: "Driver Based", contract: "Contract Based" },
+  opex: { contract: "Contract Based", driver: "Driver Based", other: "Other Expenses" },
+  capex: { wbs: "WBS Projects", planning: "Capital Planning", assets: "Non-Project", combos: "Valid Combinations", review: "Review" },
+  workforce: { existing: "Existing Employees", hires: "New Hires", scales: "Pay Scales", review: "Review" },
+  financials: { income: "Income Statement", balance: "Balance Sheet", approvals: "Approval Workflow" },
+};
+
 const SUBTITLES = {
-  setup:      "Define your planning dimensions, budget cycle, role matrix and user access — the foundation for every budgeting form.",
-  revenue:    "Budget revenue five ways: manual input, increment %, driver-based, contract-based and trend-based.",
-  opex:       "Plan operating expenses via contracts, drivers, increments and trends.",
-  capex:      "Project (WBS) and non-project capital expenditure with automated depreciation forecasting.",
-  workforce:  "Existing employee costs, new hire requests and grade/position pay scales.",
-  financials: "Budgeted Income Statement and Balance Sheet, consolidated from every planning module.",
-  dashboards: "Interactive dashboards for real-time monitoring of budgets and forecasts.",
+  setup: "Planning dimensions, budget cycle, role matrix and user access — the foundation for every budgeting form.",
+  revenue: "Manual input, increment %, driver-based, contract-based and trend-based revenue planning.",
+  opex: "Operating expenses via contracts, drivers, increments and trends.",
+  capex: "Project (WBS) and non-project capital expenditure with automated depreciation forecasting.",
+  workforce: "Existing employee costs, new hire requests and grade/position pay scales.",
+  financials: "Income Statement and Balance Sheet, consolidated live from every planning module.",
+  dashboards: "Real-time monitoring of budgets, forecasts and headcount.",
 };
 
 export default function EpbcsPage() {
   const { section, sub } = useParams();
   const active = SECTIONS.includes(section) ? section : "setup";
+  const subLabel = SUB_TITLES[active]?.[sub] || Object.values(SUB_TITLES[active] || {})[0];
 
   return (
-    <div>
-      <PageHeader eyebrow="Planning & Budgeting" title="EPBCS Suite"
-        subtitle={SUBTITLES[active]} testid="epbcs-title" />
-      <div className="p-8">
+    <div className="flex flex-col min-h-full bg-[#F8F9FA]">
+      <div className="flex-none bg-white border-b border-slate-200">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+          <div>
+            <div className="flex items-center gap-2 text-[10px] uppercase tracking-[0.2em] font-bold">
+              <span className="text-[#C8A24B]">Planning &amp; Budgeting</span>
+              {subLabel && <><span className="text-slate-300">/</span><span className="text-slate-500">{subLabel}</span></>}
+            </div>
+            <h1 className="mt-0.5 text-2xl font-semibold tracking-tight text-[#0F172A]" data-testid="epbcs-title">
+              {TITLES[active]}
+            </h1>
+          </div>
+          <p className="hidden xl:block max-w-md text-right text-xs leading-relaxed text-slate-500">
+            {SUBTITLES[active]}
+          </p>
+        </div>
+      </div>
+      <div className="flex-1 p-4 md:p-6 w-full">
         {active === "setup" && <SetupSection sub={sub} />}
         {active === "revenue" && <RevenueSection sub={sub} />}
         {active === "opex" && <OpexSection sub={sub} />}

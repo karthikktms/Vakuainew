@@ -33,7 +33,7 @@ export default function BudgetGrid({ form, exportReport }) {
   };
   useEffect(load, [pov, form]); // eslint-disable-line
 
-  if (!dims || !pov) return <p className="text-sm text-gray-400">Loading masters…</p>;
+  if (!dims || !pov) return <p className="text-sm text-slate-400">Loading masters…</p>;
   if (error) return <p className="text-sm text-red-600" data-testid={`grid-error-${form}`}>{error}</p>;
 
   const canEdit = grid && (grid.perm === "input" || grid.perm === "full");
@@ -76,12 +76,12 @@ export default function BudgetGrid({ form, exportReport }) {
         { k: "version", label: "Version", options: dimOptions(dims, "version") },
       ]} />
 
-      {!grid ? <p className="text-sm text-gray-400">Loading grid…</p> : (
-        <div className="rounded-xl border border-gray-200 bg-white shadow-sm">
-          <div className="flex items-center gap-3 px-4 py-2.5 border-b border-gray-100">
-            <span className="text-[11px] text-gray-500">
+      {!grid ? <p className="text-sm text-slate-400">Loading grid…</p> : (
+        <div className="rounded-sm border border-slate-200 bg-white shadow-sm">
+          <div className="flex items-center gap-3 px-4 py-2.5 border-b border-slate-100">
+            <span className="text-[11px] text-slate-500">
               Actuals through <b>{fmtMonth(grid.actuals_through)}</b> (grey) · open months are plannable
-              {saving && <span className="ml-2 text-[#0020C2] font-semibold">Saving…</span>}
+              {saving && <span className="ml-2 text-[#0B1E3F] font-semibold">Saving…</span>}
             </span>
             {exportReport && <span className="ml-auto"><ExportButton report={exportReport} pov={pov} /></span>}
             {!grid.has_actuals && isAdmin && (
@@ -90,18 +90,18 @@ export default function BudgetGrid({ form, exportReport }) {
                 <Sparkle size={11} weight="fill" /> Seed demo actuals
               </button>
             )}
-            {!canEdit && <span className="ml-auto text-[10px] font-bold uppercase text-gray-400">Read-only ({grid.perm})</span>}
+            {!canEdit && <span className="ml-auto text-[10px] font-bold uppercase text-slate-400">Read-only ({grid.perm})</span>}
           </div>
-          <div className="overflow-x-auto">
-            <table className="text-[12px] w-full">
+          <div className="relative overflow-auto max-h-[calc(100vh-300px)]">
+            <table className="text-[12px] w-full border-collapse">
               <thead>
-                <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-gray-500 border-b border-gray-200 bg-gray-50">
-                  <th className="py-2 px-3 min-w-[200px] sticky left-0 bg-gray-50 z-10">Row</th>
-                  <th className="py-2 px-2 min-w-[110px]">Method</th>
-                  <th className="py-2 px-2 min-w-[120px]">Baseline</th>
-                  <th className="py-2 px-2 min-w-[70px]">Incr %</th>
+                <tr className="text-left text-[10px] tracking-[0.12em] uppercase text-slate-600">
+                  <th className="py-2.5 px-3 min-w-[200px] sticky left-0 top-0 bg-[#F1F5F9] z-30 border-b border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">Account / Driver</th>
+                  <th className="py-2.5 px-2 min-w-[110px] sticky top-0 bg-[#F1F5F9] z-20 border-b border-slate-200">Method</th>
+                  <th className="py-2.5 px-2 min-w-[120px] sticky top-0 bg-[#F1F5F9] z-20 border-b border-slate-200">Baseline</th>
+                  <th className="py-2.5 px-2 min-w-[70px] sticky top-0 bg-[#F1F5F9] z-20 border-b border-slate-200">Incr %</th>
                   {grid.months.map((m) => (
-                    <th key={m} className={`py-2 px-2 text-right min-w-[76px] whitespace-nowrap ${m <= grid.actuals_through ? "text-gray-400" : ""}`}>
+                    <th key={m} className={`py-2.5 px-2 text-right min-w-[76px] whitespace-nowrap sticky top-0 bg-[#F1F5F9] z-20 border-b border-slate-200 ${m <= grid.actuals_through ? "text-slate-400" : ""}`}>
                       {fmtMonth(m)}
                     </th>
                   ))}
@@ -113,7 +113,7 @@ export default function BudgetGrid({ form, exportReport }) {
                     onLocal={updLocal} onCell={updCell} onSave={saveRow} form={form} />
                 ))}
                 {grid.rows.length === 0 && (
-                  <tr><td colSpan={4 + grid.months.length} className="py-6 text-center text-gray-400">
+                  <tr><td colSpan={4 + grid.months.length} className="py-6 text-center text-slate-400">
                     No accounts configured for this form. Set the account&apos;s Budget Method in Setup → Dimension Masters.
                   </td></tr>
                 )}
@@ -130,49 +130,49 @@ const GridRow = ({ row, grid, canEdit, onLocal, onCell, onSave, form }) => {
   const isCalc = row.method === "calculated";
   const editableCells = canEdit && !row.derived && !isCalc;
   return (
-    <tr className="border-b border-gray-100 hover:bg-blue-50/30" data-testid={`grid-row-${form}-${row.code}`}>
-      <td className="py-1.5 px-3 sticky left-0 bg-white z-10">
+    <tr className="border-b border-slate-100 odd:bg-white even:bg-[#F8FAFC] hover:bg-[#0B1E3F]/[0.03] transition-colors" data-testid={`grid-row-${form}-${row.code}`}>
+      <td className="py-1.5 px-3 sticky left-0 bg-inherit z-10 border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]">
         <div className="font-semibold whitespace-nowrap">{row.name}</div>
-        <div className="text-[10px] text-gray-400 font-mono">
+        <div className="text-[10px] text-slate-400 font-mono">
           {row.code}
           {row.row_type === "driver" && <span className="ml-1 px-1 rounded bg-amber-50 text-amber-700 font-sans font-bold uppercase text-[9px]">driver{row.unit ? ` · ${row.unit}` : ""}</span>}
-          {row.derived && <span className="ml-1 px-1 rounded bg-blue-50 text-[#0020C2] font-sans font-bold text-[9px]">{row.formula}</span>}
+          {row.derived && <span className="ml-1 px-1 rounded bg-[#0B1E3F]/5 text-[#0B1E3F] font-sans font-bold text-[9px]">{row.formula}</span>}
         </div>
       </td>
       <td className="py-1.5 px-2">
         {row.derived ? (
-          <span className="text-[10px] font-bold uppercase text-[#0020C2]">Driver formula</span>
+          <span className="text-[10px] font-bold uppercase text-[#0B1E3F]">Driver formula</span>
         ) : canEdit ? (
           <select value={row.method} data-testid={`method-${form}-${row.code}`}
             onChange={(e) => { onLocal(row.code, { method: e.target.value }); onSave(row, { method: e.target.value }); }}
-            className="border border-gray-300 px-1 py-0.5 text-[11px] bg-white rounded">
+            className="border border-slate-300 px-1 py-0.5 text-[11px] bg-white rounded">
             <option value="manual">Manual</option>
             <option value="calculated">Calculated</option>
           </select>
         ) : <span className="text-[11px] capitalize">{row.method}</span>}
       </td>
       <td className="py-1.5 px-2">
-        {row.derived || !isCalc ? <span className="text-gray-300">—</span> : canEdit ? (
+        {row.derived || !isCalc ? <span className="text-slate-300">—</span> : canEdit ? (
           <select value={row.baseline} data-testid={`baseline-${form}-${row.code}`}
             onChange={(e) => { onLocal(row.code, { baseline: e.target.value }); onSave(row, { baseline: e.target.value }); }}
-            className="border border-gray-300 px-1 py-0.5 text-[11px] bg-white rounded">
+            className="border border-slate-300 px-1 py-0.5 text-[11px] bg-white rounded">
             {grid.baselines.map((b) => <option key={b} value={b}>{BASELINE_LABELS[b]}</option>)}
           </select>
         ) : <span className="text-[11px]">{BASELINE_LABELS[row.baseline]}</span>}
       </td>
       <td className="py-1.5 px-2">
-        {row.derived || !isCalc ? <span className="text-gray-300">—</span> : canEdit ? (
+        {row.derived || !isCalc ? <span className="text-slate-300">—</span> : canEdit ? (
           <input type="number" value={row.increment_pct} data-testid={`incr-${form}-${row.code}`}
             onChange={(e) => onLocal(row.code, { increment_pct: e.target.value })}
             onBlur={(e) => onSave(row, { increment_pct: +e.target.value || 0 })}
-            className="w-16 border border-gray-300 px-1 py-0.5 text-[11px] text-right rounded" />
+            className="w-16 border border-slate-300 px-1 py-0.5 text-[11px] text-right rounded" />
         ) : <span className="text-[11px]">{row.increment_pct}%</span>}
       </td>
       {grid.months.map((m) => {
         const isActual = m <= grid.actuals_through;
         const v = row.values[m];
         if (isActual) {
-          return <td key={m} className="py-1.5 px-2 text-right text-gray-400 bg-gray-50/60 whitespace-nowrap">{fmtNum(v)}</td>;
+          return <td key={m} className="py-1.5 px-2 text-right text-slate-400 bg-slate-100/70 whitespace-nowrap font-tabular-nums">{fmtNum(v)}</td>;
         }
         if (editableCells) {
           return (
@@ -180,12 +180,12 @@ const GridRow = ({ row, grid, canEdit, onLocal, onCell, onSave, form }) => {
               <input type="number" value={v ?? ""} data-testid={`cell-${form}-${row.code}-${m}`}
                 onChange={(e) => onCell(row.code, m, e.target.value)}
                 onBlur={() => onSave(row)}
-                className="w-[72px] border border-gray-200 px-1 py-0.5 text-[11px] text-right rounded focus:border-[#0020C2]" />
+                className="w-[72px] border border-transparent hover:border-slate-300 bg-transparent px-1 py-0.5 text-[12px] text-right rounded-sm font-tabular-nums focus:border-[#C8A24B] focus:bg-[#FFFBEB] focus:ring-1 focus:ring-[#C8A24B] outline-none transition-all" />
             </td>
           );
         }
         return (
-          <td key={m} className={`py-1.5 px-2 text-right whitespace-nowrap font-medium ${row.derived || isCalc ? "text-[#0020C2]" : ""}`}>
+          <td key={m} className={`py-1.5 px-2 text-right whitespace-nowrap font-medium font-tabular-nums ${row.derived || isCalc ? "text-[#0B1E3F]" : "text-slate-700"}`}>
             {fmtNum(v)}
           </td>
         );

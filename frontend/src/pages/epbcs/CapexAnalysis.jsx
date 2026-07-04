@@ -27,20 +27,20 @@ const useCapexData = (endpoint) => {
 // ------------------------------------------------- Capital planning --------
 export const PlanningTab = () => {
   const { dims, pov, setPov, data, error } = useCapexData("/epbcs/capital-planning");
-  if (!dims || !pov) return <p className="text-sm text-gray-400">Loading masters…</p>;
+  if (!dims || !pov) return <p className="text-sm text-slate-400">Loading masters…</p>;
   if (error) return <p className="text-sm text-red-600" data-testid="planning-error">{error}</p>;
   return (
     <div className="space-y-4" data-testid="capex-planning-tab">
       <PovBar testid="pov-capex_planning" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
-      <p className="text-[11px] text-gray-500">
+      <p className="text-[11px] text-slate-500">
         Derived automatically: capitalisation date = latest task end date per project · straight-line
         depreciation = asset cost ÷ useful life, from the capitalisation month.
       </p>
-      {!data ? <p className="text-sm text-gray-400">Loading…</p> : (
-        <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-x-auto">
+      {!data ? <p className="text-sm text-slate-400">Loading…</p> : (
+        <div className="rounded-sm border border-slate-200 bg-white shadow-sm overflow-x-auto">
           <table className="text-[12px] w-full">
             <thead>
-              <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-gray-500 border-b border-gray-200 bg-gray-50">
+              <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200 bg-slate-50">
                 <th className="py-2 px-3 min-w-[110px]">Project</th><th className="py-2 px-2 min-w-[130px]">Name</th>
                 <th className="py-2 px-2">Category</th><th className="py-2 px-2">Capitalisation</th>
                 <th className="py-2 px-2 text-right">Asset Cost</th><th className="py-2 px-2">Life</th>
@@ -49,22 +49,22 @@ export const PlanningTab = () => {
             </thead>
             <tbody>
               {data.rows.map((r, i) => (
-                <tr key={i} className="border-b border-gray-100" data-testid={`planning-row-${r.project_code}-${r.asset_category}`}>
-                  <td className="py-1.5 px-3 font-mono font-semibold text-[#0020C2] whitespace-nowrap">{r.project_code}</td>
+                <tr key={i} className="border-b border-slate-100" data-testid={`planning-row-${r.project_code}-${r.asset_category}`}>
+                  <td className="py-1.5 px-3 font-mono font-semibold text-[#0B1E3F] whitespace-nowrap">{r.project_code}</td>
                   <td className="py-1.5 px-2 whitespace-nowrap">{r.project_name}</td>
                   <td className="py-1.5 px-2">{r.asset_category}</td>
                   <td className="py-1.5 px-2 whitespace-nowrap font-medium">{r.capitalisation_date || "—"}</td>
                   <td className="py-1.5 px-2 text-right font-semibold">{fmtNum(r.asset_cost)}</td>
                   <td className="py-1.5 px-2">{r.useful_life_months}m</td>
                   {data.months.map((m) => (
-                    <td key={m} className={`py-1.5 px-2 text-right whitespace-nowrap ${r.depreciation?.[m] ? "text-[#0020C2] font-medium" : "text-gray-300"}`}>
+                    <td key={m} className={`py-1.5 px-2 text-right whitespace-nowrap ${r.depreciation?.[m] ? "text-[#0B1E3F] font-medium" : "text-slate-300"}`}>
                       {fmtNum(r.depreciation?.[m] || 0)}
                     </td>
                   ))}
                 </tr>
               ))}
               {data.rows.length === 0 && (
-                <tr><td colSpan={6 + data.months.length} className="py-6 text-center text-gray-400">
+                <tr><td colSpan={6 + data.months.length} className="py-6 text-center text-slate-400">
                   No WBS projects with tasks yet — depreciation will appear here automatically.
                 </td></tr>
               )}
@@ -86,7 +86,7 @@ const EMPTY_ASSET = {
 export const AssetsTab = () => {
   const { dims, pov, setPov, data, error, load } = useCapexData("/epbcs/assets/list");
   const [draft, setDraft] = useState(null);
-  if (!dims || !pov) return <p className="text-sm text-gray-400">Loading masters…</p>;
+  if (!dims || !pov) return <p className="text-sm text-slate-400">Loading masters…</p>;
   if (error) return <p className="text-sm text-red-600" data-testid="assets-error">{error}</p>;
   const canEdit = data && (data.perm === "input" || data.perm === "full");
 
@@ -108,13 +108,13 @@ export const AssetsTab = () => {
           asset_category: dims.asset_category?.[0]?.code || "",
           currency: dims.currency?.[0]?.code || "" })}
           data-testid="new-asset-btn"
-          className="inline-flex items-center gap-1.5 bg-[#0020C2] text-white px-3 py-2 text-[11px] font-bold uppercase tracking-wider rounded">
+          className="inline-flex items-center gap-1.5 bg-[#0B1E3F] text-white px-3 py-2 text-[11px] font-bold uppercase tracking-wider rounded">
           <Plus size={13} weight="bold" /> New asset purchase
         </button>
       )}
       {draft && (
-        <div className="rounded-xl border border-[#0020C2]/30 bg-blue-50/40 p-4" data-testid="asset-draft">
-          <h4 className="font-bold text-sm mb-3">New asset <span className="text-[11px] font-normal text-gray-500">(code auto-generated: CostCentre_Seq · cost = units × rate)</span></h4>
+        <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid="asset-draft">
+          <h4 className="font-bold text-sm mb-3">New asset <span className="text-[11px] font-normal text-slate-500">(code auto-generated: CostCentre_Seq · cost = units × rate)</span></h4>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Field label="Cost Centre">
               <Select value={draft.cost_centre} data-testid="asset-cc"
@@ -151,7 +151,7 @@ export const AssetsTab = () => {
               onChange={(e) => setDraft({ ...draft, salvage_value: e.target.value })} /></Field>
           </div>
           <div className="mt-3 flex gap-2 justify-end">
-            <button onClick={() => setDraft(null)} className="border border-gray-300 text-gray-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
+            <button onClick={() => setDraft(null)} className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
             <Btn onClick={save} data-testid="asset-save"
               disabled={!draft.cost_centre || !draft.units || !draft.rate || !draft.capitalization_start}>
               Create asset
@@ -159,11 +159,11 @@ export const AssetsTab = () => {
           </div>
         </div>
       )}
-      {!data ? <p className="text-sm text-gray-400">Loading…</p> : (
-        <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-x-auto">
+      {!data ? <p className="text-sm text-slate-400">Loading…</p> : (
+        <div className="rounded-sm border border-slate-200 bg-white shadow-sm overflow-x-auto">
           <table className="text-[12px] w-full">
             <thead>
-              <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-gray-500 border-b border-gray-200 bg-gray-50">
+              <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200 bg-slate-50">
                 <th className="py-2 px-3">Asset Code</th><th className="py-2 px-2 min-w-[120px]">Description</th>
                 <th className="py-2 px-2">Purchase</th><th className="py-2 px-2">Supplier</th>
                 <th className="py-2 px-2">Category</th><th className="py-2 px-2">Life</th>
@@ -176,8 +176,8 @@ export const AssetsTab = () => {
             </thead>
             <tbody>
               {data.assets.map((a) => (
-                <tr key={a.id} className="border-b border-gray-100" data-testid={`asset-row-${a.asset_code}`}>
-                  <td className="py-1.5 px-3 font-mono font-semibold text-[#0020C2] whitespace-nowrap">{a.asset_code}</td>
+                <tr key={a.id} className="border-b border-slate-100" data-testid={`asset-row-${a.asset_code}`}>
+                  <td className="py-1.5 px-3 font-mono font-semibold text-[#0B1E3F] whitespace-nowrap">{a.asset_code}</td>
                   <td className="py-1.5 px-2 whitespace-nowrap">{a.description}</td>
                   <td className="py-1.5 px-2 whitespace-nowrap">{a.purchase_date}</td>
                   <td className="py-1.5 px-2">{a.supplier}</td>
@@ -189,7 +189,7 @@ export const AssetsTab = () => {
                   <td className="py-1.5 px-2 text-right">{fmtNum(a.salvage_value)}</td>
                   <td className="py-1.5 px-2 text-right font-semibold" data-testid={`asset-cost-${a.asset_code}`}>{fmtNum(a.asset_cost)}</td>
                   {data.months.map((m) => (
-                    <td key={m} className={`py-1.5 px-2 text-right whitespace-nowrap ${a.depreciation?.[m] ? "text-[#0020C2] font-medium" : "text-gray-300"}`}>
+                    <td key={m} className={`py-1.5 px-2 text-right whitespace-nowrap ${a.depreciation?.[m] ? "text-[#0B1E3F] font-medium" : "text-slate-300"}`}>
                       {fmtNum(a.depreciation?.[m] || 0)}
                     </td>
                   ))}
@@ -197,13 +197,13 @@ export const AssetsTab = () => {
                     <td className="py-1.5 px-2">
                       <button onClick={async () => { await api.delete(`/epbcs/assets/${a.id}`); load(); }}
                         data-testid={`asset-delete-${a.asset_code}`}
-                        className="text-gray-400 hover:text-red-600"><Trash size={13} /></button>
+                        className="text-slate-400 hover:text-red-600"><Trash size={13} /></button>
                     </td>
                   )}
                 </tr>
               ))}
               {data.assets.length === 0 && (
-                <tr><td colSpan={12 + data.months.length} className="py-6 text-center text-gray-400">
+                <tr><td colSpan={12 + data.months.length} className="py-6 text-center text-slate-400">
                   No non-project assets for this POV yet.{canEdit ? " Create one above." : ""}
                 </td></tr>
               )}
@@ -225,7 +225,7 @@ export const CombosTab = () => {
     .catch((e) => setError(e?.response?.data?.detail || e.message));
   useEffect(() => { load(); }, []); // eslint-disable-line
   if (error) return <p className="text-sm text-red-600" data-testid="combos-error">{error}</p>;
-  if (!dims || !combos) return <p className="text-sm text-gray-400">Loading…</p>;
+  if (!dims || !combos) return <p className="text-sm text-slate-400">Loading…</p>;
 
   const isValid = (cc, cat) => combos.some((c) => c.cost_centre === cc && c.asset_category === cat);
   const toggle = async (cc, cat) => {
@@ -234,29 +234,29 @@ export const CombosTab = () => {
   };
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-5" data-testid="capex-combos-tab">
+    <div className="rounded-sm border border-slate-200 bg-white shadow-sm p-5" data-testid="capex-combos-tab">
       <h3 className="font-bold tracking-tight mb-1">Valid Combinations — Cost Centre × Asset Category</h3>
-      <p className="text-[12px] text-gray-500 mb-4">
+      <p className="text-[12px] text-slate-500 mb-4">
         If a cost centre has ticked categories, only those can be used on its WBS tasks and asset purchases.
         A cost centre with no ticks allows every category.
       </p>
       <table className="text-[12px]">
         <thead>
-          <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-gray-500 border-b border-gray-200">
+          <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200">
             <th className="py-2 pr-4">Cost Centre</th>
             {(dims.asset_category || []).map((c) => <th key={c.code} className="py-2 px-3 text-center">{c.code}</th>)}
           </tr>
         </thead>
         <tbody>
           {(dims.cost_centre || []).map((cc) => (
-            <tr key={cc.code} className="border-b border-gray-100">
+            <tr key={cc.code} className="border-b border-slate-100">
               <td className="py-2 pr-4 font-medium whitespace-nowrap">{cc.code} — {cc.name}</td>
               {(dims.asset_category || []).map((cat) => (
                 <td key={cat.code} className="py-2 px-3 text-center">
                   <input type="checkbox" checked={isValid(cc.code, cat.code)}
                     onChange={() => toggle(cc.code, cat.code)}
                     data-testid={`combo-${cc.code}-${cat.code}`}
-                    className="w-4 h-4 accent-[#0020C2] cursor-pointer" />
+                    className="w-4 h-4 accent-[#0B1E3F] cursor-pointer" />
                 </td>
               ))}
             </tr>
@@ -270,7 +270,7 @@ export const CombosTab = () => {
 // ------------------------------------------------------------ Review -------
 export const ReviewTab = () => {
   const { dims, pov, setPov, data, error } = useCapexData("/epbcs/capex-review");
-  if (!dims || !pov) return <p className="text-sm text-gray-400">Loading masters…</p>;
+  if (!dims || !pov) return <p className="text-sm text-slate-400">Loading masters…</p>;
   if (error) return <p className="text-sm text-red-600" data-testid="review-error">{error}</p>;
 
   const totals = { capex: {}, depreciation: {} };
@@ -285,11 +285,11 @@ export const ReviewTab = () => {
         </div>
         <ExportButton report="capex_review" pov={pov} />
       </div>
-      {!data ? <p className="text-sm text-gray-400">Loading…</p> : (
-        <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-x-auto">
+      {!data ? <p className="text-sm text-slate-400">Loading…</p> : (
+        <div className="rounded-sm border border-slate-200 bg-white shadow-sm overflow-x-auto">
           <table className="text-[12px] w-full">
             <thead>
-              <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-gray-500 border-b border-gray-200 bg-gray-50">
+              <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200 bg-slate-50">
                 <th className="py-2 px-3">Cost Centre</th><th className="py-2 px-2">Category</th><th className="py-2 px-2">Measure</th>
                 <th className="py-2 px-2 text-right">Total</th>
                 {data.months.map((m) => <th key={m} className="py-2 px-2 text-right min-w-[70px] whitespace-nowrap">{fmtMonth(m)}</th>)}
@@ -297,25 +297,25 @@ export const ReviewTab = () => {
             </thead>
             <tbody>
               {data.rows.flatMap((r) => ["capex", "depreciation"].map((k) => (
-                <tr key={`${r.cost_centre}-${r.asset_category}-${k}`} className="border-b border-gray-100"
+                <tr key={`${r.cost_centre}-${r.asset_category}-${k}`} className="border-b border-slate-100"
                   data-testid={`review-row-${r.cost_centre}-${r.asset_category}-${k}`}>
                   <td className="py-1.5 px-3 font-medium">{k === "capex" ? r.cost_centre : ""}</td>
                   <td className="py-1.5 px-2">{k === "capex" ? r.asset_category : ""}</td>
-                  <td className={`py-1.5 px-2 text-[10px] font-bold uppercase ${k === "capex" ? "text-[#0020C2]" : "text-amber-700"}`}>
+                  <td className={`py-1.5 px-2 text-[10px] font-bold uppercase ${k === "capex" ? "text-[#0B1E3F]" : "text-amber-700"}`}>
                     {k === "capex" ? "CapEx" : "Depreciation"}
                   </td>
                   <td className="py-1.5 px-2 text-right font-semibold">
                     {fmtNum(Object.values(r[k] || {}).reduce((s, v) => s + v, 0))}
                   </td>
                   {data.months.map((m) => (
-                    <td key={m} className={`py-1.5 px-2 text-right whitespace-nowrap ${r[k]?.[m] ? "" : "text-gray-300"}`}>
+                    <td key={m} className={`py-1.5 px-2 text-right whitespace-nowrap ${r[k]?.[m] ? "" : "text-slate-300"}`}>
                       {fmtNum(r[k]?.[m] || 0)}
                     </td>
                   ))}
                 </tr>
               )))}
               {data.rows.length === 0 && (
-                <tr><td colSpan={4 + data.months.length} className="py-6 text-center text-gray-400">
+                <tr><td colSpan={4 + data.months.length} className="py-6 text-center text-slate-400">
                   Nothing to review yet — add WBS tasks or asset purchases.
                 </td></tr>
               )}
@@ -323,7 +323,7 @@ export const ReviewTab = () => {
             {data.rows.length > 0 && (
               <tfoot>
                 {["capex", "depreciation"].map((k) => (
-                  <tr key={k} className="border-t-2 border-gray-300 bg-gray-50 font-bold">
+                  <tr key={k} className="border-t-2 border-slate-300 bg-slate-50 font-bold">
                     <td className="py-2 px-3" colSpan={2}>{k === "capex" ? "Total CapEx" : "Total Depreciation"}</td>
                     <td />
                     <td className="py-2 px-2 text-right" data-testid={`review-total-${k}`}>

@@ -34,27 +34,27 @@ const IncomeStatementTab = () => {
       .catch((e) => { setData(null); setError(e?.response?.data?.detail || e.message); });
   }, [pov]); // eslint-disable-line
 
-  if (!dims || !pov) return <p className="text-sm text-gray-400">Loading masters…</p>;
+  if (!dims || !pov) return <p className="text-sm text-slate-400">Loading masters…</p>;
   if (error) return <p className="text-sm text-red-600" data-testid="income-error">{error}</p>;
 
   return (
     <div className="space-y-4" data-testid="fin-income-tab">
       <PovBar testid="pov-fin_income" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
       <div className="flex items-center justify-between gap-3">
-        <p className="text-[11px] text-gray-500">
+        <p className="text-[11px] text-slate-500">
           Fully derived — consolidates Revenue and OpEx grids, contracts, workforce costs and CapEx
           depreciation across all cost centres of the selected POV. Grey months are actuals.
         </p>
         <ExportButton report="income_statement" pov={pov} />
       </div>
-      {!data ? <p className="text-sm text-gray-400">Loading…</p> : (
-        <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-x-auto">
-          <table className="text-[12px] w-full">
+      {!data ? <p className="text-sm text-slate-400">Loading…</p> : (
+        <div className="relative rounded-sm border border-slate-200 bg-white shadow-sm overflow-auto max-h-[calc(100vh-300px)]">
+          <table className="text-[12px] w-full border-collapse">
             <thead>
-              <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-gray-500 border-b border-gray-200 bg-gray-50">
-                <th className="py-2 px-3 min-w-[210px] sticky left-0 bg-gray-50 z-10">Line</th>
+              <tr className="text-left text-[10px] tracking-[0.12em] uppercase text-slate-600">
+                <th className="py-2.5 px-3 min-w-[210px] sticky left-0 top-0 bg-[#F1F5F9] z-30 border-b border-r border-slate-200">Line</th>
                 {data.months.map((m) => (
-                  <th key={m} className={`py-2 px-2 text-right min-w-[76px] whitespace-nowrap ${m <= data.actuals_through ? "text-gray-400" : ""}`}>
+                  <th key={m} className={`py-2.5 px-2 text-right min-w-[76px] whitespace-nowrap sticky top-0 bg-[#F1F5F9] z-20 border-b border-slate-200 ${m <= data.actuals_through ? "text-slate-400" : ""}`}>
                     {fmtMonth(m)}
                   </th>
                 ))}
@@ -64,29 +64,29 @@ const IncomeStatementTab = () => {
               {data.sections.map((sec) => (
                 <React.Fragment key={sec.key}>
                   <tr><td colSpan={1 + data.months.length}
-                    className="pt-3 pb-1 px-3 text-[10px] tracking-[0.2em] uppercase font-bold text-[#0020C2]">{sec.title}</td></tr>
+                    className="pt-3 pb-1 px-3 text-[10px] tracking-[0.2em] uppercase font-bold text-[#0B1E3F]">{sec.title}</td></tr>
                   {sec.rows.map((r) => (
-                    <tr key={r.code} className="border-b border-gray-100" data-testid={`is-row-${r.code}`}>
+                    <tr key={r.code} className="border-b border-slate-100" data-testid={`is-row-${r.code}`}>
                       <td className="py-1.5 px-3 pl-6 sticky left-0 bg-white z-10 whitespace-nowrap">{r.code} — {r.name}</td>
                       {data.months.map((m) => (
-                        <td key={m} className={`py-1.5 px-2 text-right whitespace-nowrap ${m <= data.actuals_through ? "text-gray-400 bg-gray-50/60" : r.values[m] ? "" : "text-gray-300"}`}>
+                        <td key={m} className={`py-1.5 px-2 text-right whitespace-nowrap ${m <= data.actuals_through ? "text-slate-400 bg-slate-100/70" : r.values[m] ? "" : "text-slate-300"} font-tabular-nums`}>
                           {fmtNum(r.values[m] || 0)}
                         </td>
                       ))}
                     </tr>
                   ))}
-                  <tr className="border-b border-gray-200 bg-gray-50 font-bold" data-testid={`is-total-${sec.key}`}>
-                    <td className="py-1.5 px-3 sticky left-0 bg-gray-50 z-10">Total {sec.title}</td>
+                  <tr className="border-b border-slate-200 bg-slate-50 font-bold" data-testid={`is-total-${sec.key}`}>
+                    <td className="py-1.5 px-3 sticky left-0 bg-slate-50 z-10">Total {sec.title}</td>
                     {data.months.map((m) => (
                       <td key={m} className="py-1.5 px-2 text-right whitespace-nowrap">{fmtNum(sec.total[m] || 0)}</td>
                     ))}
                   </tr>
                 </React.Fragment>
               ))}
-              <tr className="border-t-2 border-[#0020C2] bg-blue-50 font-bold" data-testid="is-net-income">
-                <td className="py-2 px-3 sticky left-0 bg-blue-50 z-10 text-[#0020C2]">Net Income</td>
+              <tr className="border-t-2 border-[#0B1E3F] bg-[#0B1E3F]/5 font-bold" data-testid="is-net-income">
+                <td className="py-2 px-3 sticky left-0 bg-[#0B1E3F]/5 z-10 text-[#0B1E3F]">Net Income</td>
                 {data.months.map((m) => (
-                  <td key={m} className={`py-2 px-2 text-right whitespace-nowrap ${data.net_income[m] < 0 ? "text-red-600" : "text-[#0020C2]"}`}>
+                  <td key={m} className={`py-2 px-2 text-right whitespace-nowrap ${data.net_income[m] < 0 ? "text-red-600" : "text-[#0B1E3F]"}`}>
                     {fmtNum(data.net_income[m] || 0)}
                   </td>
                 ))}
@@ -101,7 +101,7 @@ const IncomeStatementTab = () => {
 
 // ------------------------------------------------------------ Approvals ----
 const STATUS_STYLE = {
-  first_pass:   "bg-gray-100 text-gray-600",
+  first_pass:   "bg-gray-100 text-slate-600",
   under_review: "bg-amber-50 text-amber-700 border border-amber-200",
   approved:     "bg-green-50 text-green-700 border border-green-200",
   rejected:     "bg-red-50 text-red-700 border border-red-200",
@@ -130,7 +130,7 @@ const ApprovalsTab = () => {
   };
   useEffect(load, [pov]); // eslint-disable-line
 
-  if (!dims || !pov) return <p className="text-sm text-gray-400">Loading masters…</p>;
+  if (!dims || !pov) return <p className="text-sm text-slate-400">Loading masters…</p>;
 
   const act = async (section, action) => {
     setError(null); setInfo(null);
@@ -150,31 +150,31 @@ const ApprovalsTab = () => {
   return (
     <div className="space-y-4" data-testid="fin-approvals-tab">
       <PovBar testid="pov-approvals" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
-      <p className="text-[11px] text-gray-500">
+      <p className="text-[11px] text-slate-500">
         First Pass → Under Review → Approved / Rejected. Approved sections are <b>locked for editing</b> in
-        their budgeting forms for this POV. Your role: <b className="uppercase text-[#0020C2]">{role?.replace("_", " ")}</b>
+        their budgeting forms for this POV. Your role: <b className="uppercase text-[#0B1E3F]">{role?.replace("_", " ")}</b>
       </p>
       {error && <p className="text-sm text-red-600" data-testid="approval-error">{error}</p>}
       {info && <p className="text-[12px] font-semibold text-green-700" data-testid="approval-notify-info">{info}</p>}
-      {!data ? <p className="text-sm text-gray-400">Loading…</p> : (
+      {!data ? <p className="text-sm text-slate-400">Loading…</p> : (
         <div className="grid gap-3">
           {data.approvals.map((a) => (
-            <div key={a.section} className="rounded-xl border border-gray-200 bg-white shadow-sm p-4" data-testid={`approval-card-${a.section}`}>
+            <div key={a.section} className="rounded-sm border border-slate-200 bg-white shadow-sm p-4" data-testid={`approval-card-${a.section}`}>
               <div className="flex flex-wrap items-center gap-3">
                 <span className="font-bold">{SECTION_LABEL[a.section]}</span>
-                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${STATUS_STYLE[a.status]}`}
+                <span className={`px-2.5 py-0.5 rounded-sm text-[10px] font-bold uppercase tracking-wider ${STATUS_STYLE[a.status]}`}
                   data-testid={`approval-status-${a.section}`}>
                   {STATUS_LABEL[a.status]}
                 </span>
-                {a.owner && <span className="text-[11px] text-gray-400">last action by {a.owner}</span>}
+                {a.owner && <span className="text-[11px] text-slate-400">last action by {a.owner}</span>}
                 <div className="ml-auto flex items-center gap-2">
                   <input value={comment[a.section] || ""} placeholder="Comment…"
                     data-testid={`approval-comment-${a.section}`}
                     onChange={(e) => setComment({ ...comment, [a.section]: e.target.value })}
-                    className="border border-gray-200 px-2 py-1 text-[11px] rounded w-40" />
+                    className="border border-slate-200 px-2 py-1 text-[11px] rounded w-40" />
                   {canSubmit && ["first_pass", "rejected"].includes(a.status) && (
                     <button onClick={() => act(a.section, "submit")} data-testid={`approval-submit-${a.section}`}
-                      className="inline-flex items-center gap-1 bg-[#0020C2] text-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded">
+                      className="inline-flex items-center gap-1 bg-[#0B1E3F] text-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded">
                       <PaperPlaneTilt size={11} weight="fill" /> Submit
                     </button>
                   )}
@@ -190,7 +190,7 @@ const ApprovalsTab = () => {
                   </>)}
                   {role === "admin" && ["approved", "rejected"].includes(a.status) && (
                     <button onClick={() => act(a.section, "reopen")} data-testid={`approval-reopen-${a.section}`}
-                      className="inline-flex items-center gap-1 border border-gray-300 text-gray-600 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded">
+                      className="inline-flex items-center gap-1 border border-slate-300 text-slate-600 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded">
                       <ArrowCounterClockwise size={11} /> Reopen
                     </button>
                   )}
@@ -200,13 +200,13 @@ const ApprovalsTab = () => {
                 <div className="mt-2">
                   <button onClick={() => setOpen(open === a.section ? null : a.section)}
                     data-testid={`approval-history-toggle-${a.section}`}
-                    className="text-[10px] font-bold uppercase tracking-wider text-gray-400 hover:text-gray-700">
+                    className="text-[10px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-700">
                     Audit trail ({a.history.length})
                   </button>
                   {open === a.section && (
                     <ul className="mt-1 space-y-0.5">
                       {[...a.history].reverse().map((h, i) => (
-                        <li key={i} className="text-[11px] text-gray-500">
+                        <li key={i} className="text-[11px] text-slate-500">
                           <b className="uppercase">{h.action}</b> ({h.from} → {h.to}) by {h.by} · {h.at?.slice(0, 16).replace("T", " ")}
                           {h.comment && <span className="italic"> — “{h.comment}”</span>}
                         </li>

@@ -368,12 +368,10 @@ export default function AppLayout({ children }) {
                         <button
                           data-testid={`nav-epbcs-${key}`}
                           onClick={() => { closeMobile(); nav(`/planning/${key}`); }}
-                          className={`w-full flex items-center gap-3 px-3 py-2.5 text-[13px] font-medium rounded-md transition-colors mx-2 text-left ${
-                            sectionActive && subs.length === 0
-                              ? "bg-[#2563EB] text-white"
-                              : sectionActive
-                                ? "bg-white/[0.08] text-white"
-                                : "text-gray-300 hover:bg-white/[0.06] hover:text-white"
+                          className={`w-full flex items-center gap-3 px-3 py-2.5 text-[13px] font-medium transition-colors mx-2 text-left border-l-2 ${
+                            sectionActive
+                              ? "border-[#C8A24B] bg-white/[0.08] text-white"
+                              : "border-transparent text-gray-300 hover:bg-white/[0.06] hover:text-white"
                           }`}>
                           <Icon size={16} weight="bold" />
                           <span className="flex-1">{label}</span>
@@ -389,12 +387,11 @@ export default function AppLayout({ children }) {
                               return (
                                 <NavLink key={sk} to={`/planning/${key}/${sk}`}
                                   data-testid={`nav-epbcs-${key}-${sk}`} onClick={closeMobile}
-                                  className={`flex items-center gap-2 ml-9 mr-2 px-3 py-1.5 text-[12px] rounded-md transition-colors ${
+                                  className={`flex items-center gap-2 ml-9 mr-2 px-3 py-1.5 text-[12px] transition-colors border-l ${
                                     subActive
-                                      ? "bg-[#2563EB] text-white font-semibold"
-                                      : "text-gray-400 hover:bg-white/[0.06] hover:text-white"
+                                      ? "border-[#C8A24B] bg-white/[0.06] text-[#C8A24B] font-semibold"
+                                      : "border-white/10 text-gray-400 hover:bg-white/[0.06] hover:text-white"
                                   }`}>
-                                  <span className={`w-1 h-1 rounded-full shrink-0 ${subActive ? "bg-white" : "bg-gray-500"}`} />
                                   <span className="truncate">{sl}</span>
                                 </NavLink>
                               );

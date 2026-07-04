@@ -1,0 +1,30 @@
+{
+  "summary": "Frontend regression after Executive Control Room restyle (12 EPBCS JSX files + AppLayout). Comprehensive Playwright coverage across all Planning & Budgeting routes: login, sidebar EPBCS group expansion, sub-item navigation, Setup (masters/cycle/matrix), Revenue Other + Contract, CapEx WBS/Planning/Review, Workforce Existing/Hires/Scales, Financials Income/Balance/Approvals, Dashboards, plus EPM & Admin regression pages. All flows work and preserved data is intact. Login: OK. Sidebar EPBCS group toggle expands showing 6 top-level nav testids (nav-epbcs-{setup,revenue,capex,workforce,financials,dashboards}) — note nav-epbcs-approvals is NOT a top-level nav (approvals is under nav-epbcs-financials-approvals sub-link, matching URL /planning/financials/approvals). Sub-item testids nav-epbcs-setup-{masters,cycle,matrix} exist and clicking navigates + breadcrumb sub-label updates ('/ Dimension Masters' etc). Setup/masters: TEST_REG9 account created (row testid+delete testid rendered), delete removed row, verified. Setup/cycle: epbcs-cycle-save + epbcs-actuals-card render, save clicked OK. Setup/matrix: 120 phase-role selects render; changed one cell then epbcs-matrix-save clicked OK. Revenue/other: POV toolbar pov-revenue_other-{entity,division,scenario,version} all present; with POV E100/D10/BUD/V1 cell-revenue_other-40900-2027-05 rendered and editing 99999 then blur persisted after full page reload (confirmed value read back). Contract: 8 draft-* form fields present (cc/number/desc/start/end/value/spread/save). CapEx/wbs D30/BUD: project CC200_27_001 visible (preserved). CapEx/review: export-capex_review button present. Workforce/existing D30/BUD: EMP001-EMP005 all present. Workforce/hires D30/BUD: 1 preseed hire row present. Workforce/scales: 9 scale-save-* buttons render. Financials/income D10/BUD: is-net-income row + export-income_statement button. Financials/balance: export-balance_sheet button. Financials/approvals: 5 approval-submit-* buttons render (submit/reopen cycle NOT exercised to avoid SMTP side-effects — approvals remain at first_pass per instruction). Dashboards D30/BUD: all 7 KPI cards (kpi-revenue, opex, workforce, depreciation, capex, net_income=-2,766,585 red, headcount=5 +3 new), both charts render (28 SVGs). Sticky headers: verified th{position:sticky; top:0px} on budget grid. EPM /epm/consolidation loads ('Entity Consolidation'). Admin /admin/users loads ('Users & Access', 26 users).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "EPBCS (any select-based control)", "issues": ["Console hydration warning: '<span> cannot be a child of <option>'. Comes from a <select><option> whose children include a <span> — invalid HTML. Non-blocking (no visible bug) but should be cleaned up. Search /app/frontend/src for <option> content containing <span>."]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "MINOR: Fix HTML hydration warning '<span> cannot be a child of <option>' — locate the offending <option> containing a <span> child (visible in browser console on EPBCS pages).",
+    "INFO: Review request wording listed 'nav-epbcs-approvals' as a 7th top-level sidebar item, but code renders approvals only as sub-link under Financials (nav-epbcs-financials-approvals). If a dedicated top-level approvals node is desired, add nav-epbcs-approvals; otherwise update spec to match current UX (6 top-level groups).",
+    "INFO: A phase-role matrix cell was changed and saved during testing (one option). If exact matrix state matters, reset via the matrix Reset control."
+  ],
+  "critical_code_review_comments": [
+    "povUtils.jsx PovBar renders labels as <span> inside a wrapper of <select>; that itself is fine. The hydration warning suggests an <option>{value}</option> somewhere wraps a <span>. Find via React DevTools/warning stack and replace with plain text.",
+    "EpbcsPage.jsx: h1 shows top section title but breadcrumb correctly includes sub-label. Consider also updating <h1>/<title> or document.title to reflect the sub-section for better tab context.",
+    "BudgetGrid sticky headers rely on the scrolling container having overflow; ensure parent doesn't override overflow to keep sticky effective across all viewport sizes."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a", "frontend": "100%"},
+  "test_credentials": "product@digitrans.partners / Karthikk2026$",
+  "seed_data_creation": "Created & cleaned up TEST_REG9 Account master. Revenue cell 40900/2027-05 (E100/D10/BUD/V1) was written to 99999 and restored back to original '0'. One phase-role matrix cell was changed+saved and NOT reset (main agent may run Reset if strict). No approval submit/reopen performed (SMTP guard). Preserved data untouched: CC200_27_001 project, EMP001-005, preseed hire, contract CN-001, settings budget window 2027-01..2028-12 and actuals_through 2026-07.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "POV testid patterns: pov-revenue_other-*, pov-capex_wbs-*, pov-capex_planning-*, pov-capex_review-*, pov-wf_existing-*, pov-wf_hires-*, pov-wf_review-*, pov-fin_income-*, pov-approvals-*, pov-dashboard-* (singular). Sidebar has 6 EPBCS top-level nav testids (no separate 'approvals'). Sticky-header check must inspect <th>, not <thead>. Revenue lines exist under E100/D10/BUD/V1 (account 40900 among others). Approvals should not be submitted to avoid outbound email — verify UI presence only.",
+  "rca of the issue": "N/A — all critical flows pass."
+}

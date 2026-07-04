@@ -62,7 +62,7 @@ const WbsTab = () => {
   };
   useEffect(load, [pov]); // eslint-disable-line
 
-  if (!dims || !pov) return <p className="text-sm text-gray-400">Loading masters…</p>;
+  if (!dims || !pov) return <p className="text-sm text-slate-400">Loading masters…</p>;
   if (error) return <p className="text-sm text-red-600" data-testid="wbs-error">{error}</p>;
   const canEdit = data && (data.perm === "input" || data.perm === "full");
 
@@ -78,13 +78,13 @@ const WbsTab = () => {
       {canEdit && !draft && (
         <button onClick={() => setDraft({ project_name: "", cost_centre: dims.cost_centre?.[0]?.code || "", description: "" })}
           data-testid="new-project-btn"
-          className="inline-flex items-center gap-1.5 bg-[#0020C2] text-white px-3 py-2 text-[11px] font-bold uppercase tracking-wider rounded">
+          className="inline-flex items-center gap-1.5 bg-[#0B1E3F] text-white px-3 py-2 text-[11px] font-bold uppercase tracking-wider rounded">
           <Plus size={13} weight="bold" /> New project
         </button>
       )}
       {draft && (
-        <div className="rounded-xl border border-[#0020C2]/30 bg-blue-50/40 p-4" data-testid="project-draft">
-          <h4 className="font-bold text-sm mb-3">New project <span className="text-[11px] font-normal text-gray-500">(code auto-generated: CostCentre_Year_Seq)</span></h4>
+        <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid="project-draft">
+          <h4 className="font-bold text-sm mb-3">New project <span className="text-[11px] font-normal text-slate-500">(code auto-generated: CostCentre_Year_Seq)</span></h4>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <Field label="Project Name"><Input data-testid="project-name" value={draft.project_name}
               onChange={(e) => setDraft({ ...draft, project_name: e.target.value })} /></Field>
@@ -98,13 +98,13 @@ const WbsTab = () => {
               onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></Field>
           </div>
           <div className="mt-3 flex gap-2 justify-end">
-            <button onClick={() => setDraft(null)} className="border border-gray-300 text-gray-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
+            <button onClick={() => setDraft(null)} className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
             <Btn onClick={createProject} disabled={!draft.project_name || !draft.cost_centre} data-testid="project-create">Create project</Btn>
           </div>
         </div>
       )}
-      {!data ? <p className="text-sm text-gray-400">Loading…</p> : data.projects.length === 0 ? (
-        <p className="text-sm text-gray-400 rounded-xl border border-gray-200 bg-white p-6 text-center">
+      {!data ? <p className="text-sm text-slate-400">Loading…</p> : data.projects.length === 0 ? (
+        <p className="text-sm text-slate-400 rounded-sm border border-slate-200 bg-white p-6 text-center">
           No projects for this POV yet.{canEdit ? " Create one above." : ""}
         </p>
       ) : data.projects.map((p) => (
@@ -126,26 +126,26 @@ const ProjectCard = ({ project, months, dims, canEdit, onChanged }) => {
   };
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white shadow-sm" data-testid={`project-card-${project.project_code}`}>
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-100 cursor-pointer" onClick={() => setOpen(!open)}>
+    <div className="rounded-sm border border-slate-200 bg-white shadow-sm" data-testid={`project-card-${project.project_code}`}>
+      <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-100 cursor-pointer" onClick={() => setOpen(!open)}>
         <CaretDown size={14} weight="bold" className={`transition-transform ${open ? "" : "-rotate-90"}`} />
-        <span className="font-mono font-bold text-[#0020C2]" data-testid={`project-code-${project.project_code}`}>{project.project_code}</span>
+        <span className="font-mono font-bold text-[#0B1E3F]" data-testid={`project-code-${project.project_code}`}>{project.project_code}</span>
         <span className="font-semibold">{project.project_name}</span>
-        <span className="text-[11px] text-gray-500">CC: {project.cost_centre} · {project.tasks.length} task(s)</span>
+        <span className="text-[11px] text-slate-500">CC: {project.cost_centre} · {project.tasks.length} task(s)</span>
         <span className="ml-auto font-bold text-sm">{fmtNum(total)}</span>
         {canEdit && (
           <button onClick={async (e) => { e.stopPropagation(); await api.delete(`/epbcs/projects/${project.id}`); onChanged(); }}
             data-testid={`project-delete-${project.project_code}`}
-            className="text-gray-400 hover:text-red-600"><Trash size={15} /></button>
+            className="text-slate-400 hover:text-red-600"><Trash size={15} /></button>
         )}
       </div>
       {open && (
         <div className="p-4 space-y-3">
           {project.tasks.length > 0 && (
-            <div className="overflow-x-auto rounded border border-gray-100">
+            <div className="overflow-x-auto rounded border border-slate-100">
               <table className="text-[12px] w-full">
                 <thead>
-                  <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-gray-500 border-b border-gray-200 bg-gray-50">
+                  <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200 bg-slate-50">
                     <th className="py-2 px-2">Task #</th><th className="py-2 px-2 min-w-[130px]">Task</th>
                     <th className="py-2 px-2">Supplier</th><th className="py-2 px-2">Start</th><th className="py-2 px-2">End</th>
                     <th className="py-2 px-2">Category</th><th className="py-2 px-2">Life</th><th className="py-2 px-2">Ccy</th>
@@ -156,7 +156,7 @@ const ProjectCard = ({ project, months, dims, canEdit, onChanged }) => {
                 </thead>
                 <tbody>
                   {project.tasks.map((t) => (
-                    <tr key={t.task_no} className="border-b border-gray-100" data-testid={`task-row-${project.project_code}-${t.task_no}`}>
+                    <tr key={t.task_no} className="border-b border-slate-100" data-testid={`task-row-${project.project_code}-${t.task_no}`}>
                       <td className="py-1.5 px-2 font-mono">{t.task_no}</td>
                       <td className="py-1.5 px-2 font-medium whitespace-nowrap">{t.task_name}</td>
                       <td className="py-1.5 px-2">{t.supplier}</td>
@@ -168,7 +168,7 @@ const ProjectCard = ({ project, months, dims, canEdit, onChanged }) => {
                       <td className="py-1.5 px-2">{t.spread_method}</td>
                       <td className="py-1.5 px-2 text-right font-semibold">{fmtNum(t.total_budget)}</td>
                       {months.map((m) => (
-                        <td key={m} className={`py-1.5 px-2 text-right whitespace-nowrap ${t.allocations?.[m] ? "text-[#0020C2] font-medium" : "text-gray-300"}`}>
+                        <td key={m} className={`py-1.5 px-2 text-right whitespace-nowrap ${t.allocations?.[m] ? "text-[#0B1E3F] font-medium" : "text-slate-300"}`}>
                           {fmtNum(t.allocations?.[m] || 0)}
                         </td>
                       ))}
@@ -176,7 +176,7 @@ const ProjectCard = ({ project, months, dims, canEdit, onChanged }) => {
                         <td className="py-1.5 px-2">
                           <button onClick={async () => { await api.delete(`/epbcs/projects/${project.id}/tasks/${t.task_no}`); onChanged(); }}
                             data-testid={`task-delete-${project.project_code}-${t.task_no}`}
-                            className="text-gray-400 hover:text-red-600"><Trash size={13} /></button>
+                            className="text-slate-400 hover:text-red-600"><Trash size={13} /></button>
                         </td>
                       )}
                     </tr>
@@ -188,12 +188,12 @@ const ProjectCard = ({ project, months, dims, canEdit, onChanged }) => {
           {canEdit && !taskDraft && (
             <button onClick={() => setTaskDraft({ ...EMPTY_TASK, currency: dims.currency?.[0]?.code || "", asset_category: dims.asset_category?.[0]?.code || "" })}
               data-testid={`add-task-btn-${project.project_code}`}
-              className="inline-flex items-center gap-1 border border-[#0020C2] text-[#0020C2] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded hover:bg-blue-50">
+              className="inline-flex items-center gap-1 border border-[#0B1E3F] text-[#0B1E3F] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded hover:bg-slate-50">
               <Plus size={11} weight="bold" /> Add task
             </button>
           )}
           {taskDraft && (
-            <div className="rounded-lg border border-gray-200 bg-gray-50 p-3" data-testid={`task-draft-${project.project_code}`}>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3" data-testid={`task-draft-${project.project_code}`}>
               <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
                 <Field label="Task Name"><Input data-testid="task-name" value={taskDraft.task_name}
                   onChange={(e) => setTaskDraft({ ...taskDraft, task_name: e.target.value })} /></Field>
@@ -225,7 +225,7 @@ const ProjectCard = ({ project, months, dims, canEdit, onChanged }) => {
                   onChange={(e) => setTaskDraft({ ...taskDraft, description: e.target.value })} /></Field>
               </div>
               <div className="mt-3 flex gap-2 justify-end">
-                <button onClick={() => setTaskDraft(null)} className="border border-gray-300 text-gray-600 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded">Cancel</button>
+                <button onClick={() => setTaskDraft(null)} className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded">Cancel</button>
                 <Btn onClick={() => saveTask(taskDraft)} data-testid="task-save"
                   disabled={!taskDraft.task_name || !taskDraft.total_budget || !taskDraft.start_date || !taskDraft.end_date}>
                   Save task

@@ -45,7 +45,7 @@ const useWfData = (endpoint) => {
 const ExistingTab = () => {
   const { dims, pov, setPov, data, error, load, isAdmin } = useWfData("/epbcs/employees/list");
   const [draft, setDraft] = useState(null);
-  if (!dims || !pov) return <p className="text-sm text-gray-400">Loading masters…</p>;
+  if (!dims || !pov) return <p className="text-sm text-slate-400">Loading masters…</p>;
   if (error) return <p className="text-sm text-red-600" data-testid="existing-error">{error}</p>;
   const canEdit = data && (data.perm === "input" || data.perm === "full");
 
@@ -65,7 +65,7 @@ const ExistingTab = () => {
             employee_code: "", employee_name: "", position: dims.position?.[0]?.code || "",
             grade: dims.grade?.[0]?.code || "", employee_category: "Permanent", monthly: {} })}
             data-testid="new-employee-btn"
-            className="inline-flex items-center gap-1.5 bg-[#0020C2] text-white px-3 py-2 text-[11px] font-bold uppercase tracking-wider rounded">
+            className="inline-flex items-center gap-1.5 bg-[#0B1E3F] text-white px-3 py-2 text-[11px] font-bold uppercase tracking-wider rounded">
             <Plus size={13} weight="bold" /> Add employee
           </button>
         )}
@@ -77,7 +77,7 @@ const ExistingTab = () => {
         )}
       </div>
       {draft && data && (
-        <div className="rounded-xl border border-[#0020C2]/30 bg-blue-50/40 p-4" data-testid="employee-draft">
+        <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid="employee-draft">
           <h4 className="font-bold text-sm mb-3">Add employee</h4>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Field label="Employee Code"><Input data-testid="emp-code" value={draft.employee_code}
@@ -112,16 +112,16 @@ const ExistingTab = () => {
             ))}
           </div>
           <div className="mt-3 flex gap-2 justify-end">
-            <button onClick={() => setDraft(null)} className="border border-gray-300 text-gray-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
+            <button onClick={() => setDraft(null)} className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
             <Btn onClick={() => save(draft)} disabled={!draft.employee_code} data-testid="emp-save">Save employee</Btn>
           </div>
         </div>
       )}
-      {!data ? <p className="text-sm text-gray-400">Loading…</p> : (
-        <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-x-auto">
+      {!data ? <p className="text-sm text-slate-400">Loading…</p> : (
+        <div className="rounded-sm border border-slate-200 bg-white shadow-sm overflow-x-auto">
           <table className="text-[12px] w-full">
             <thead>
-              <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-gray-500 border-b border-gray-200 bg-gray-50">
+              <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200 bg-slate-50">
                 <th className="py-2 px-3">Code</th><th className="py-2 px-2 min-w-[130px]">Name</th>
                 <th className="py-2 px-2">Cost Centre</th><th className="py-2 px-2">Position</th>
                 <th className="py-2 px-2">Grade</th><th className="py-2 px-2">Category</th>
@@ -132,7 +132,7 @@ const ExistingTab = () => {
             </thead>
             <tbody>
               {data.employees.map((e) => (
-                <tr key={e.id} className="border-b border-gray-100" data-testid={`emp-row-${e.employee_code}`}>
+                <tr key={e.id} className="border-b border-slate-100" data-testid={`emp-row-${e.employee_code}`}>
                   <td className="py-1.5 px-3 font-mono font-semibold">{e.employee_code}</td>
                   <td className="py-1.5 px-2 whitespace-nowrap">{e.employee_name}</td>
                   <td className="py-1.5 px-2">{e.cost_centre}</td>
@@ -147,13 +147,13 @@ const ExistingTab = () => {
                     <td className="py-1.5 px-2">
                       <button onClick={async () => { await api.delete(`/epbcs/employees/${e.id}`); load(); }}
                         data-testid={`emp-delete-${e.employee_code}`}
-                        className="text-gray-400 hover:text-red-600"><Trash size={13} /></button>
+                        className="text-slate-400 hover:text-red-600"><Trash size={13} /></button>
                     </td>
                   )}
                 </tr>
               ))}
               {data.employees.length === 0 && (
-                <tr><td colSpan={8 + data.salary_accounts.length} className="py-6 text-center text-gray-400">
+                <tr><td colSpan={8 + data.salary_accounts.length} className="py-6 text-center text-slate-400">
                   No employees for this POV yet.
                 </td></tr>
               )}
@@ -169,7 +169,7 @@ const ExistingTab = () => {
 const HiresTab = () => {
   const { dims, pov, setPov, data, error, load } = useWfData("/epbcs/new-hires/list");
   const [draft, setDraft] = useState(null);
-  if (!dims || !pov) return <p className="text-sm text-gray-400">Loading masters…</p>;
+  if (!dims || !pov) return <p className="text-sm text-slate-400">Loading masters…</p>;
   if (error) return <p className="text-sm text-red-600" data-testid="hires-error">{error}</p>;
   const canEdit = data && (data.perm === "input" || data.perm === "full");
 
@@ -182,7 +182,7 @@ const HiresTab = () => {
   return (
     <div className="space-y-4" data-testid="wf-hires-tab">
       <PovBar testid="pov-wf_hires" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
-      <p className="text-[11px] text-gray-500">
+      <p className="text-[11px] text-slate-500">
         Compensation is auto-priced from the Grade pay scale, overridden by the Position pay scale where defined, × headcount from the start month.
       </p>
       {canEdit && !draft && (
@@ -190,12 +190,12 @@ const HiresTab = () => {
           position: dims.position?.[0]?.code || "", grade: dims.grade?.[0]?.code || "",
           start_date: "", nationality_type: "National", employee_category: "Permanent", headcounts: 1 })}
           data-testid="new-hire-btn"
-          className="inline-flex items-center gap-1.5 bg-[#0020C2] text-white px-3 py-2 text-[11px] font-bold uppercase tracking-wider rounded">
+          className="inline-flex items-center gap-1.5 bg-[#0B1E3F] text-white px-3 py-2 text-[11px] font-bold uppercase tracking-wider rounded">
           <Plus size={13} weight="bold" /> New hire request
         </button>
       )}
       {draft && (
-        <div className="rounded-xl border border-[#0020C2]/30 bg-blue-50/40 p-4" data-testid="hire-draft">
+        <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid="hire-draft">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Field label="Cost Centre">
               <Select value={draft.cost_centre} data-testid="hire-cc" onChange={(e) => setDraft({ ...draft, cost_centre: e.target.value })}>
@@ -228,16 +228,16 @@ const HiresTab = () => {
               onChange={(e) => setDraft({ ...draft, headcounts: e.target.value })} /></Field>
           </div>
           <div className="mt-3 flex gap-2 justify-end">
-            <button onClick={() => setDraft(null)} className="border border-gray-300 text-gray-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
+            <button onClick={() => setDraft(null)} className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
             <Btn onClick={save} disabled={!draft.start_date} data-testid="hire-save">Save request</Btn>
           </div>
         </div>
       )}
-      {!data ? <p className="text-sm text-gray-400">Loading…</p> : (
-        <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-x-auto">
+      {!data ? <p className="text-sm text-slate-400">Loading…</p> : (
+        <div className="rounded-sm border border-slate-200 bg-white shadow-sm overflow-x-auto">
           <table className="text-[12px] w-full">
             <thead>
-              <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-gray-500 border-b border-gray-200 bg-gray-50">
+              <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200 bg-slate-50">
                 <th className="py-2 px-3">Cost Centre</th><th className="py-2 px-2">Position</th>
                 <th className="py-2 px-2">Grade</th><th className="py-2 px-2">Start</th>
                 <th className="py-2 px-2">Nationality</th><th className="py-2 px-2">Category</th>
@@ -250,7 +250,7 @@ const HiresTab = () => {
             </thead>
             <tbody>
               {data.hires.map((h) => (
-                <tr key={h.id} className="border-b border-gray-100" data-testid={`hire-row-${h.id}`}>
+                <tr key={h.id} className="border-b border-slate-100" data-testid={`hire-row-${h.id}`}>
                   <td className="py-1.5 px-3">{h.cost_centre}</td>
                   <td className="py-1.5 px-2">{h.position}</td>
                   <td className="py-1.5 px-2">{h.grade}</td>
@@ -259,7 +259,7 @@ const HiresTab = () => {
                   <td className="py-1.5 px-2">{h.employee_category}</td>
                   <td className="py-1.5 px-2 text-right font-semibold">{fmtNum(h.headcounts)}</td>
                   {data.salary_accounts.map((a) => (
-                    <td key={a.code} className="py-1.5 px-2 text-right text-[#0020C2]">{fmtNum(h.compensation?.[a.code] || 0)}</td>
+                    <td key={a.code} className="py-1.5 px-2 text-right text-[#0B1E3F]">{fmtNum(h.compensation?.[a.code] || 0)}</td>
                   ))}
                   <td className="py-1.5 px-2 text-right font-bold" data-testid={`hire-total-${h.id}`}>{fmtNum(h.monthly_total)}</td>
                   <td className="py-1.5 px-2 text-right">{h.active_months}</td>
@@ -267,13 +267,13 @@ const HiresTab = () => {
                     <td className="py-1.5 px-2">
                       <button onClick={async () => { await api.delete(`/epbcs/new-hires/${h.id}`); load(); }}
                         data-testid={`hire-delete-${h.id}`}
-                        className="text-gray-400 hover:text-red-600"><Trash size={13} /></button>
+                        className="text-slate-400 hover:text-red-600"><Trash size={13} /></button>
                     </td>
                   )}
                 </tr>
               ))}
               {data.hires.length === 0 && (
-                <tr><td colSpan={10 + data.salary_accounts.length} className="py-6 text-center text-gray-400">
+                <tr><td colSpan={10 + data.salary_accounts.length} className="py-6 text-center text-slate-400">
                   No hire requests for this POV yet.
                 </td></tr>
               )}
@@ -307,7 +307,7 @@ const ScalesTab = () => {
   useEffect(load, [scaleType]); // eslint-disable-line
 
   if (error) return <p className="text-sm text-red-600" data-testid="scales-error">{error}</p>;
-  if (!dims || !scales) return <p className="text-sm text-gray-400">Loading…</p>;
+  if (!dims || !scales) return <p className="text-sm text-slate-400">Loading…</p>;
 
   const codes = (dims[scaleType] || []).map((d) => d.code);
   const key = (c, cat) => `${c}|${cat}`;
@@ -321,18 +321,18 @@ const ScalesTab = () => {
   };
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-5 space-y-4" data-testid="wf-scales-tab">
+    <div className="rounded-sm border border-slate-200 bg-white shadow-sm p-5 space-y-4" data-testid="wf-scales-tab">
       <div className="flex gap-2">
         {[["grade", "Grade Pay Scale"], ["position", "Position Pay Scale"]].map(([k, l]) => (
           <button key={k} onClick={() => setScaleType(k)} data-testid={`scale-type-${k}`}
             className={`px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded border transition-colors ${
-              scaleType === k ? "border-[#0020C2] text-[#0020C2] bg-blue-50" : "border-gray-300 text-gray-600"
+              scaleType === k ? "border-[#0B1E3F] text-[#0B1E3F] bg-[#0B1E3F]/5" : "border-slate-300 text-slate-600"
             }`}>{l}</button>
         ))}
       </div>
       <table className="text-[12px] w-full">
         <thead>
-          <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-gray-500 border-b border-gray-200">
+          <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200">
             <th className="py-2 pr-3">{scaleType === "grade" ? "Grade" : "Position"}</th>
             <th className="py-2 pr-3">Category</th>
             {accounts.map((a) => <th key={a.code} className="py-2 px-2 text-right min-w-[110px]">{a.name} / mo</th>)}
@@ -344,19 +344,19 @@ const ScalesTab = () => {
             const rates = getRates(c, cat);
             const dirty = !!edited[key(c, cat)];
             return (
-              <tr key={key(c, cat)} className="border-b border-gray-100" data-testid={`scale-row-${c}-${cat}`}>
+              <tr key={key(c, cat)} className="border-b border-slate-100" data-testid={`scale-row-${c}-${cat}`}>
                 <td className="py-1.5 pr-3 font-mono font-semibold">{c}</td>
                 <td className="py-1.5 pr-3">{cat}</td>
                 {accounts.map((a) => (
                   <td key={a.code} className="py-1 px-1 text-right">
                     <input type="number" value={rates[a.code] ?? ""} data-testid={`scale-${c}-${cat}-${a.code}`}
                       onChange={(e) => setEdited({ ...edited, [key(c, cat)]: { ...rates, [a.code]: +e.target.value || 0 } })}
-                      className="w-24 border border-gray-200 px-1 py-0.5 text-[11px] text-right rounded" />
+                      className="w-24 border border-slate-200 px-1 py-0.5 text-[11px] text-right rounded" />
                   </td>
                 ))}
                 <td className="py-1.5 px-2">
                   <button onClick={() => saveCell(c, cat)} disabled={!dirty} data-testid={`scale-save-${c}-${cat}`}
-                    className={dirty ? "text-[#0020C2]" : "text-gray-300"}><FloppyDisk size={15} weight="bold" /></button>
+                    className={dirty ? "text-[#0B1E3F]" : "text-slate-300"}><FloppyDisk size={15} weight="bold" /></button>
                 </td>
               </tr>
             );
@@ -370,16 +370,16 @@ const ScalesTab = () => {
 // -------------------------------------------------------------- Review -----
 const WfReviewTab = () => {
   const { dims, pov, setPov, data, error } = useWfData("/epbcs/workforce-review");
-  if (!dims || !pov) return <p className="text-sm text-gray-400">Loading masters…</p>;
+  if (!dims || !pov) return <p className="text-sm text-slate-400">Loading masters…</p>;
   if (error) return <p className="text-sm text-red-600" data-testid="wf-review-error">{error}</p>;
   return (
     <div className="space-y-4" data-testid="wf-review-tab">
       <PovBar testid="pov-wf_review" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
-      {!data ? <p className="text-sm text-gray-400">Loading…</p> : (
-        <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-x-auto">
+      {!data ? <p className="text-sm text-slate-400">Loading…</p> : (
+        <div className="rounded-sm border border-slate-200 bg-white shadow-sm overflow-x-auto">
           <table className="text-[12px] w-full">
             <thead>
-              <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-gray-500 border-b border-gray-200 bg-gray-50">
+              <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200 bg-slate-50">
                 <th className="py-2 px-3 min-w-[150px]">Salary Account</th><th className="py-2 px-2">Measure</th>
                 <th className="py-2 px-2 text-right">Total</th>
                 {data.months.map((m) => <th key={m} className="py-2 px-2 text-right min-w-[70px] whitespace-nowrap">{fmtMonth(m)}</th>)}
@@ -387,22 +387,22 @@ const WfReviewTab = () => {
             </thead>
             <tbody>
               {data.rows.flatMap((r) => [["existing", "Existing"], ["new_hires", "New Hires"], ["total", "Total"]].map(([k, l]) => (
-                <tr key={`${r.account}-${k}`} className={`border-b border-gray-100 ${k === "total" ? "bg-gray-50 font-bold" : ""}`}
+                <tr key={`${r.account}-${k}`} className={`border-b border-slate-100 ${k === "total" ? "bg-slate-50 font-bold" : ""}`}
                   data-testid={`wf-review-${r.account}-${k}`}>
                   <td className="py-1.5 px-3">{k === "existing" ? `${r.account} — ${r.name}` : ""}</td>
-                  <td className={`py-1.5 px-2 text-[10px] font-bold uppercase ${k === "new_hires" ? "text-[#0020C2]" : k === "total" ? "" : "text-gray-500"}`}>{l}</td>
+                  <td className={`py-1.5 px-2 text-[10px] font-bold uppercase ${k === "new_hires" ? "text-[#0B1E3F]" : k === "total" ? "" : "text-slate-500"}`}>{l}</td>
                   <td className="py-1.5 px-2 text-right font-semibold">
                     {fmtNum(Object.values(r[k] || {}).reduce((s, v) => s + v, 0))}
                   </td>
                   {data.months.map((m) => (
-                    <td key={m} className={`py-1.5 px-2 text-right whitespace-nowrap ${r[k]?.[m] ? "" : "text-gray-300"}`}>
+                    <td key={m} className={`py-1.5 px-2 text-right whitespace-nowrap ${r[k]?.[m] ? "" : "text-slate-300"}`}>
                       {fmtNum(r[k]?.[m] || 0)}
                     </td>
                   ))}
                 </tr>
               )))}
               {data.rows.length === 0 && (
-                <tr><td colSpan={3 + data.months.length} className="py-6 text-center text-gray-400">
+                <tr><td colSpan={3 + data.months.length} className="py-6 text-center text-slate-400">
                   No workforce salary accounts configured (Budget Method = workforce).
                 </td></tr>
               )}

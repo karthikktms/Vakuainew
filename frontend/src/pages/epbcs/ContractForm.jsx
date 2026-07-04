@@ -46,7 +46,7 @@ export default function ContractForm({ form }) {
   };
   useEffect(load, [pov, form]); // eslint-disable-line
 
-  if (!dims || !pov) return <p className="text-sm text-gray-400">Loading masters…</p>;
+  if (!dims || !pov) return <p className="text-sm text-slate-400">Loading masters…</p>;
   if (error) return <p className="text-sm text-red-600" data-testid={`contract-error-${form}`}>{error}</p>;
 
   const canEdit = data && (data.perm === "input" || data.perm === "full");
@@ -77,13 +77,13 @@ export default function ContractForm({ form }) {
       {canEdit && !draft && (
         <button onClick={() => setDraft({ ...EMPTY, currency: dims.currency?.[0]?.code || "" })}
           data-testid={`new-contract-btn-${form}`}
-          className="inline-flex items-center gap-1.5 bg-[#0020C2] text-white px-3 py-2 text-[11px] font-bold uppercase tracking-wider rounded">
+          className="inline-flex items-center gap-1.5 bg-[#0B1E3F] text-white px-3 py-2 text-[11px] font-bold uppercase tracking-wider rounded">
           <Plus size={13} weight="bold" /> New contract
         </button>
       )}
 
       {draft && (
-        <div className="rounded-xl border border-[#0020C2]/30 bg-blue-50/40 p-4" data-testid={`contract-draft-${form}`}>
+        <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid={`contract-draft-${form}`}>
           <h4 className="font-bold text-sm mb-3">New contract</h4>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Field label="Cost Centre">
@@ -119,7 +119,7 @@ export default function ContractForm({ form }) {
             </Field>
           </div>
           <div className="mt-3 flex gap-2 justify-end">
-            <button onClick={() => setDraft(null)} className="border border-gray-300 text-gray-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
+            <button onClick={() => setDraft(null)} className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
             <Btn onClick={() => save(draft)} data-testid={`draft-save-${form}`}
               disabled={!draft.cost_centre || !draft.contract_number || !draft.contract_value}>
               Create contract
@@ -128,12 +128,12 @@ export default function ContractForm({ form }) {
         </div>
       )}
 
-      {!data ? <p className="text-sm text-gray-400">Loading…</p> : (
-        <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-x-auto">
+      {!data ? <p className="text-sm text-slate-400">Loading…</p> : (
+        <div className="rounded-sm border border-slate-200 bg-white shadow-sm overflow-x-auto">
           <table className="text-[12px] w-full">
             <thead>
-              <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-gray-500 border-b border-gray-200 bg-gray-50">
-                <th className="py-2 px-3 min-w-[110px] sticky left-0 bg-gray-50 z-10">Contract #</th>
+              <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200 bg-slate-50">
+                <th className="py-2 px-3 min-w-[110px] sticky left-0 bg-slate-50 z-10">Contract #</th>
                 <th className="py-2 px-2 min-w-[140px]">Description</th>
                 <th className="py-2 px-2 min-w-[100px]">Supplier</th>
                 <th className="py-2 px-2 min-w-[90px]">Cost Centre</th>
@@ -152,15 +152,15 @@ export default function ContractForm({ form }) {
                   form={form} onSave={save} onDelete={del} />
               ))}
               {data.contracts.length === 0 && (
-                <tr><td colSpan={10 + data.months.length} className="py-6 text-center text-gray-400">
+                <tr><td colSpan={10 + data.months.length} className="py-6 text-center text-slate-400">
                   No contracts for this POV yet.{canEdit ? " Create one above." : ""}
                 </td></tr>
               )}
             </tbody>
             {data.contracts.length > 0 && (
               <tfoot>
-                <tr className="border-t-2 border-gray-300 bg-gray-50 font-bold">
-                  <td className="py-2 px-3 sticky left-0 bg-gray-50 z-10" colSpan={7}>Total</td>
+                <tr className="border-t-2 border-slate-300 bg-slate-50 font-bold">
+                  <td className="py-2 px-3 sticky left-0 bg-slate-50 z-10" colSpan={7}>Total</td>
                   <td className="py-2 px-2 text-right" data-testid={`contract-total-value-${form}`}>
                     {fmtNum(data.contracts.reduce((s, c) => s + (c.contract_value || 0), 0))}
                   </td>
@@ -184,9 +184,9 @@ const ContractRow = ({ c, months, canEdit, form, onSave, onDelete }) => {
   const upd = (k, v) => { setRow({ ...row, [k]: v }); setDirty(true); };
   const updAlloc = (m, v) => { setRow({ ...row, allocations: { ...row.allocations, [m]: +v || 0 } }); setDirty(true); };
   const manual = row.spread_method === "manual";
-  const cell = "border border-gray-200 px-1 py-0.5 text-[11px] rounded w-full";
+  const cell = "border border-slate-200 px-1 py-0.5 text-[11px] rounded w-full";
   return (
-    <tr className="border-b border-gray-100 hover:bg-blue-50/30" data-testid={`contract-row-${form}-${c.contract_number}`}>
+    <tr className="border-b border-slate-100 hover:bg-slate-50/60" data-testid={`contract-row-${form}-${c.contract_number}`}>
       <td className="py-1.5 px-3 sticky left-0 bg-white z-10 font-mono font-semibold whitespace-nowrap">{row.contract_number}</td>
       <td className="py-1 px-1">{canEdit ? <input className={cell} value={row.description} onChange={(e) => upd("description", e.target.value)} /> : row.description}</td>
       <td className="py-1 px-1">{canEdit ? <input className={cell} value={row.supplier} onChange={(e) => upd("supplier", e.target.value)} /> : row.supplier}</td>
@@ -211,7 +211,7 @@ const ContractRow = ({ c, months, canEdit, form, onSave, onDelete }) => {
             <input type="number" className={`${cell} text-right w-[72px]`}
               value={row.allocations?.[m] ?? ""} onChange={(e) => updAlloc(m, e.target.value)} />
           ) : (
-            <span className={`whitespace-nowrap ${row.allocations?.[m] ? "text-[#0020C2] font-medium" : "text-gray-300"}`}>
+            <span className={`whitespace-nowrap ${row.allocations?.[m] ? "text-[#0B1E3F] font-medium" : "text-slate-300"}`}>
               {fmtNum(row.allocations?.[m] || 0)}
             </span>
           )}
@@ -221,10 +221,10 @@ const ContractRow = ({ c, months, canEdit, form, onSave, onDelete }) => {
         <td className="py-1.5 px-2 whitespace-nowrap">
           <button onClick={() => onSave(row)} disabled={!dirty} title="Save"
             data-testid={`contract-save-${form}-${c.contract_number}`}
-            className={`mr-1.5 ${dirty ? "text-[#0020C2]" : "text-gray-300"}`}><FloppyDisk size={15} weight="bold" /></button>
+            className={`mr-1.5 ${dirty ? "text-[#0B1E3F]" : "text-slate-300"}`}><FloppyDisk size={15} weight="bold" /></button>
           <button onClick={() => onDelete(c.id)} title="Delete"
             data-testid={`contract-delete-${form}-${c.contract_number}`}
-            className="text-gray-400 hover:text-red-600"><Trash size={14} /></button>
+            className="text-slate-400 hover:text-red-600"><Trash size={14} /></button>
         </td>
       )}
     </tr>

@@ -44,13 +44,16 @@ export default function DashboardsSection() {
       <PovBar testid="pov-dashboard" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
 
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
-        {KPIS.map(([k, label, color]) => (
-          <div key={k} className="bg-white border-l-4 border-y border-r border-slate-200 rounded-r-sm shadow-sm p-4 flex flex-col gap-1" style={{ borderLeftColor: color }} data-testid={`kpi-${k}`}>
+        {KPIS.map(([k, label, color]) => {
+          const valColor = k === "net_income" && data.kpis[k] < 0 ? "#B91C1C" : color;
+          return (
+          <div key={k} className="bg-white border-l-4 border-y border-r border-slate-200 rounded-r-sm shadow-sm p-4 flex flex-col gap-1" style={{ borderLeftColor: valColor }} data-testid={`kpi-${k}`}>
             <div className="text-[10px] tracking-[0.18em] uppercase font-bold text-slate-500">{label}</div>
-            <div className="text-[26px] leading-none font-light tracking-tight font-tabular-nums" style={{ color }}>{fmtNum(data.kpis[k])}</div>
+            <div className="text-[26px] leading-none font-light tracking-tight font-tabular-nums" style={{ color: valColor }}>{fmtNum(data.kpis[k])}</div>
             <div className="text-[10px] text-slate-400 uppercase tracking-wider">Budget window</div>
           </div>
-        ))}
+          );
+        })}
         <div className="bg-white border-l-4 border-l-[#C8A24B] border-y border-r border-slate-200 rounded-r-sm shadow-sm p-4 flex flex-col gap-1" data-testid="kpi-headcount">
           <div className="text-[10px] tracking-[0.18em] uppercase font-bold text-slate-500">Headcount</div>
           <div className="text-[26px] leading-none font-light tracking-tight text-[#0B1E3F] font-tabular-nums">

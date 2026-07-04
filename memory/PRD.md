@@ -419,3 +419,12 @@ Live under /planning/workforce, 4 tabs: Existing Employees, New Hires, Pay Scale
 - Root cause: MENU_CATALOG in /app/backend/erp_agents_catalog.py lacked "epbcs", so the Admin → Users & Access drawer couldn't show/toggle the Planning & Budgeting menu (main-menus count also excluded it).
 - Fix: added {"key":"epbcs","label":"Planning & Budgeting (EPBCS)"} to MENU_CATALOG; defaults_by_role now include it. Verified drawer shows toggle ON for karthikk@digitrans.partners; PUT /erp-agents/admin/users/{id}/menus accepts epbcs.
 - Note: karthikk's company is "Digitrans Partners" (tenant co:digitrans-partners), distinct from admin/product ("Vakuai" → co:vakuai). EPBCS data + Setup→User Access are tenant-scoped by company, so karthikk plans in his own tenant workspace unless his company is changed to Vakuai.
+
+### EPBCS executive restyle (DONE, tested iteration_12, June 2026)
+- "Executive Control Room" design per design_agent blueprint (/app/design_guidelines.json): navy #0B1E3F + gold #C8A24B accents, rigid rounded-sm corners, slate borders, tabular-nums.
+- EpbcsPage: compact white header with gold breadcrumb (Planning & Budgeting / {sub}) + section title; full-width content on #F8F9FA.
+- PovBar → divide-x toolbar with borderless bold navy selects; ExportButton → white secondary w/ green accent; Btn → navy w/ gold focus ring.
+- BudgetGrid + Income Statement: sticky top headers (#F1F5F9) + sticky first column w/ shadow, zebra rows, amber (#FFFBEB/#C8A24B) editable-cell focus, grey actuals.
+- Dashboards KPIs: border-l-4 colored cards, 26px light values, net income red when negative.
+- Sidebar EPBCS group: gold left-border active states (section + sub items) instead of blue fills.
+- All frontend flows regression-tested (iteration_12): sidebar nav, setup CRUD, grid editing persistence, contracts, capex, workforce, financials, approvals, dashboards, EPM + Admin pages. Data preserved.

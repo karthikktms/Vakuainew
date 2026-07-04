@@ -2,17 +2,17 @@ import React from "react";
 
 export function PageHeader({ eyebrow, title, subtitle, actions, testid }) {
   return (
-    <div className="px-8 py-8 border-b border-gray-200 flex items-end justify-between gap-6 bg-white">
+    <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-4 bg-white">
       <div>
         {eyebrow && (
-          <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 mb-2">
+          <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-[#C8A24B] mb-0.5">
             {eyebrow}
           </div>
         )}
-        <h1 className="text-3xl sm:text-4xl tracking-tight font-black text-gray-900" data-testid={testid}>
+        <h1 className="text-2xl font-semibold tracking-tight text-[#0F172A]" data-testid={testid}>
           {title}
         </h1>
-        {subtitle && <p className="text-sm text-gray-600 mt-2 max-w-xl">{subtitle}</p>}
+        {subtitle && <p className="text-xs text-slate-500 mt-1 max-w-xl leading-relaxed">{subtitle}</p>}
       </div>
       {actions && <div className="flex gap-2 items-center">{actions}</div>}
     </div>

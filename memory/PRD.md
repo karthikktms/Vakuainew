@@ -428,3 +428,8 @@ Live under /planning/workforce, 4 tabs: Existing Employees, New Hires, Pay Scale
 - Dashboards KPIs: border-l-4 colored cards, 26px light values, net income red when negative.
 - Sidebar EPBCS group: gold left-border active states (section + sub items) instead of blue fills.
 - All frontend flows regression-tested (iteration_12): sidebar nav, setup CRUD, grid editing persistence, contracts, capex, workforce, financials, approvals, dashboards, EPM + Admin pages. Data preserved.
+
+### EPM + P2P executive restyle (DONE, self-tested, June 2026)
+- Same Executive Control Room tokens applied to epm/EpmPage.jsx, epm/PlanTab.jsx, p2p/P2PCompliancePage.jsx (bulk: #0020C2→#0B1E3F, rounded-xl/lg/full→rounded-sm, gray→slate, blue-50→navy/5). EPM tab bar: gold underline active state.
+- Shared PageHeader.jsx restyled (compact py-4, gold eyebrow, 2xl semibold title) — propagates the coherent look to ALL internal pages (Telecom, Finance Efficiency, Treasury etc).
+- Verified via screenshots: EPM (COA + Trial Balances tabs) and P2P Compliance render correctly; functionality untouched (styling only). Marketing site untouched.

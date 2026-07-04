@@ -11,18 +11,18 @@ import { Plus, Trash, GitBranch, Lock, LockOpen, Play } from "@phosphor-icons/re
 
 const INK    = "#0B1733";
 const GOLD   = "#9B7B2E";
-const INDIGO = "#0020C2";
+const INDIGO = "#0B1E3F";
 
 // Tiny inline-edit input used in both grids.
 const Cell = ({ value, onChange, type = "text", testid, placeholder = "" }) => (
   <input value={value ?? ""} type={type} placeholder={placeholder}
          onChange={(e) => onChange(type === "number" ? +e.target.value : e.target.value)}
          data-testid={testid}
-         className="w-full bg-transparent border-b border-transparent focus:border-[#0020C2] focus:outline-none text-[12px] py-1 px-1.5 font-mono" />
+         className="w-full bg-transparent border-b border-transparent focus:border-[#0B1E3F] focus:outline-none text-[12px] py-1 px-1.5 font-mono" />
 );
 
 const Empty = ({ children }) => (
-  <div className="text-[12px] text-gray-500 italic">{children}</div>
+  <div className="text-[12px] text-slate-500 italic">{children}</div>
 );
 
 // ---------------------------- Scenario list --------------------------------
@@ -30,11 +30,11 @@ const ScenarioList = ({ plans, activeId, onPick, onNew, onClone, onDelete }) => 
   const [creating, setCreating] = useState(false);
   const [draft, setDraft] = useState({ name: "", fiscal_year: new Date().getFullYear(), currency: "USD" });
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5"
+    <div className="rounded-sm border border-slate-200 bg-white p-5"
          data-testid="plan-scenario-list">
       <div className="flex items-center gap-3 mb-3">
         <h3 className="font-bold tracking-tight" style={{ color: INK }}>Scenarios</h3>
-        <span className="text-[11px] text-gray-500">Versioned plans · clone to branch</span>
+        <span className="text-[11px] text-slate-500">Versioned plans · clone to branch</span>
         <button onClick={() => setCreating(!creating)} data-testid="plan-new-btn"
                 className="ml-auto inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider"
                 style={{ color: INDIGO }}>
@@ -47,19 +47,19 @@ const ScenarioList = ({ plans, activeId, onPick, onNew, onClone, onDelete }) => 
              data-testid="plan-new-form">
           <input placeholder="Name (e.g. FY26 Budget)" value={draft.name}
                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                 className="border border-gray-300 px-2 py-1.5 text-sm" />
+                 className="border border-slate-300 px-2 py-1.5 text-sm" />
           <input type="number" placeholder="FY" value={draft.fiscal_year}
                  onChange={(e) => setDraft({ ...draft, fiscal_year: +e.target.value })}
-                 className="border border-gray-300 px-2 py-1.5 text-sm" />
+                 className="border border-slate-300 px-2 py-1.5 text-sm" />
           <input placeholder="Currency" value={draft.currency}
                  onChange={(e) => setDraft({ ...draft, currency: e.target.value.toUpperCase() })}
-                 maxLength={3} className="border border-gray-300 px-2 py-1.5 text-sm uppercase" />
+                 maxLength={3} className="border border-slate-300 px-2 py-1.5 text-sm uppercase" />
           <button onClick={async () => {
             if (!draft.name || !draft.fiscal_year) return;
             await onNew(draft); setCreating(false); setDraft({ ...draft, name: "" });
           }}
                   data-testid="plan-create-btn"
-                  className="bg-[#0020C2] text-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider">
+                  className="bg-[#0B1E3F] text-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider">
             Create
           </button>
         </div>
@@ -71,25 +71,25 @@ const ScenarioList = ({ plans, activeId, onPick, onNew, onClone, onDelete }) => 
           {plans.map((p) => (
             <li key={p.id}
                 className={`flex items-center gap-3 px-3 py-2 rounded cursor-pointer transition-colors ${
-                  activeId === p.id ? "bg-blue-50 border border-[#0020C2]/30" : "hover:bg-gray-50"
+                  activeId === p.id ? "bg-[#0B1E3F]/5 border border-[#0B1E3F]/30" : "hover:bg-slate-50"
                 }`}
                 onClick={() => onPick(p.id)}
                 data-testid={`plan-row-${p.id}`}>
               <div className="font-semibold text-sm" style={{ color: INK }}>{p.name}</div>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full"
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-sm"
                     style={{ background: `${GOLD}1A`, color: GOLD }}>
                 FY{p.fiscal_year} · v{p.version} · {p.currency}
               </span>
               {p.locked && <Lock size={12} color={GOLD} />}
-              <span className="text-[10px] text-gray-500 capitalize">{p.status}</span>
+              <span className="text-[10px] text-slate-500 capitalize">{p.status}</span>
               <button onClick={(e) => { e.stopPropagation(); onClone(p.id); }}
                       data-testid={`plan-clone-${p.id}`}
-                      className="ml-auto text-[10px] text-[#0020C2] font-bold uppercase tracking-wider inline-flex items-center gap-1">
+                      className="ml-auto text-[10px] text-[#0B1E3F] font-bold uppercase tracking-wider inline-flex items-center gap-1">
                 <GitBranch size={12} /> Clone
               </button>
               <button onClick={(e) => { e.stopPropagation();
                                           if (window.confirm(`Delete "${p.name}"?`)) onDelete(p.id); }}
-                      className="text-gray-400 hover:text-red-600">
+                      className="text-slate-400 hover:text-red-600">
                 <Trash size={14} />
               </button>
             </li>
@@ -110,13 +110,13 @@ const DriverGrid = ({ plan, drivers, onSave, onDelete }) => {
     setDraft({ key: "", label: "", unit: "", values_by_period: {} });
   };
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5" data-testid="plan-drivers-grid">
+    <div className="rounded-sm border border-slate-200 bg-white p-5" data-testid="plan-drivers-grid">
       <h3 className="font-bold tracking-tight mb-2" style={{ color: INK }}>Drivers</h3>
-      <p className="text-[11px] text-gray-500 mb-3">Reference these in line formulas as <code className="font-mono">@key</code>.</p>
+      <p className="text-[11px] text-slate-500 mb-3">Reference these in line formulas as <code className="font-mono">@key</code>.</p>
       <div className="overflow-x-auto">
         <table className="w-full text-[12px]">
           <thead>
-            <tr className="bg-gray-50 text-[10px] uppercase tracking-wider text-gray-500">
+            <tr className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
               <th className="text-left px-2 py-2 font-bold">Key</th>
               <th className="text-left px-2 py-2 font-bold">Label</th>
               <th className="text-left px-2 py-2 font-bold">Unit</th>
@@ -128,11 +128,11 @@ const DriverGrid = ({ plan, drivers, onSave, onDelete }) => {
           </thead>
           <tbody>
             {drivers.map((d) => (
-              <tr key={d.id} className="border-t border-gray-100 hover:bg-gray-50"
+              <tr key={d.id} className="border-t border-slate-100 hover:bg-slate-50"
                   data-testid={`plan-driver-row-${d.key}`}>
                 <td className="px-2 py-1 font-mono font-semibold" style={{ color: GOLD }}>@{d.key}</td>
                 <td className="px-2 py-1">{d.label}</td>
-                <td className="px-2 py-1 text-gray-500">{d.unit}</td>
+                <td className="px-2 py-1 text-slate-500">{d.unit}</td>
                 {periods.map((p) => (
                   <td key={p} className="px-2 py-1 text-right">
                     <Cell type="number" value={d.values_by_period?.[p] ?? 0}
@@ -141,14 +141,14 @@ const DriverGrid = ({ plan, drivers, onSave, onDelete }) => {
                   </td>
                 ))}
                 <td className="px-1">
-                  <button onClick={() => onDelete(d.id)} className="text-gray-400 hover:text-red-600">
+                  <button onClick={() => onDelete(d.id)} className="text-slate-400 hover:text-red-600">
                     <Trash size={14} />
                   </button>
                 </td>
               </tr>
             ))}
             {/* New driver row */}
-            <tr className="border-t-2 border-[#0020C2]/15 bg-blue-50/40" data-testid="plan-driver-new-row">
+            <tr className="border-t-2 border-[#0B1E3F]/15 bg-slate-50" data-testid="plan-driver-new-row">
               <td className="px-2 py-1">
                 <Cell value={draft.key} onChange={(v) => setDraft({ ...draft, key: v.replace(/[^A-Za-z0-9_]/g, "") })}
                       placeholder="key" testid="plan-driver-new-key" />
@@ -159,12 +159,12 @@ const DriverGrid = ({ plan, drivers, onSave, onDelete }) => {
               <td className="px-2 py-1">
                 <Cell value={draft.unit} onChange={(v) => setDraft({ ...draft, unit: v })} placeholder="unit" />
               </td>
-              <td colSpan={periods.length} className="px-2 py-1 text-[11px] text-gray-500 italic">
+              <td colSpan={periods.length} className="px-2 py-1 text-[11px] text-slate-500 italic">
                 Save first — then fill the per-period values inline.
               </td>
               <td className="px-1">
                 <button onClick={submit} disabled={!draft.key} data-testid="plan-driver-save-btn"
-                        className="text-[10px] font-bold uppercase tracking-wider text-[#0020C2] disabled:opacity-40">
+                        className="text-[10px] font-bold uppercase tracking-wider text-[#0B1E3F] disabled:opacity-40">
                   + Add
                 </button>
               </td>
@@ -186,21 +186,21 @@ const LinesAndOutput = ({ plan, lines, onSave, onDelete, onCompute, output }) =>
     setDraft({ account: "", label: "", type: "income", formula: "", sort_order: 0 });
   };
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5" data-testid="plan-lines">
+    <div className="rounded-sm border border-slate-200 bg-white p-5" data-testid="plan-lines">
       <div className="flex items-center gap-3 mb-3">
         <h3 className="font-bold tracking-tight" style={{ color: INK }}>P&amp;L lines</h3>
-        <span className="text-[11px] text-gray-500">
+        <span className="text-[11px] text-slate-500">
           Use <code className="font-mono">@driver</code> + <code className="font-mono">#account</code> + arithmetic. Built-ins: min, max, abs, round.
         </span>
         <button onClick={onCompute} data-testid="plan-compute-btn"
-                className="ml-auto bg-[#0020C2] text-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1">
+                className="ml-auto bg-[#0B1E3F] text-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1">
           <Play size={12} weight="fill" /> Compute
         </button>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-[12px]">
           <thead>
-            <tr className="bg-gray-50 text-[10px] uppercase tracking-wider text-gray-500">
+            <tr className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
               <th className="text-left px-2 py-2 font-bold">Account</th>
               <th className="text-left px-2 py-2 font-bold">Label</th>
               <th className="text-left px-2 py-2 font-bold">Type</th>
@@ -213,7 +213,7 @@ const LinesAndOutput = ({ plan, lines, onSave, onDelete, onCompute, output }) =>
           </thead>
           <tbody>
             {lines.map((l) => (
-              <tr key={l.id} className="border-t border-gray-100 hover:bg-gray-50"
+              <tr key={l.id} className="border-t border-slate-100 hover:bg-slate-50"
                   data-testid={`plan-line-row-${l.id}`}>
                 <td className="px-2 py-1 font-mono" style={{ color: GOLD }}>#{l.account}</td>
                 <td className="px-2 py-1 font-semibold" style={{ color: INK }}>
@@ -237,14 +237,14 @@ const LinesAndOutput = ({ plan, lines, onSave, onDelete, onCompute, output }) =>
                   </td>
                 ))}
                 <td className="px-1">
-                  <button onClick={() => onDelete(l.id)} className="text-gray-400 hover:text-red-600">
+                  <button onClick={() => onDelete(l.id)} className="text-slate-400 hover:text-red-600">
                     <Trash size={14} />
                   </button>
                 </td>
               </tr>
             ))}
             {/* New line row */}
-            <tr className="border-t-2 border-[#0020C2]/15 bg-blue-50/40" data-testid="plan-line-new-row">
+            <tr className="border-t-2 border-[#0B1E3F]/15 bg-slate-50" data-testid="plan-line-new-row">
               <td className="px-2 py-1"><Cell value={draft.account} onChange={(v) => setDraft({ ...draft, account: v })} placeholder="acct#" testid="plan-line-new-account" /></td>
               <td className="px-2 py-1"><Cell value={draft.label} onChange={(v) => setDraft({ ...draft, label: v })} placeholder="Label" testid="plan-line-new-label" /></td>
               <td className="px-2 py-1">
@@ -261,12 +261,12 @@ const LinesAndOutput = ({ plan, lines, onSave, onDelete, onCompute, output }) =>
               <td colSpan={periods.length} />
               <td className="px-1">
                 <button onClick={submit} disabled={!draft.label} data-testid="plan-line-save-btn"
-                        className="text-[10px] font-bold uppercase tracking-wider text-[#0020C2] disabled:opacity-40">+ Add</button>
+                        className="text-[10px] font-bold uppercase tracking-wider text-[#0B1E3F] disabled:opacity-40">+ Add</button>
               </td>
             </tr>
             {/* Totals (computed) */}
             {output && output.totals && (
-              <tr className="border-t-2 border-[#0020C2]/30 bg-blue-50" data-testid="plan-totals-row">
+              <tr className="border-t-2 border-[#0B1E3F]/30 bg-[#0B1E3F]/5" data-testid="plan-totals-row">
                 <td colSpan={4} className="px-2 py-2 font-bold uppercase tracking-wider text-[11px]" style={{ color: INK }}>
                   Net (Income − Expense)
                 </td>
@@ -314,22 +314,22 @@ const VariancePanel = ({ plan }) => {
   };
   const periods = plan?.periods || [];
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5" data-testid="plan-variance">
+    <div className="rounded-sm border border-slate-200 bg-white p-5" data-testid="plan-variance">
       <div className="flex items-center gap-3 mb-3">
         <h3 className="font-bold tracking-tight" style={{ color: INK }}>Plan vs Actuals</h3>
-        <span className="text-[11px] text-gray-500">
+        <span className="text-[11px] text-slate-500">
           Joins this plan&apos;s line accounts to Trial Balance lines for the same periods.
         </span>
         <select value={ledgerId} onChange={(e) => setLedgerId(e.target.value)}
                 data-testid="variance-ledger"
-                className="ml-auto border border-gray-300 px-2 py-1.5 text-sm bg-white">
+                className="ml-auto border border-slate-300 px-2 py-1.5 text-sm bg-white">
           <option value="">— pick a ledger —</option>
           {ledgers.map((l) => (
             <option key={l.id} value={l.id}>{l.name} · {l.currency}</option>
           ))}
         </select>
         <button onClick={run} disabled={!ledgerId || loading} data-testid="variance-run-btn"
-                className="bg-[#0020C2] text-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider disabled:opacity-60">
+                className="bg-[#0B1E3F] text-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider disabled:opacity-60">
           {loading ? "Loading…" : "Compare"}
         </button>
       </div>
@@ -345,7 +345,7 @@ const VariancePanel = ({ plan }) => {
           <div className="overflow-x-auto">
             <table className="w-full text-[12px]">
               <thead>
-                <tr className="bg-gray-50 text-[10px] uppercase tracking-wider text-gray-500">
+                <tr className="bg-slate-50 text-[10px] uppercase tracking-wider text-slate-500">
                   <th className="text-left px-2 py-2 font-bold">Account</th>
                   <th className="text-left px-2 py-2 font-bold">Label</th>
                   <th className="text-left px-2 py-2 font-bold">Row</th>
@@ -357,10 +357,10 @@ const VariancePanel = ({ plan }) => {
               <tbody>
                 {data.lines.map((ln) => (
                   <React.Fragment key={ln.line_id}>
-                    <tr className="border-t-2 border-gray-200" data-testid={`var-row-plan-${ln.line_id}`}>
+                    <tr className="border-t-2 border-slate-200" data-testid={`var-row-plan-${ln.line_id}`}>
                       <td rowSpan={3} className="px-2 py-1 font-mono font-semibold" style={{ color: GOLD }}>#{ln.account}</td>
                       <td rowSpan={3} className="px-2 py-1 font-semibold" style={{ color: INK }}>{ln.label}</td>
-                      <td className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-500">Plan</td>
+                      <td className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Plan</td>
                       {periods.map((p) => (
                         <td key={p} className="px-2 py-1 text-right font-mono">
                           {(ln.plan_by_period[p] ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}
@@ -375,12 +375,12 @@ const VariancePanel = ({ plan }) => {
                         </td>
                       ))}
                     </tr>
-                    <tr className="bg-gray-50/60" data-testid={`var-row-pct-${ln.line_id}`}>
-                      <td className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-500">Var %</td>
+                    <tr className="bg-slate-50/60" data-testid={`var-row-pct-${ln.line_id}`}>
+                      <td className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Var %</td>
                       {periods.map((p) => {
                         const pct = ln.variance_pct_by_period[p];
                         if (pct === null || pct === undefined) {
-                          return <td key={p} className="px-2 py-1 text-right text-gray-400 font-mono">—</td>;
+                          return <td key={p} className="px-2 py-1 text-right text-slate-400 font-mono">—</td>;
                         }
                         const tone = Math.abs(pct) < 5 ? "text-slate-600"
                                    : pct >= 0 ? "text-emerald-700" : "text-red-700";

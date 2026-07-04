@@ -1,128 +1,147 @@
 {
-  "theme_archetype": {
-    "name": "Archetype 5: Luxury & Enterprise Authority",
-    "theme": "Dark Bias (Navy Core)",
-    "description": "Inspired by Isha's cinematic warmth but grounded in enterprise fintech. Focuses on full-bleed imagery, soft overlays, large editorial typography, and slow motion. Replaces the typical 'SaaS flat' look with depth, trust, and premium execution."
+  "theme": "LIGHT",
+  "archetype": "Archetype 4 (Swiss & High-Contrast - Executive Control Room)",
+  "domain": "Enterprise SaaS (Finance / Planning & Budgeting)",
+  "emotional_tone": "Authoritative, Precise, Professional, High-Density",
+  "colors": {
+    "background": {
+      "app": "#F8F9FA",
+      "surface": "#FFFFFF",
+      "sidebar": "#0B1E3F",
+      "table_header": "#F1F5F9",
+      "zebra_stripe": "#F8FAFC",
+      "editable_cell": "#FFFBEB"
+    },
+    "text": {
+      "primary": "#0F172A",
+      "secondary": "#475569",
+      "tertiary": "#64748B",
+      "inverse": "#FFFFFF",
+      "sidebar_inactive": "#94A3B8"
+    },
+    "brand": {
+      "primary": "#0B1E3F",
+      "primary_hover": "#172E5D",
+      "accent_gold": "#C8A24B",
+      "accent_green": "#1F6B4A"
+    },
+    "status": {
+      "approved": { "bg": "#ECFDF5", "text": "#065F46", "border": "#A7F3D0" },
+      "review": { "bg": "#FFFBEB", "text": "#92400E", "border": "#FDE68A" },
+      "rejected": { "bg": "#FEF2F2", "text": "#991B1B", "border": "#FECACA" },
+      "draft": { "bg": "#F1F5F9", "text": "#475569", "border": "#CBD5E1" }
+    },
+    "border": {
+      "default": "#E2E8F0",
+      "focus": "#C8A24B"
+    }
   },
   "typography": {
-    "fonts": {
-      "headings": "Cormorant Garamond, serif",
-      "body": "Inter, sans-serif",
-      "accents": "Inter, monospace (for small labels and overlines)"
+    "font_family": {
+      "headings": "'IBM Plex Sans', 'Outfit', system-ui, sans-serif",
+      "body": "'Inter', 'IBM Plex Sans', system-ui, sans-serif",
+      "mono": "'JetBrains Mono', 'IBM Plex Mono', monospace"
     },
     "hierarchy": {
-      "h1_hero": "text-5xl sm:text-6xl lg:text-7xl font-light tracking-tighter leading-[1.1]",
-      "h2_section": "text-4xl sm:text-5xl lg:text-6xl font-normal tracking-tight leading-tight",
-      "h3_card": "text-2xl sm:text-3xl font-medium tracking-tight",
-      "body_large": "text-lg sm:text-xl font-light leading-relaxed opacity-90",
-      "body_base": "text-base font-light leading-relaxed opacity-80",
-      "overline": "text-xs sm:text-sm uppercase tracking-[0.2em] font-semibold text-[#C9A84C]"
+      "page_title": "text-2xl font-semibold tracking-tight text-[#0F172A]",
+      "section_title": "text-lg font-medium tracking-tight text-[#0F172A]",
+      "table_header": "text-xs font-semibold uppercase tracking-wider text-[#475569]",
+      "table_cell": "text-[13px] text-[#0F172A]",
+      "kpi_value": "text-3xl font-light tracking-tight text-[#0B1E3F]",
+      "kpi_label": "text-sm font-medium text-[#64748B]",
+      "pov_label": "text-xs font-medium text-[#64748B] uppercase tracking-wide",
+      "pov_value": "text-sm font-medium text-[#0F172A]"
     },
-    "implementation_notes": "Use 'font-serif' in Tailwind mapped to Cormorant Garamond. Headings must have tight tracking. Never center paragraphs; left-align body text. Use Gold for overlines."
-  },
-  "colors": {
-    "palette": {
-      "navy_base": "#0B1733",
-      "royal_blue": "#0020C2",
-      "gold_accent": "#C9A84C",
-      "cream_neutral": "#FFFEFB",
-      "white_pure": "#FFFFFF"
-    },
-    "surface_strategies": {
-      "hero_overlay": "bg-gradient-to-b from-[#0B1733]/70 via-[#0B1733]/40 to-[#0B1733]",
-      "glass_card_dark": "bg-[#0B1733]/60 backdrop-blur-xl border border-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.4)]",
-      "solid_card_cream": "bg-[#FFFEFB] text-[#0B1733] border border-[#0B1733]/10"
-    }
-  },
-  "layout_and_spacing": {
-    "spacing_scale": "Use generous vertical spacing: py-24, py-32 for sections. Gap-8 to gap-16 for grids.",
-    "grid_patterns": {
-      "capabilities": "Bento Grid (md:grid-cols-8 lg:grid-cols-12, varying spans like col-span-4 row-span-2 vs col-span-8 row-span-1)",
-      "use_cases": "Asymmetric sticky scroll layout (image sticky on one side, text scrolls on the other)"
-    }
-  },
-  "motion_and_interactions": {
-    "libraries_required": [
-      "framer-motion",
-      "react-fast-marquee",
-      "lucide-react"
-    ],
-    "patterns": {
-      "scroll_reveal": "Initial y: 40, opacity: 0 -> y: 0, opacity: 1, duration: 0.8s, ease: [0.22, 1, 0.36, 1]. Stagger children by 0.1s.",
-      "parallax": "Use Framer Motion useScroll hook to subtly translate background images on the Y axis.",
-      "hover": "Cards lift slightly (-translate-y-1) with inner border glowing (border-white/20 or border-[#C9A84C]/50)."
-    }
-  },
-  "page_specific_guidelines": {
-    "homepage": {
-      "hero": {
-        "layout": "Full-bleed absolute background image with cinematic gradient overlay. Content is bottom-aligned or optically centered.",
-        "tagline": "Use 'The Only AI for your organization, across applications, departments, integrations, reporting and analytics' prominently. (Drop 'powered by DigiTrans').",
-        "typography": "Massive serif H1. Cream/White text for contrast.",
-        "ctas": {
-          "primary": "Book a Demo (solid Gold bg, Navy text) - data-testid='hero-book-demo'",
-          "secondary_1": "Watch 90s Tour (ghost button, white text, glass hover) - data-testid='hero-watch-tour'",
-          "secondary_2": "Get the deck (link with gold arrow) - data-testid='hero-download-deck'"
-        }
-      },
-      "integrations": {
-        "layout": "Narrow horizontal band (py-12).",
-        "content": "react-fast-marquee showing logos: Oracle Fusion, Oracle EBS, Microsoft Dynamics 365, IFS.",
-        "style": "Logos should be grayscale/opacity-50, turning full color or Gold on hover. Text-based if actual SVG logos missing."
-      },
-      "stats_band": {
-        "layout": "3-column grid (grid-cols-1 md:grid-cols-3) gap-12.",
-        "content": "'3 days month-end close', '75% manual touchpoints removed', '24/7 autonomous execution'.",
-        "style": "Numbers in massive serif Gold (`text-6xl md:text-8xl`), description in Cream body text."
-      },
-      "capabilities": {
-        "layout": "Bento Grid (Cards of varying sizes).",
-        "content": "Reconciliation, Document, Compliance, Analytics, Automation.",
-        "style": "Dark glass cards with subtle royal blue glow on hover. Icons top-left, text bottom."
-      },
-      "use_cases": {
-        "layout": "Sticky Scrollytelling. Left col sticky (large image or abstract art), right col scrolls through 6 finance scenarios.",
-        "style": "Generous spacing. Each use case acts as a 'chapter' fading in."
-      },
-      "pricing_teaser": {
-        "layout": "High contrast inversion. Cream background (`bg-[#FFFEFB]`) section.",
-        "style": "Navy text. 'Book a Demo' CTA in Solid Navy. Creates visual tension before the footer."
-      },
-      "footer": {
-        "layout": "Massive padding (`pt-32 pb-12`).",
-        "style": "Dark navy background. Large 'VĀKU' wordmark. Links organized into 'Connects to', 'Company', 'Security'."
-      }
-    },
-    "other_marketing_pages": {
-      "shared_header": "Sticky nav with navy bg (`bg-[#0B1733]/90`), backdrop blur. Active link has gold accent.",
-      "products": "Focus on product-in-context. Use subtle 3D hover effects on product cards. Dark theme.",
-      "use_cases": "Editorial layout. Large quote pull-outs, rich photography mixed with UI elements.",
-      "partners": "Grid-heavy, technical, trust-oriented. White/Cream backgrounds to let partner logos breathe.",
-      "tour": "Immersive long-scroll. High use of video/gif placeholders, stepping through the product organically."
-    }
-  },
-  "media_and_images": {
-    "hero_background": {
-      "url": "https://images.unsplash.com/photo-1515703944563-dbcfbf121b3d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzMjV8MHwxfHNlYXJjaHwyfHxjaW5lbWF0aWMlMjBjb3Jwb3JhdGUlMjBhcmNoaXRlY3R1cmUlMjBkYXJrfGVufDB8fHx8MTc4MjU5MTgzN3ww&ixlib=rb-4.1.0&q=85",
-      "description": "Cinematic dark corporate architecture. Use absolute positioning with hero_overlay class over it."
-    },
-    "capabilities_abstract": {
-      "url": "https://images.unsplash.com/photo-1644088379091-d574269d422f?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Njd8MHwxfHNlYXJjaHwyfHxhYnN0cmFjdCUyMGRhdGElMjB2aXN1YWxpemF0aW9uJTIwbHV4dXJ5fGVufDB8fHx8MTc4MjU5MTgzN3ww&ixlib=rb-4.1.0&q=85",
-      "description": "Abstract blue data visualization. Use as subtle background inside the Bento Grid cards."
-    },
-    "use_cases_people": {
-      "url": "https://images.unsplash.com/photo-1714974528737-3e6c7e4d11af?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NzF8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjBmaW5hbmNlJTIwbWVldGluZyUyMGVsZWdhbnR8ZW58MHx8fHwxNzgyNTkxODM3fDA&ixlib=rb-4.1.0&q=85",
-      "description": "Elegant finance meeting. Use in the sticky section of the Use Cases block."
-    }
-  },
-  "instructions_to_main_agent": {
-    "critical_rules": [
-      "Do NOT use TypeScript (.tsx). Produce plain JavaScript (.jsx or .js) for all React components.",
-      "Ensure EXACT matches for data-testids: 'hero-book-demo', 'hero-watch-tour', 'hero-download-deck'.",
-      "REMOVE all instances of 'powered by DigiTrans'. Use ONLY the exact provided tagline.",
-      "Install required dependencies: 'framer-motion', 'react-fast-marquee'.",
-      "Use Shadcn UI for forms, dialogues, and complex interactions, but stick to raw Tailwind for fluid, asymmetric, and creative marketing layouts (Hero, Bento Grid).",
-      "Ensure high contrast ratios; text over the hero image MUST use the dark overlay strategy provided."
+    "rules": [
+      "ALL financial and numeric data MUST use 'font-tabular-nums'",
+      "Headings should be compact to save vertical space for data grids",
+      "Line height for tables should be tight ('leading-tight' or 'leading-none')"
     ]
-  }
+  },
+  "spacing_and_layout": {
+    "philosophy": "Dense & Functional. Maximize screen real estate for 36-month grids.",
+    "page_structure": {
+      "sidebar": "w-64 flex-shrink-0 bg-[#0B1E3F]",
+      "main_area": "flex-1 flex flex-col min-w-0 bg-[#F8F9FA] h-screen overflow-hidden",
+      "header_area": "flex-none bg-white border-b border-slate-200",
+      "content_area": "flex-1 overflow-auto p-4 md:p-6 w-full"
+    },
+    "header_layout": {
+      "top_bar": "flex items-center justify-between px-6 py-4",
+      "pov_bar": "flex items-center gap-4 px-6 py-2 bg-slate-50 border-t border-slate-200 overflow-x-auto scrollbar-hide"
+    },
+    "grid_system": {
+      "kpi_dashboard": "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4",
+      "form_layout": "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
+    },
+    "radii": "rounded-sm (Maximum 4px/0.25rem). Avoid highly rounded corners; keep it rigid and professional.",
+    "shadows": "shadow-sm. Avoid large diffuse shadows; use 1px borders instead for definition."
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-[#0B1E3F] hover:bg-[#172E5D] text-white rounded-sm px-4 py-2 text-sm font-medium transition-colors focus:ring-2 focus:ring-[#C8A24B] focus:ring-offset-1",
+      "secondary": "bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-sm px-4 py-2 text-sm font-medium transition-colors",
+      "tertiary": "bg-transparent hover:bg-slate-100 text-slate-600 rounded-sm px-3 py-1.5 text-sm font-medium transition-colors",
+      "icon_action": "p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-sm"
+    },
+    "cards": {
+      "default": "bg-white border border-slate-200 rounded-sm shadow-sm",
+      "kpi": "bg-white border-l-4 border-l-[#0B1E3F] border-y border-r border-slate-200 p-4 rounded-r-sm shadow-sm flex flex-col gap-1"
+    },
+    "inputs": {
+      "default": "border-slate-300 rounded-sm text-sm focus:border-[#0B1E3F] focus:ring-1 focus:ring-[#0B1E3F]",
+      "pov_select": "h-8 py-1 px-2 text-sm border-transparent hover:border-slate-300 bg-transparent hover:bg-white focus:bg-white focus:border-[#0B1E3F] focus:ring-1 focus:ring-[#0B1E3F] rounded-sm transition-all"
+    },
+    "tabs": {
+      "list": "border-b border-slate-200 w-full flex gap-6 px-6",
+      "trigger": "h-auto py-3 px-1 text-sm font-medium text-slate-500 border-b-2 border-transparent hover:text-slate-700 data-[state=active]:border-[#0B1E3F] data-[state=active]:text-[#0B1E3F] rounded-none bg-transparent"
+    },
+    "status_chip": "inline-flex items-center px-2 py-0.5 rounded-sm text-xs font-medium border"
+  },
+  "epbcs_specific_patterns": {
+    "sidebar_menu": {
+      "container": "flex flex-col gap-1 py-4",
+      "group_title": "px-4 py-2 text-xs font-semibold text-slate-400 uppercase tracking-wider",
+      "item": "flex items-center gap-3 px-4 py-2 text-sm text-slate-300 hover:bg-white/5 hover:text-white transition-colors cursor-pointer",
+      "item_active": "flex items-center gap-3 px-4 py-2 text-sm text-white bg-white/10 border-l-2 border-[#C8A24B] cursor-default",
+      "sub_item": "pl-10 py-1.5 text-xs text-slate-400 hover:text-white transition-colors"
+    },
+    "financial_grids": {
+      "container": "relative overflow-auto border border-slate-200 bg-white rounded-sm w-full max-h-[calc(100vh-280px)]",
+      "table": "min-w-max w-full border-collapse text-left",
+      "th": "sticky top-0 bg-[#F1F5F9] border-b border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 uppercase tracking-wider z-20 whitespace-nowrap",
+      "td": "border-b border-slate-100 px-3 py-1.5 text-[13px] text-slate-700 whitespace-nowrap",
+      "td_numeric": "text-right font-tabular-nums",
+      "sticky_col_1": "sticky left-0 bg-white border-r border-slate-200 z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)] font-medium text-slate-900 min-w-[200px]",
+      "sticky_col_1_header": "sticky left-0 top-0 z-30 bg-[#F1F5F9] border-r border-b border-slate-200",
+      "editable_cell": "bg-transparent border border-transparent hover:border-slate-300 focus:border-[#C8A24B] focus:bg-[#FFFBEB] focus:ring-1 focus:ring-[#C8A24B] outline-none rounded-sm px-1 py-0.5 w-full text-right transition-all",
+      "row_hover": "hover:bg-[#F8FAFC] transition-colors"
+    },
+    "pov_toolbar": {
+      "layout": "flex items-center divide-x divide-slate-200",
+      "item": "flex flex-col px-4 first:pl-0",
+      "label": "text-[10px] uppercase font-bold tracking-wider text-slate-500 mb-0.5",
+      "value_trigger": "flex items-center gap-1 text-sm font-semibold text-[#0B1E3F] hover:text-[#C8A24B] cursor-pointer transition-colors"
+    }
+  },
+  "icons": {
+    "library": "@phosphor-icons/react",
+    "weight": "regular",
+    "usage": {
+      "sidebar": "size 18px",
+      "buttons": "size 16px, placed to the left of text",
+      "actions": "size 16px, embedded in inputs or table cells"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Install Phosphor Icons: yarn add @phosphor-icons/react",
+    "Replace the current large 'PageHeader' with a compact, executive-style header. Move secondary info (like the 6-dropdown POV selector) into a sticky, horizontal POV Toolbar (border-t/border-b) immediately below the main title/actions.",
+    "Convert all tables/grids to use strict enterprise constraints: `min-w-max`, `sticky top-0` for headers, `sticky left-0` for row descriptors, `font-tabular-nums` for data, right-alignment for numerical data.",
+    "Implement 'editable cell' visuals on spreadsheet tables: slightly yellow/off-white background on focus or a subtle border to indicate plannable months vs actuals.",
+    "Convert rounded-xl/lg styles to rounded-sm across the module to achieve a rigid, professional 'Oracle EPM/Workday' aesthetic.",
+    "Update sidebar menu to dark navy (#0B1E3F) and refine active states using a thin Gold (#C8A24B) left border and white text.",
+    "Add 'data-testid' to ALL interactive elements (POV dropdowns, export buttons, table row edit inputs, approval chips).",
+    "Ensure 'Export to Excel', 'Sync', and primary action buttons (Save/Submit) are top-right aligned in the compact header.",
+    "Apply 'Control Room' grid strategy for dashboards (gap-4, minimal padding, sharp edges, full data utilization)."
+  ]
 }

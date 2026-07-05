@@ -140,6 +140,7 @@ export default function AppLayout({ children }) {
   const [p2pOpen, toggleP2p] = useGroup("p2p");
   const [epmOpen, toggleEpm] = useGroup("epm");
   const [epbcsOpen, toggleEpbcs] = useGroup("epbcs");
+  const [reportingOpen, toggleReporting] = useGroup("reporting");
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
   const closeMobile = () => setMobileOpen(false);
@@ -401,6 +402,43 @@ export default function AppLayout({ children }) {
                       </div>
                     );
                   })}
+                </div>
+              )}
+            </div>
+            )}
+
+            {/* Reporting Agent group */}
+            {canSee("reporting_agent") && (
+            <div className="pt-4 mt-2 border-t border-white/10" data-testid="reporting-group">
+              <button
+                onClick={toggleReporting}
+                data-testid="reporting-group-toggle"
+                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 hover:text-white"
+              >
+                <span className="flex items-center gap-2">
+                  <FileText size={14} weight="fill" className="text-amber-400" /> Reporting Agent
+                </span>
+                <CaretDown size={12} weight="bold" className={`transition-transform ${reportingOpen ? "" : "-rotate-90"}`} />
+              </button>
+              {reportingOpen && (
+                <div className="mt-1 space-y-0.5">
+                  {[
+                    ["catalog", "Report Catalog", ListBullets],
+                    ["queries", "Report Queries", Database],
+                    ["connection", "Fusion Connection", PlugsConnected],
+                  ].map(([key, label, Icon]) => (
+                    <NavLink key={key} to={`/reporting/${key}`}
+                      data-testid={`nav-reporting-${key}`} onClick={closeMobile}
+                      className={({ isActive }) =>
+                        `flex items-center gap-3 px-3 py-2.5 text-[13px] font-medium transition-colors mx-2 border-l-2 ${
+                          isActive
+                            ? "border-[#C8A24B] bg-white/[0.08] text-white"
+                            : "border-transparent text-gray-300 hover:bg-white/[0.06] hover:text-white"
+                        }`}>
+                      <Icon size={16} weight="bold" />
+                      <span>{label}</span>
+                    </NavLink>
+                  ))}
                 </div>
               )}
             </div>

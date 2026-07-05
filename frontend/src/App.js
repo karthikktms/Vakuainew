@@ -24,6 +24,7 @@ import VakuaiDataExplorerPage from "@/pages/admin/VakuaiDataExplorerPage";
 import P2PCompliancePage from "@/pages/p2p/P2PCompliancePage";
 import EpmPage from "@/pages/epm/EpmPage";
 import EpbcsPage from "@/pages/epbcs/EpbcsPage";
+import ReportingPage from "@/pages/reporting/ReportingPage";
 import AlmDashboardPage from "@/pages/alm/AlmDashboardPage";
 import AssetsMapPage from "@/pages/alm/AssetsMapPage";
 import { FinanceBssPage, RevenueAssurancePage, SpectrumPage, SlicingPage } from "@/pages/telecom/TelecomPages";
@@ -97,6 +98,8 @@ export default function App() {
             <Route path="/planning" element={<Protected><EpbcsPage /></Protected>} />
             <Route path="/planning/:section" element={<Protected><EpbcsPage /></Protected>} />
             <Route path="/planning/:section/:sub" element={<Protected><EpbcsPage /></Protected>} />
+            <Route path="/reporting" element={<Protected><ReportingPage /></Protected>} />
+            <Route path="/reporting/:section" element={<Protected><ReportingPage /></Protected>} />
             <Route path="/admin/llm-settings" element={<Protected><LlmSettingsPage /></Protected>} />
             <Route path="/alm/dashboard" element={<Protected><AlmDashboardPage /></Protected>} />
             <Route path="/alm/map" element={<Protected><AssetsMapPage /></Protected>} />

@@ -344,6 +344,10 @@ async def _init_db():
             {"allowed_menus": {"$exists": True}},
             {"$addToSet": {"allowed_menus": "epbcs"}},
         )
+        await db.users.update_many(
+            {"allowed_menus": {"$exists": True}},
+            {"$addToSet": {"allowed_menus": "reporting_agent"}},
+        )
     except Exception as e:
         log.warning("Menu key backfill skipped: %s", e)
 
@@ -477,6 +481,7 @@ from routes.marketing import register_marketing_routes  # noqa: E402
 from routes.p2p_compliance import register as register_p2p  # noqa: E402
 from routes.epm import register as register_epm  # noqa: E402
 from routes.epbcs import register as register_epbcs  # noqa: E402
+from routes.reporting_agent import register as register_reporting  # noqa: E402
 
 LOADED_MODULES: set[str] = set()
 _erp_tick_fn = None  # populated by erp_agents.register, used by the scheduler background task
@@ -504,6 +509,11 @@ _safe_register("epm", register_epm, api, db, get_current_user, new_id=new_id,
                oracle_user=os.environ.get("ORACLE_FUSION_USERNAME", ""),
                oracle_pass=os.environ.get("ORACLE_FUSION_PASSWORD", ""))
 _safe_register("epbcs", register_epbcs, api, db, get_current_user, new_id=new_id)
+_safe_register("reporting", register_reporting, api, db, get_current_user,
+               jwt_secret=JWT_SECRET,
+               oracle_base=os.environ.get("ORACLE_FUSION_BASE_URL", "").rstrip("/"),
+               oracle_user=os.environ.get("ORACLE_FUSION_USERNAME", ""),
+               oracle_pass=os.environ.get("ORACLE_FUSION_PASSWORD", ""))
 _safe_register("telecom", register_telecom, api, db, get_current_user, iso=iso, now_utc=now_utc)
 _erp_tick_fn = _safe_register(
     "erp_agents", register_erp_agents,

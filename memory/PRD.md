@@ -451,3 +451,7 @@ tied to EPM. All Fusion calls over SOAP PublicReportService / CatalogService v2.
 - P1: LOV dropdowns for report parameters (Menu UIType) via getReportParameters value lists
 - P1: Schedule/email report runs
 - P2: Global command palette (Ctrl+K) across modules
+
+### LOV dropdowns for report parameters (DONE, self-tested live, June 2026)
+- get_report_parameters now parses listOfParamNameValues properly: lovLabels+values zipped into `lov:[{label,value}]` per param (e.g. "201 Ledger" → ledger ID).
+- ReportRunner renders: single Menu → select with "— select —"; multi Menu → native multi-select (size 5); non-LOV multi → comma-split text. Empty params omitted from run payload.

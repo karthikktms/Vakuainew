@@ -31,8 +31,16 @@ export const ReportRunner = ({ path, name }) => {
   const run = async () => {
     setRunning(true);
     try {
+      const payload = {};
+      (params || []).forEach((p) => {
+        const v = values[p.name];
+        if (v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0)) return;
+        if (Array.isArray(v)) payload[p.name] = v;
+        else if (p.multi_values && !p.lov?.length) payload[p.name] = String(v).split(",").map((s) => s.trim()).filter(Boolean);
+        else payload[p.name] = v;
+      });
       const res = await api.post("/reporting/report/run",
-        { path, format: fmt, parameters: values }, { responseType: "blob", timeout: 240000 });
+        { path, format: fmt, parameters: payload }, { responseType: "blob", timeout: 240000 });
       const url = URL.createObjectURL(res.data);
       const a = document.createElement("a");
       const cd = res.headers["content-disposition"] || "";
@@ -70,16 +78,51 @@ export const ReportRunner = ({ path, name }) => {
       )}
       {params !== null && params.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
-          {params.map((p) => (
-            <Field key={p.name} label={`${p.label || p.name}${p.multi_values ? " (comma-sep)" : ""}`}>
-              <Input
-                data-testid={`runner-param-${p.name}`}
-                placeholder={p.data_type || "value"}
-                value={values[p.name] ?? ""}
-                onChange={(e) => setValues((v) => ({ ...v, [p.name]: e.target.value }))}
-              />
-            </Field>
-          ))}
+          {params.map((p) => {
+            const hasLov = (p.lov || []).length > 0;
+            if (hasLov && p.multi_values) {
+              const sel = Array.isArray(values[p.name]) ? values[p.name] : [];
+              return (
+                <Field key={p.name} label={`${p.label || p.name} (multi — ${sel.length ? `${sel.length} selected` : "all"})`}>
+                  <select multiple size={5} data-testid={`runner-param-${p.name}`}
+                    className="w-full border border-slate-300 px-2 py-1.5 text-[12px] bg-white rounded-sm focus:border-[#0B1E3F] focus:ring-1 focus:ring-[#0B1E3F] outline-none"
+                    value={sel}
+                    onChange={(e) => {
+                      const picked = Array.from(e.target.selectedOptions).map((o) => o.value);
+                      setValues((v) => ({ ...v, [p.name]: picked }));
+                    }}>
+                    {p.lov.map((o, i) => (
+                      <option key={`${o.value}-${i}`} value={o.value}>{o.label}</option>
+                    ))}
+                  </select>
+                </Field>
+              );
+            }
+            if (hasLov) {
+              return (
+                <Field key={p.name} label={p.label || p.name}>
+                  <Select data-testid={`runner-param-${p.name}`}
+                    value={values[p.name] ?? ""}
+                    onChange={(e) => setValues((v) => ({ ...v, [p.name]: e.target.value }))}>
+                    <option value="">— select —</option>
+                    {p.lov.map((o, i) => (
+                      <option key={`${o.value}-${i}`} value={o.value}>{o.label}</option>
+                    ))}
+                  </Select>
+                </Field>
+              );
+            }
+            return (
+              <Field key={p.name} label={`${p.label || p.name}${p.multi_values ? " (comma-sep)" : ""}`}>
+                <Input
+                  data-testid={`runner-param-${p.name}`}
+                  placeholder={p.data_type || "value"}
+                  value={values[p.name] ?? ""}
+                  onChange={(e) => setValues((v) => ({ ...v, [p.name]: e.target.value }))}
+                />
+              </Field>
+            );
+          })}
         </div>
       )}
       {params !== null && params.length === 0 && !loadErr && (

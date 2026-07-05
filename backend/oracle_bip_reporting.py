@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 import httpx
 from fastapi import HTTPException
 
-from oracle_bip_catalog import _soap_get_folder, _parse_items, _SOAP_NS
+from oracle_bip_catalog import _soap_get_folder, _SOAP_NS
 from oracle_epm_client import _VERIFY_ORACLE_SSL
 
 _CAT_NS = "http://xmlns.oracle.com/oxp/service/v2"
@@ -126,24 +126,48 @@ async def get_report_parameters(base_url: str, path: str, user: str, pwd: str) -
       <pub:password>{_esc(pwd)}</pub:password>
     </pub:getReportParameters>"""
     xml_text = await _public_service_call(base_url, body, user, pwd, timeout=60)
-    params = []
-    for it in _parse_items(xml_text):
-        if not it.get("name"):
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return []
+    params, seen = [], set()
+    for el in root.iter():
+        if el.tag.rsplit("}", 1)[-1] != "listOfParamNameValues":
             continue
-        params.append({
-            "name": it.get("name", ""),
-            "label": it.get("label") or it.get("name", ""),
-            "data_type": it.get("dataType", ""),
-            "default_value": it.get("defaultValue", ""),
-            "multi_values": (it.get("multiValuesAllowed", "") or "").lower() == "true",
-            "ui_type": it.get("UIType", ""),
-        })
-    seen, out = set(), []
-    for p in params:
-        if p["name"] not in seen:
-            seen.add(p["name"])
-            out.append(p)
-    return out
+        for item in list(el):
+            d, lov_labels, lov_values = {}, [], []
+            for child in item:
+                tag = child.tag.rsplit("}", 1)[-1]
+                if tag == "lovLabels":
+                    lov_labels = [(c.text or "").strip() for c in child]
+                elif tag == "values":
+                    lov_values = [(c.text or "").strip() for c in child]
+                else:
+                    d[tag] = (child.text or "").strip()
+            name = d.get("name", "")
+            if not name or name in seen:
+                continue
+            seen.add(name)
+            ui_type = d.get("UIType", "")
+            if lov_labels and len(lov_labels) == len(lov_values):
+                lov = [{"label": l, "value": v} for l, v in zip(lov_labels, lov_values)]
+            elif lov_labels:
+                lov = [{"label": l, "value": l} for l in lov_labels]
+            else:
+                lov = []
+            default = d.get("defaultValue", "")
+            if not default and not lov and len(lov_values) == 1:
+                default = lov_values[0]
+            params.append({
+                "name": name,
+                "label": d.get("label") or name,
+                "data_type": d.get("dataType", ""),
+                "default_value": default,
+                "multi_values": (d.get("multiValuesAllowed", "") or "").lower() == "true",
+                "ui_type": ui_type,
+                "lov": lov,
+            })
+    return params
 
 
 def _param_xml(parameters: dict) -> str:

@@ -470,3 +470,18 @@ fills LOVs, prepares run plan.
 - Requires a catalog scan first (needs_scan reply if index empty).
 - Verified live: single-turn (201 Ledger/May-26/xlsx resolved correctly), multi-turn ("same but for
   June 2026 as PDF" kept ledger, switched period+format), UI render + history restore.
+
+### Reporting Agent — AI report analysis in chat (DONE, self-tested live, June 2026)
+"Run & Summarize" button on AI proposal cards → POST /api/reporting/ai/analyze {path, name, parameters,
+session_id}: runs report in best data format, converts to text, LLM (LLM_DEFAULTS.insights) produces
+{headline, bullets, top_items} → AnalysisCard in chat, persisted to session.
+- Format discovery: get_report_definition (SOAP getReportDefinition) returns parameters + allowed
+  formats + default_format. /reporting/report/parameters now returns formats; ReportRunner dropdown
+  restricted to allowed formats; AI proposal format validated against allowed.
+- output_to_text converts csv/xml/html (strip), xlsx (openpyxl), excel .xls (xlrd — newly added dep).
+  Analysis format preference: csv > xml > xlsx > excel > html.
+- run_report no longer rejects unknown formats (pptx/docx added; octet-stream fallback).
+- Verified live: Balance Sheet Report (MHI Ledger, Dec-25) → real variance analysis (retained earnings
+  -87%, equity -65.8% YoY). Known Fusion-side quirks (not our bugs): 'GL Balance and YTD Report' fails
+  with ORA-01427 (report SQL bug, fails in Fusion UI too); 'XXMHI Trail Balance Report' has fragile
+  date parsing; very heavy reports may exceed the ~100s ingress limit (future: background job + poll).

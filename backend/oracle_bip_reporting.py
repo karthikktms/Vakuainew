@@ -27,6 +27,8 @@ FORMAT_CONTENT_TYPES = {
     "html": ("text/html", "html"),
     "xml":  ("application/xml", "xml"),
     "rtf":  ("application/rtf", "rtf"),
+    "pptx": ("application/vnd.openxmlformats-officedocument.presentationml.presentation", "pptx"),
+    "docx": ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"),
 }
 
 
@@ -115,24 +117,10 @@ async def _public_service_call(base_url: str, body: str, user: str, pwd: str,
     return r.text
 
 
-async def get_report_parameters(base_url: str, path: str, user: str, pwd: str) -> list[dict]:
-    body = f"""<pub:getReportParameters>
-      <pub:reportRequest>
-        <pub:attributeFormat>xml</pub:attributeFormat>
-        <pub:reportAbsolutePath>{_esc(path)}</pub:reportAbsolutePath>
-        <pub:sizeOfDataChunkDownload>-1</pub:sizeOfDataChunkDownload>
-      </pub:reportRequest>
-      <pub:userID>{_esc(user)}</pub:userID>
-      <pub:password>{_esc(pwd)}</pub:password>
-    </pub:getReportParameters>"""
-    xml_text = await _public_service_call(base_url, body, user, pwd, timeout=60)
-    try:
-        root = ET.fromstring(xml_text)
-    except ET.ParseError:
-        return []
+def _parse_params(root: ET.Element) -> list[dict]:
     params, seen = [], set()
     for el in root.iter():
-        if el.tag.rsplit("}", 1)[-1] != "listOfParamNameValues":
+        if el.tag.rsplit("}", 1)[-1] not in ("listOfParamNameValues", "reportParameterNameValues"):
             continue
         for item in list(el):
             d, lov_labels, lov_values = {}, [], []
@@ -148,7 +136,6 @@ async def get_report_parameters(base_url: str, path: str, user: str, pwd: str) -
             if not name or name in seen:
                 continue
             seen.add(name)
-            ui_type = d.get("UIType", "")
             if lov_labels and len(lov_labels) == len(lov_values):
                 lov = [{"label": l, "value": v} for l, v in zip(lov_labels, lov_values)]
             elif lov_labels:
@@ -164,10 +151,86 @@ async def get_report_parameters(base_url: str, path: str, user: str, pwd: str) -
                 "data_type": d.get("dataType", ""),
                 "default_value": default,
                 "multi_values": (d.get("multiValuesAllowed", "") or "").lower() == "true",
-                "ui_type": ui_type,
+                "ui_type": d.get("UIType", ""),
                 "lov": lov,
             })
     return params
+
+
+async def get_report_parameters(base_url: str, path: str, user: str, pwd: str) -> list[dict]:
+    body = f"""<pub:getReportParameters>
+      <pub:reportRequest>
+        <pub:attributeFormat>xml</pub:attributeFormat>
+        <pub:reportAbsolutePath>{_esc(path)}</pub:reportAbsolutePath>
+        <pub:sizeOfDataChunkDownload>-1</pub:sizeOfDataChunkDownload>
+      </pub:reportRequest>
+      <pub:userID>{_esc(user)}</pub:userID>
+      <pub:password>{_esc(pwd)}</pub:password>
+    </pub:getReportParameters>"""
+    xml_text = await _public_service_call(base_url, body, user, pwd, timeout=60)
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return []
+    return _parse_params(root)
+
+
+async def get_report_definition(base_url: str, path: str, user: str, pwd: str) -> dict:
+    """Returns {parameters, formats, default_format} via getReportDefinition."""
+    body = f"""<pub:getReportDefinition>
+      <pub:reportAbsolutePath>{_esc(path)}</pub:reportAbsolutePath>
+      <pub:userID>{_esc(user)}</pub:userID>
+      <pub:password>{_esc(pwd)}</pub:password>
+    </pub:getReportDefinition>"""
+    xml_text = await _public_service_call(base_url, body, user, pwd, timeout=60)
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return {"parameters": [], "formats": [], "default_format": "pdf"}
+    formats, default_format = [], ""
+    for el in root.iter():
+        tag = el.tag.rsplit("}", 1)[-1]
+        if tag == "defaultOutputFormat":
+            default_format = (el.text or "").strip().lower()
+        elif tag == "templateFormatValue":
+            v = (el.text or "").strip().lower()
+            if v and v not in formats:
+                formats.append(v)
+    if default_format and default_format not in formats and formats:
+        default_format = formats[0]
+    return {"parameters": _parse_params(root), "formats": formats,
+            "default_format": default_format or (formats[0] if formats else "pdf")}
+
+
+def output_to_text(blob: bytes, fmt: str) -> str:
+    """Convert a report output blob into plain text for LLM analysis."""
+    if fmt in ("csv", "xml", "html"):
+        text = blob.decode("utf-8", errors="replace")
+        if fmt == "html":
+            text = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", text, flags=re.S | re.I)
+            text = re.sub(r"<[^>]+>", " ", text)
+            text = re.sub(r"[ \t]{2,}", " ", text)
+        return text
+    if fmt == "xlsx":
+        from openpyxl import load_workbook
+        wb = load_workbook(io.BytesIO(blob), read_only=True, data_only=True)
+        lines = []
+        for ws in wb.worksheets[:2]:
+            for i, row in enumerate(ws.iter_rows(values_only=True)):
+                if i >= 500:
+                    break
+                lines.append(",".join("" if c is None else str(c) for c in row))
+        return "\n".join(lines)
+    if fmt == "excel":
+        import xlrd
+        wb = xlrd.open_workbook(file_contents=blob)
+        lines = []
+        for sh in wb.sheets()[:2]:
+            for i in range(min(sh.nrows, 500)):
+                lines.append(",".join(
+                    "" if c.value is None else str(c.value) for c in sh.row(i)))
+        return "\n".join(lines)
+    raise HTTPException(400, f"Cannot extract analyzable data from '{fmt}' output")
 
 
 def _param_xml(parameters: dict) -> str:
@@ -191,8 +254,7 @@ async def run_report(base_url: str, path: str, user: str, pwd: str,
                      fmt: str = "pdf", parameters: dict | None = None) -> tuple[bytes, str, str]:
     """Execute a BIP report. Returns (bytes, content_type, extension)."""
     fmt = (fmt or "pdf").lower()
-    if fmt not in FORMAT_CONTENT_TYPES:
-        raise HTTPException(400, f"Unsupported format '{fmt}'. Use one of {list(FORMAT_CONTENT_TYPES)}")
+    default_ct, ext = FORMAT_CONTENT_TYPES.get(fmt, ("application/octet-stream", fmt))
     body = f"""<pub:runReport>
       <pub:reportRequest>
         <pub:attributeFormat>{fmt}</pub:attributeFormat>
@@ -209,7 +271,6 @@ async def run_report(base_url: str, path: str, user: str, pwd: str,
         raise HTTPException(502, "BIP runReport returned no report bytes")
     blob = base64.b64decode(m.group(1).strip())
     ct = re.search(r"<[^>]*reportContentType[^>]*>(.*?)</[^>]*reportContentType>", xml_text, re.S)
-    default_ct, ext = FORMAT_CONTENT_TYPES[fmt]
     content_type = (ct.group(1).strip() if ct and ct.group(1).strip() else default_ct)
     return blob, content_type, ext
 

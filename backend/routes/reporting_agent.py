@@ -12,9 +12,10 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Response
 from oracle_epm_client import _fernet, _dec
 from oracle_bip_reporting import (
     soap_folder, classify_item, walk_catalog,
-    get_report_parameters, run_report, download_object, extract_sql_queries,
+    get_report_definition, output_to_text,
+    run_report, download_object, extract_sql_queries,
 )
-from reporting_ai import pick_report, fill_params, resolve_hints
+from reporting_ai import pick_report, fill_params, resolve_hints, trim_csv, summarize_output
 
 
 def _tid(user: dict) -> str:
@@ -117,7 +118,9 @@ def register(api: APIRouter, db, get_current_user, *,
     @api.get("/reporting/report/parameters")
     async def report_parameters(path: str, user: dict = Depends(get_current_user)):
         base, u, p = await _conn(user)
-        return {"path": path, "parameters": await get_report_parameters(base, path, u, p)}
+        d = await get_report_definition(base, path, u, p)
+        return {"path": path, "parameters": d["parameters"],
+                "formats": d["formats"], "default_format": d["default_format"]}
 
     @api.post("/reporting/report/run")
     async def execute_report(body: dict = Body(...), user: dict = Depends(get_current_user)):
@@ -200,7 +203,8 @@ def register(api: APIRouter, db, get_current_user, *,
                 reply = f"I picked a report path that isn't in the index ({path}). Please rephrase."
             else:
                 base, u, p = await _conn(user)
-                params = await get_report_parameters(base, rpt["path"], u, p)
+                rdef = await get_report_definition(base, rpt["path"], u, p)
+                params = rdef["parameters"]
                 filled = await fill_params(emergent_key, rpt["name"], params, history, message)
                 payload, display, unresolved = resolve_hints(filled.get("param_hints") or {}, params)
                 extra = filled.get("reply") or ""
@@ -209,9 +213,12 @@ def register(api: APIRouter, db, get_current_user, *,
                 if unresolved:
                     misses = ", ".join(f"{m['hint']} ({m['label']})" for m in unresolved)
                     reply += f" I couldn't match: {misses} — pick them manually below."
+                fmt = (picked.get("format") or "pdf").lower()
+                if rdef["formats"] and fmt not in rdef["formats"]:
+                    fmt = rdef["default_format"]
                 proposal = {
                     "path": rpt["path"], "name": rpt["name"],
-                    "format": (picked.get("format") or "pdf").lower(),
+                    "format": fmt,
                     "values": payload, "resolved": display, "unresolved": unresolved,
                 }
 
@@ -224,3 +231,40 @@ def register(api: APIRouter, db, get_current_user, *,
             {"tenant_id": _tid(user), "user_id": user["id"], "session_id": sess["session_id"]},
             {"$set": {"messages": history[-40:], "updated_at": _iso_now()}}, upsert=True)
         return {"session_id": sess["session_id"], "reply": reply, "proposal": proposal}
+
+    @api.post("/reporting/ai/analyze")
+    async def ai_analyze(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        path = (body.get("path") or "").strip()
+        if not path:
+            raise HTTPException(400, "path is required")
+        if not emergent_key:
+            raise HTTPException(400, "LLM key not configured")
+        name = body.get("name") or path.rsplit("/", 1)[-1]
+        parameters = body.get("parameters") or {}
+        base, u, p = await _conn(user)
+        rdef = await get_report_definition(base, path, u, p)
+        candidates = [f for f in ("csv", "xml", "xlsx", "excel", "html")
+                      if not rdef["formats"] or f in rdef["formats"]]
+        if not candidates:
+            raise HTTPException(
+                400, f"This report only outputs {', '.join(rdef['formats'])} — "
+                     "no data-friendly format available for analysis.")
+        fmt = candidates[0]
+        blob, _, _ = await run_report(base, path, u, p, fmt=fmt, parameters=parameters)
+        text = output_to_text(blob, fmt)
+        rows = max(0, len(text.splitlines()) - 1)
+        snippet, truncated = trim_csv(text)
+        params_desc = ", ".join(
+            f"{k}={','.join(v) if isinstance(v, list) else v}" for k, v in parameters.items())
+        analysis = await summarize_output(emergent_key, name, params_desc, snippet, truncated)
+        analysis.update({"rows": rows, "truncated": truncated, "report": name})
+
+        sess = await _session(user, body.get("session_id"))
+        history = sess.get("messages", []) + [
+            {"role": "assistant", "text": analysis["headline"], "analysis": analysis},
+        ]
+        await db.reporting_ai_sessions.update_one(
+            {"tenant_id": _tid(user), "user_id": user["id"], "session_id": sess["session_id"]},
+            {"$set": {"messages": history[-40:], "updated_at": _iso_now()}}, upsert=True)
+        return {"session_id": sess["session_id"], "reply": analysis["headline"],
+                "analysis": analysis}

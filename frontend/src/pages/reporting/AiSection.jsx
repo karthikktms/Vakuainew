@@ -10,7 +10,45 @@ const SUGGESTIONS = [
   "P&L report for FY 2026",
 ];
 
-const ProposalCard = ({ proposal }) => (
+const AnalysisCard = ({ analysis }) => (
+  <div className="mt-3 border border-slate-200 bg-white" data-testid="ai-analysis-card">
+    <div className="flex items-center gap-2 px-4 py-2.5 bg-[#0B1E3F] text-white">
+      <Sparkle size={15} weight="fill" className="text-[#C8A24B]" />
+      <span className="text-[12px] font-semibold tracking-wide flex-1 truncate">
+        AI Analysis — {analysis.report}
+      </span>
+      <span className="text-[10px] text-gray-300">
+        {analysis.rows?.toLocaleString?.() ?? analysis.rows} rows{analysis.truncated ? " (sampled)" : ""}
+      </span>
+    </div>
+    <div className="p-4">
+      <p className="text-[14px] font-semibold text-[#0F172A] leading-snug" data-testid="ai-analysis-headline">
+        {analysis.headline}
+      </p>
+      {(analysis.bullets || []).length > 0 && (
+        <ul className="mt-3 space-y-1.5">
+          {analysis.bullets.map((b, i) => (
+            <li key={i} className="flex gap-2 text-[12.5px] text-slate-700 leading-relaxed">
+              <span className="text-[#C8A24B] font-bold flex-none">—</span>{b}
+            </li>
+          ))}
+        </ul>
+      )}
+      {(analysis.top_items || []).length > 0 && (
+        <div className="mt-4 border-t border-slate-100 pt-3 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
+          {analysis.top_items.map((t, i) => (
+            <div key={i} className="flex justify-between gap-3 text-[12px]">
+              <span className="text-slate-500 truncate">{t.label}</span>
+              <span className="font-semibold text-[#0B1E3F] whitespace-nowrap">{t.value}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  </div>
+);
+
+const ProposalCard = ({ proposal, onAnalyze }) => (
   <div className="mt-3 border border-slate-200 bg-white" data-testid="ai-proposal-card">
     <div className="flex items-center gap-2 px-4 py-2.5 bg-[#0B1E3F] text-white">
       <FileText size={15} weight="bold" className="text-[#C8A24B]" />
@@ -31,7 +69,8 @@ const ProposalCard = ({ proposal }) => (
     )}
     <div className="p-4">
       <ReportRunner path={proposal.path} name={proposal.name}
-        initialValues={proposal.values} initialFormat={proposal.format} />
+        initialValues={proposal.values} initialFormat={proposal.format}
+        onAnalyze={onAnalyze} />
     </div>
   </div>
 );
@@ -41,6 +80,7 @@ export default function AiSection() {
   const [sessionId, setSessionId] = React.useState("");
   const [input, setInput] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [analyzing, setAnalyzing] = React.useState(false);
   const endRef = React.useRef(null);
 
   React.useEffect(() => {
@@ -70,6 +110,22 @@ export default function AiSection() {
       setMessages((m) => [...m, { role: "assistant", text: err }]);
       toast.error(err);
     } finally { setBusy(false); }
+  };
+
+  const analyze = async (proposal, parameters) => {
+    if (analyzing) return;
+    setAnalyzing(true);
+    try {
+      const r = await api.post("/reporting/ai/analyze",
+        { path: proposal.path, name: proposal.name, parameters, session_id: sessionId },
+        { timeout: 300000 });
+      setSessionId(r.data.session_id);
+      setMessages((m) => [...m, { role: "assistant", text: r.data.reply, analysis: r.data.analysis }]);
+    } catch (e) {
+      const err = e?.response?.data?.detail || "Report analysis failed — please try again.";
+      setMessages((m) => [...m, { role: "assistant", text: err }]);
+      toast.error(err);
+    } finally { setAnalyzing(false); }
   };
 
   const clear = async () => {
@@ -111,7 +167,13 @@ export default function AiSection() {
                     {m.text}
                   </div>
                 </div>
-                {m.proposal && <div className="ml-6"><ProposalCard proposal={m.proposal} /></div>}
+                {m.proposal && (
+                  <div className="ml-6">
+                    <ProposalCard proposal={m.proposal}
+                      onAnalyze={(vals) => analyze(m.proposal, vals)} />
+                  </div>
+                )}
+                {m.analysis && <div className="ml-6"><AnalysisCard analysis={m.analysis} /></div>}
               </div>
             )}
           </div>
@@ -120,6 +182,12 @@ export default function AiSection() {
           <div className="flex items-center gap-2 text-[12px] text-slate-500 ml-6" data-testid="ai-thinking">
             <CircleNotch size={14} className="animate-spin" />
             Reading the catalog, matching parameters…
+          </div>
+        )}
+        {analyzing && (
+          <div className="flex items-center gap-2 text-[12px] text-slate-500 ml-6" data-testid="ai-analyzing">
+            <CircleNotch size={14} className="animate-spin" />
+            Running the report on Fusion and analyzing the output — this can take a minute…
           </div>
         )}
         <div ref={endRef} />

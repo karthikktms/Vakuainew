@@ -99,6 +99,46 @@ async def fill_params(api_key: str, report_name: str, params: list[dict],
     return out or {"param_hints": {}, "reply": ""}
 
 
+def trim_csv(text: str, max_lines: int = 250, max_chars: int = 14000) -> tuple[str, bool]:
+    lines = text.splitlines()
+    truncated = len(lines) > max_lines
+    out = "\n".join(lines[:max_lines])
+    if len(out) > max_chars:
+        out, truncated = out[:max_chars], True
+    return out, truncated
+
+
+async def summarize_output(api_key: str, report_name: str, params_desc: str,
+                           csv_text: str, truncated: bool) -> dict:
+    """Returns {headline, bullets[], top_items[{label,value}]}."""
+    from emergentintegrations.llm.chat import LlmChat, UserMessage
+    d = LLM_DEFAULTS["insights"]
+    sys_msg = (
+        f"You are a senior financial analyst reading the raw CSV output of the Oracle "
+        f"BI Publisher report '{report_name}' (parameters: {params_desc or 'defaults'}). "
+        "Write a tight, factual management summary: key balances, variances/movements, "
+        "concentrations and anything notable. Use ONLY data visible in the CSV.\n\n"
+        "Respond with ONLY a valid JSON object, no prose, no code fences:\n"
+        "{\n"
+        '  "headline": "one sentence with the single most important finding (<=140 chars)",\n'
+        '  "bullets": ["3 to 6 short findings with figures"],\n'
+        '  "top_items": [{"label": "account/entity/category", "value": "amount or %"}]\n'
+        "}\n"
+        + ("NOTE: the CSV was truncated — say figures are based on a sample.\n" if truncated else "")
+        + "If the CSV is empty or has no data rows, say so in the headline with bullets=[] and top_items=[]."
+    )
+    chat = LlmChat(api_key=api_key, session_id=f"reporting-analyze-{uuid.uuid4()}",
+                   system_message=sys_msg).with_model(d["provider"], d["id"])
+    reply = await chat.send_message(UserMessage(text=f"CSV OUTPUT:\n{csv_text}"))
+    out = _extract_json(reply)
+    if not out or not out.get("headline"):
+        return {"headline": (reply or "No summary produced.")[:300], "bullets": [], "top_items": []}
+    return {"headline": str(out.get("headline", ""))[:300],
+            "bullets": [str(b) for b in (out.get("bullets") or [])][:8],
+            "top_items": [{"label": str(t.get("label", "")), "value": str(t.get("value", ""))}
+                          for t in (out.get("top_items") or []) if isinstance(t, dict)][:10]}
+
+
 def resolve_hints(param_hints: dict, params: list[dict]) -> tuple[dict, list[dict], list[dict]]:
     """Match hint text against LOV labels/values.
     Returns (values_payload, resolved_display, unresolved)."""

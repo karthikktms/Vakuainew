@@ -1,14 +1,15 @@
 import React from "react";
 import api from "@/lib/api";
 import { toast } from "sonner";
-import { Play, CircleNotch, FileArrowDown } from "@phosphor-icons/react";
+import { Play, CircleNotch, FileArrowDown, Sparkle } from "@phosphor-icons/react";
 import { Field, Input, Select, Btn } from "../epbcs/common";
 
 const FORMATS = ["pdf", "xlsx", "csv", "html", "xml", "rtf"];
 
-export const ReportRunner = ({ path, name, initialValues, initialFormat }) => {
+export const ReportRunner = ({ path, name, initialValues, initialFormat, onAnalyze }) => {
   const [params, setParams] = React.useState(null);
   const [values, setValues] = React.useState({});
+  const [formats, setFormats] = React.useState(FORMATS);
   const [fmt, setFmt] = React.useState(initialFormat || "pdf");
   const [running, setRunning] = React.useState(false);
   const [loadErr, setLoadErr] = React.useState("");
@@ -18,6 +19,11 @@ export const ReportRunner = ({ path, name, initialValues, initialFormat }) => {
     api.get("/reporting/report/parameters", { params: { path } })
       .then((r) => {
         setParams(r.data.parameters || []);
+        const allowed = (r.data.formats || []).length ? r.data.formats : FORMATS;
+        setFormats(allowed);
+        const want = initialFormat || r.data.default_format || "pdf";
+        setFmt(allowed.includes(want) ? want
+          : (allowed.includes(r.data.default_format) ? r.data.default_format : allowed[0]));
         const init = {};
         (r.data.parameters || []).forEach((p) => { if (p.default_value) init[p.name] = p.default_value; });
         setValues({ ...init, ...(initialValues || {}) });
@@ -28,19 +34,23 @@ export const ReportRunner = ({ path, name, initialValues, initialFormat }) => {
       });
   }, [path]);
 
+  const buildPayload = () => {
+    const payload = {};
+    (params || []).forEach((p) => {
+      const v = values[p.name];
+      if (v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0)) return;
+      if (Array.isArray(v)) payload[p.name] = v;
+      else if (p.multi_values && !p.lov?.length) payload[p.name] = String(v).split(",").map((s) => s.trim()).filter(Boolean);
+      else payload[p.name] = v;
+    });
+    return payload;
+  };
+
   const run = async () => {
     setRunning(true);
     try {
-      const payload = {};
-      (params || []).forEach((p) => {
-        const v = values[p.name];
-        if (v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0)) return;
-        if (Array.isArray(v)) payload[p.name] = v;
-        else if (p.multi_values && !p.lov?.length) payload[p.name] = String(v).split(",").map((s) => s.trim()).filter(Boolean);
-        else payload[p.name] = v;
-      });
       const res = await api.post("/reporting/report/run",
-        { path, format: fmt, parameters: payload }, { responseType: "blob", timeout: 240000 });
+        { path, format: fmt, parameters: buildPayload() }, { responseType: "blob", timeout: 240000 });
       const url = URL.createObjectURL(res.data);
       const a = document.createElement("a");
       const cd = res.headers["content-disposition"] || "";
@@ -134,7 +144,7 @@ export const ReportRunner = ({ path, name, initialValues, initialFormat }) => {
         <div className="w-32">
           <Field label="Format">
             <Select data-testid="runner-format-select" value={fmt} onChange={(e) => setFmt(e.target.value)}>
-              {FORMATS.map((f) => <option key={f} value={f}>{f.toUpperCase()}</option>)}
+              {formats.map((f) => <option key={f} value={f}>{f.toUpperCase()}</option>)}
             </Select>
           </Field>
         </div>
@@ -144,6 +154,15 @@ export const ReportRunner = ({ path, name, initialValues, initialFormat }) => {
             {running ? "Running…" : "Run & Download"}
           </span>
         </Btn>
+        {onAnalyze && (
+          <button data-testid="runner-analyze-btn"
+            onClick={() => onAnalyze(buildPayload())}
+            disabled={running || params === null}
+            className="flex items-center gap-2 border border-[#C8A24B] text-[#0B1E3F] px-4 py-2 text-[12px] font-semibold tracking-wide hover:bg-[#C8A24B]/10 transition-colors disabled:opacity-50 rounded-sm">
+            <Sparkle size={14} weight="fill" className="text-[#C8A24B]" />
+            Run &amp; Summarize
+          </button>
+        )}
       </div>
     </div>
   );

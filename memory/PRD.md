@@ -433,3 +433,21 @@ Live under /planning/workforce, 4 tabs: Existing Employees, New Hires, Pay Scale
 - Same Executive Control Room tokens applied to epm/EpmPage.jsx, epm/PlanTab.jsx, p2p/P2PCompliancePage.jsx (bulk: #0020C2→#0B1E3F, rounded-xl/lg/full→rounded-sm, gray→slate, blue-50→navy/5). EPM tab bar: gold underline active state.
 - Shared PageHeader.jsx restyled (compact py-4, gold eyebrow, 2xl semibold title) — propagates the coherent look to ALL internal pages (Telecom, Finance Efficiency, Treasury etc).
 - Verified via screenshots: EPM (COA + Trial Balances tabs) and P2P Compliance render correctly; functionality untouched (styling only). Marketing site untouched.
+
+## Reporting Agent — Oracle Fusion BI Publisher (DONE, tested iteration_13, June 2026)
+Standalone menu (key `reporting_agent` in MENU_CATALOG, backfilled to all users) with its own
+Fusion connection (encrypted at rest, env ORACLE_FUSION_* fallback) — applicable across ERP, not
+tied to EPM. All Fusion calls over SOAP PublicReportService / CatalogService v2.
+- Backend: `/app/backend/routes/reporting_agent.py` + `/app/backend/oracle_bip_reporting.py`
+  - GET/POST /api/reporting/connection, POST /api/reporting/connection/test
+  - GET /api/reporting/catalog?folder= (lazy browse), POST/GET /api/reporting/scan (full walk, cached per tenant in `reporting_scans`)
+  - GET /api/reporting/report/parameters?path=, POST /api/reporting/report/run (pdf/xlsx/csv/html/xml/rtf download)
+  - GET /api/reporting/datamodel/sql?path= (downloads .xdm, extracts SQL datasets)
+- Frontend: `/app/frontend/src/pages/reporting/` (ReportingPage, CatalogSection, QueriesSection, ConnectionSection, ReportRunner/SqlViewer), routes /reporting/:section, sidebar group in AppLayout. Navy/Gold executive design.
+- Collections: `reporting_connections`, `reporting_scans`.
+- Regression suite: /app/backend/tests/test_reporting_agent.py (8 cases, live Fusion).
+
+### Backlog after Reporting Agent
+- P1: LOV dropdowns for report parameters (Menu UIType) via getReportParameters value lists
+- P1: Schedule/email report runs
+- P2: Global command palette (Ctrl+K) across modules

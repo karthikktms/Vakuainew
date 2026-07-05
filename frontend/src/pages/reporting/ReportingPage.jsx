@@ -7,16 +7,19 @@ import { useParams } from "react-router-dom";
 import ConnectionSection from "./ConnectionSection";
 import CatalogSection from "./CatalogSection";
 import QueriesSection from "./QueriesSection";
+import AiSection from "./AiSection";
 
-const SECTIONS = ["catalog", "queries", "connection"];
+const SECTIONS = ["ai", "catalog", "queries", "connection"];
 
 const TITLES = {
+  ai: "Ask AI",
   catalog: "Report Catalog",
   queries: "Report Queries",
   connection: "Fusion Connection",
 };
 
 const SUBTITLES = {
+  ai: "Ask for any report in plain English — the agent picks the report, fills the parameters and runs it for you.",
   catalog: "Browse the live BI Publisher catalog over SOAP — folders, reports and data models straight from your Fusion pod.",
   queries: "Index every report and data-model SQL query across the catalog in one scan, then run any report on demand.",
   connection: "One dedicated connection for the Reporting Agent — applicable across ERP, GL, AP, AR and any BI Publisher report.",
@@ -24,7 +27,7 @@ const SUBTITLES = {
 
 export default function ReportingPage() {
   const { section } = useParams();
-  const active = SECTIONS.includes(section) ? section : "catalog";
+  const active = SECTIONS.includes(section) ? section : "ai";
 
   return (
     <div className="flex flex-col min-h-full bg-[#F8F9FA]">
@@ -46,6 +49,7 @@ export default function ReportingPage() {
         </div>
       </div>
       <div className="flex-1 p-4 md:p-6 w-full">
+        {active === "ai" && <AiSection />}
         {active === "catalog" && <CatalogSection />}
         {active === "queries" && <QueriesSection />}
         {active === "connection" && <ConnectionSection />}

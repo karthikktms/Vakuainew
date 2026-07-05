@@ -6,10 +6,10 @@ import { Field, Input, Select, Btn } from "../epbcs/common";
 
 const FORMATS = ["pdf", "xlsx", "csv", "html", "xml", "rtf"];
 
-export const ReportRunner = ({ path, name }) => {
+export const ReportRunner = ({ path, name, initialValues, initialFormat }) => {
   const [params, setParams] = React.useState(null);
   const [values, setValues] = React.useState({});
-  const [fmt, setFmt] = React.useState("pdf");
+  const [fmt, setFmt] = React.useState(initialFormat || "pdf");
   const [running, setRunning] = React.useState(false);
   const [loadErr, setLoadErr] = React.useState("");
 
@@ -20,7 +20,7 @@ export const ReportRunner = ({ path, name }) => {
         setParams(r.data.parameters || []);
         const init = {};
         (r.data.parameters || []).forEach((p) => { if (p.default_value) init[p.name] = p.default_value; });
-        setValues(init);
+        setValues({ ...init, ...(initialValues || {}) });
       })
       .catch((e) => {
         setParams([]);

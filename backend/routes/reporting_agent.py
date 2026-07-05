@@ -5,6 +5,7 @@ full-catalog scans, report parameter discovery and execution with download.
 """
 from datetime import datetime, timezone
 from urllib.parse import quote
+from uuid import uuid4
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Response
 
@@ -13,6 +14,7 @@ from oracle_bip_reporting import (
     soap_folder, classify_item, walk_catalog,
     get_report_parameters, run_report, download_object, extract_sql_queries,
 )
+from reporting_ai import pick_report, fill_params, resolve_hints
 
 
 def _tid(user: dict) -> str:
@@ -28,7 +30,8 @@ def register(api: APIRouter, db, get_current_user, *,
              jwt_secret: str = "",
              oracle_base: str = "",
              oracle_user: str = "",
-             oracle_pass: str = "") -> None:
+             oracle_pass: str = "",
+             emergent_key: str = "") -> None:
 
     async def _conn(user: dict) -> tuple[str, str, str]:
         doc = await db.reporting_connections.find_one({"tenant_id": _tid(user)}) or {}
@@ -138,3 +141,86 @@ def register(api: APIRouter, db, get_current_user, *,
         base, u, p = await _conn(user)
         blob = await download_object(base, path, u, p)
         return {"path": path, "queries": extract_sql_queries(blob)}
+
+    # ===== AI chat ===========================================================
+    async def _session(user: dict, session_id: str | None) -> dict:
+        key = {"tenant_id": _tid(user), "user_id": user["id"]}
+        if session_id:
+            doc = await db.reporting_ai_sessions.find_one({**key, "session_id": session_id}, {"_id": 0})
+            if doc:
+                return doc
+        doc = await db.reporting_ai_sessions.find_one(key, {"_id": 0}, sort=[("updated_at", -1)])
+        if doc and not session_id:
+            return doc
+        return {**key, "session_id": session_id or str(uuid4()), "messages": []}
+
+    @api.get("/reporting/ai/history")
+    async def ai_history(user: dict = Depends(get_current_user)):
+        doc = await db.reporting_ai_sessions.find_one(
+            {"tenant_id": _tid(user), "user_id": user["id"]}, {"_id": 0},
+            sort=[("updated_at", -1)])
+        return doc or {"session_id": "", "messages": []}
+
+    @api.delete("/reporting/ai/history")
+    async def ai_clear(user: dict = Depends(get_current_user)):
+        await db.reporting_ai_sessions.delete_many(
+            {"tenant_id": _tid(user), "user_id": user["id"]})
+        return {"ok": True}
+
+    @api.post("/reporting/ai/chat")
+    async def ai_chat(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        message = (body.get("message") or "").strip()
+        if not message:
+            raise HTTPException(400, "message is required")
+        if not emergent_key:
+            raise HTTPException(400, "LLM key not configured")
+        sess = await _session(user, body.get("session_id"))
+        history = sess.get("messages", [])
+
+        scan = await db.reporting_scans.find_one({"tenant_id": _tid(user)}, {"_id": 0}) or {}
+        reports = scan.get("reports", [])
+        if not reports:
+            reply = ("I don't have a report index yet — run a catalog scan on the "
+                     "Report Queries screen first, then ask me again.")
+            return {"session_id": sess["session_id"], "reply": reply,
+                    "proposal": None, "needs_scan": True}
+
+        picked = await pick_report(emergent_key, reports, history, message)
+        action = picked.get("action", "chat")
+        reply = picked.get("reply") or ""
+        proposal = None
+
+        if action == "run" and picked.get("report_path"):
+            path = picked["report_path"]
+            rpt = next((r for r in reports if r["path"] == path), None)
+            if rpt is None:
+                rpt = next((r for r in reports
+                            if r["path"].lower() == path.lower()), None)
+            if rpt is None:
+                reply = f"I picked a report path that isn't in the index ({path}). Please rephrase."
+            else:
+                base, u, p = await _conn(user)
+                params = await get_report_parameters(base, rpt["path"], u, p)
+                filled = await fill_params(emergent_key, rpt["name"], params, history, message)
+                payload, display, unresolved = resolve_hints(filled.get("param_hints") or {}, params)
+                extra = filled.get("reply") or ""
+                reply = (extra or reply).strip() or \
+                    f"I'll run '{rpt['name']}' for you — review the plan below and hit Run."
+                if unresolved:
+                    misses = ", ".join(f"{m['hint']} ({m['label']})" for m in unresolved)
+                    reply += f" I couldn't match: {misses} — pick them manually below."
+                proposal = {
+                    "path": rpt["path"], "name": rpt["name"],
+                    "format": (picked.get("format") or "pdf").lower(),
+                    "values": payload, "resolved": display, "unresolved": unresolved,
+                }
+
+        history = history + [
+            {"role": "user", "text": message},
+            {"role": "assistant", "text": reply,
+             "proposal": proposal},
+        ]
+        await db.reporting_ai_sessions.update_one(
+            {"tenant_id": _tid(user), "user_id": user["id"], "session_id": sess["session_id"]},
+            {"$set": {"messages": history[-40:], "updated_at": _iso_now()}}, upsert=True)
+        return {"session_id": sess["session_id"], "reply": reply, "proposal": proposal}

@@ -455,3 +455,18 @@ tied to EPM. All Fusion calls over SOAP PublicReportService / CatalogService v2.
 ### LOV dropdowns for report parameters (DONE, self-tested live, June 2026)
 - get_report_parameters now parses listOfParamNameValues properly: lovLabels+values zipped into `lov:[{label,value}]` per param (e.g. "201 Ledger" → ledger ID).
 - ReportRunner renders: single Menu → select with "— select —"; multi Menu → native multi-select (size 5); non-LOV multi → comma-split text. Empty params omitted from run payload.
+
+### Reporting Agent — Ask AI (DONE, self-tested live incl. multi-turn, June 2026)
+Natural-language report running: "GL balances for 201 Ledger, May-26 as excel" → AI picks report,
+fills LOVs, prepares run plan.
+- Backend: /app/backend/reporting_ai.py (2 LLM phases via emergentintegrations LlmChat, LLM_DEFAULTS.parse
+  = claude-sonnet-4-5, Emergent key). Endpoints: POST /api/reporting/ai/chat {message, session_id},
+  GET/DELETE /api/reporting/ai/history. Sessions in `reporting_ai_sessions` (per tenant+user, last 40 msgs).
+- Flow: pick_report (catalog index from cached scan; actions run/clarify/chat) → get_report_parameters
+  (live SOAP) → fill_params (hints keyed by real param names) → resolve_hints (Python match vs LOV
+  labels/values, exact-first). Proposal = {path, name, format, values, resolved, unresolved}.
+- Frontend: AiSection.jsx chat UI at /reporting/ai (default section), suggestion chips, proposal card
+  renders prefilled ReportRunner (new initialValues/initialFormat props). Sidebar "Ask AI" link.
+- Requires a catalog scan first (needs_scan reply if index empty).
+- Verified live: single-turn (201 Ledger/May-26/xlsx resolved correctly), multi-turn ("same but for
+  June 2026 as PDF" kept ledger, switched period+format), UI render + history restore.

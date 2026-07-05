@@ -423,6 +423,7 @@ export default function AppLayout({ children }) {
               {reportingOpen && (
                 <div className="mt-1 space-y-0.5">
                   {[
+                    ["ai", "Ask AI", Sparkle],
                     ["catalog", "Report Catalog", ListBullets],
                     ["queries", "Report Queries", Database],
                     ["connection", "Fusion Connection", PlugsConnected],

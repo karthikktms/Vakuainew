@@ -513,7 +513,8 @@ _safe_register("reporting", register_reporting, api, db, get_current_user,
                jwt_secret=JWT_SECRET,
                oracle_base=os.environ.get("ORACLE_FUSION_BASE_URL", "").rstrip("/"),
                oracle_user=os.environ.get("ORACLE_FUSION_USERNAME", ""),
-               oracle_pass=os.environ.get("ORACLE_FUSION_PASSWORD", ""))
+               oracle_pass=os.environ.get("ORACLE_FUSION_PASSWORD", ""),
+               emergent_key=os.environ.get("EMERGENT_LLM_KEY", ""))
 _safe_register("telecom", register_telecom, api, db, get_current_user, iso=iso, now_utc=now_utc)
 _erp_tick_fn = _safe_register(
     "erp_agents", register_erp_agents,

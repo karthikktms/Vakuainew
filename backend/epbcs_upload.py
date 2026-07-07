@@ -9,17 +9,23 @@ _HDR_FONT = Font(bold=True, color="FFFFFF", size=10)
 
 MASTERS_COLS = ["Dim Type", "Code", "Name", "Parent Code", "Base Currency", "Account Type",
                 "Budget Method", "Useful Life Months", "Deprn Expense Account", "Symbol",
-                "Scenario Type", "Version Type"]
+                "Scenario Type", "Version Type", "Driver Formula", "Asset Cost Account",
+                "Accum Deprn Account", "CIP Cost Account", "Unit", "Formula Hint"]
 BUDGET_COLS = ["Form", "Entity", "Division", "Cost Centre", "Currency", "Scenario", "Version", "Account"]
 
 ATTR_MAP = {
     "entity": {"Base Currency": "base_currency"},
-    "account": {"Account Type": "account_type", "Budget Method": "budget_method"},
+    "account": {"Account Type": "account_type", "Budget Method": "budget_method",
+                "Driver Formula": "driver_formula"},
     "asset_category": {"Useful Life Months": "useful_life_months",
-                       "Deprn Expense Account": "depreciation_expense_account"},
+                       "Deprn Expense Account": "depreciation_expense_account",
+                       "Asset Cost Account": "asset_cost_account",
+                       "Accum Deprn Account": "accum_deprn_account",
+                       "CIP Cost Account": "cip_cost_account"},
     "currency": {"Symbol": "symbol"},
     "scenario": {"Scenario Type": "scenario_type"},
     "version": {"Version Type": "version_type"},
+    "driver": {"Unit": "unit", "Formula Hint": "formula_hint"},
 }
 
 
@@ -46,6 +52,26 @@ def build_masters_template() -> Workbook:
     for r, row in enumerate(samples, 2):
         for c, v in enumerate(row, 1):
             ws.cell(row=r, column=c, value=v)
+    return wb
+
+
+def build_masters_export(dims: list[dict]) -> Workbook:
+    """Current masters pre-filled in the upload template format (offline edit + re-upload)."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Masters"
+    _header(ws, MASTERS_COLS)
+    inv = {dt: {v: k for k, v in m.items()} for dt, m in ATTR_MAP.items()}
+    col_idx = {c: i for i, c in enumerate(MASTERS_COLS, 1)}
+    for r, d in enumerate(dims, 2):
+        ws.cell(row=r, column=1, value=d.get("dim_type", ""))
+        ws.cell(row=r, column=2, value=d.get("code", ""))
+        ws.cell(row=r, column=3, value=d.get("name", ""))
+        ws.cell(row=r, column=4, value=d.get("parent_code", ""))
+        for k, v in (d.get("attrs") or {}).items():
+            col = inv.get(d.get("dim_type", ""), {}).get(k)
+            if col:
+                ws.cell(row=r, column=col_idx[col], value=v)
     return wb
 
 
@@ -86,6 +112,11 @@ def parse_masters(data: bytes) -> list[dict]:
                 v = _cell(row, idx[col])
                 if v:
                     attrs[key] = v
+        if "useful_life_months" in attrs:
+            try:
+                attrs["useful_life_months"] = int(float(attrs["useful_life_months"]))
+            except ValueError:
+                pass
         out.append({"row": n, "dim_type": dim_type,
                     "code": _cell(row, idx.get("Code", 1)),
                     "name": _cell(row, idx.get("Name", 2)),

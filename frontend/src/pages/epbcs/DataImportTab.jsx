@@ -5,10 +5,11 @@ import { toast } from "sonner";
 import { DownloadSimple, UploadSimple, CircleNotch, CheckCircle, WarningCircle } from "@phosphor-icons/react";
 import { Card, Btn } from "./common";
 
-const UploadCard = ({ kind, title, subtitle, endpoint, resultKey }) => {
+const UploadCard = ({ kind, title, subtitle, endpoint, resultKey, allowUpdate }) => {
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
+  const [updateMode, setUpdateMode] = useState(false);
 
   const downloadTemplate = async () => {
     const r = await api.get(`/epbcs/upload/template?kind=${kind}`, { responseType: "blob" });
@@ -20,17 +21,28 @@ const UploadCard = ({ kind, title, subtitle, endpoint, resultKey }) => {
     URL.revokeObjectURL(url);
   };
 
+  const downloadExport = async () => {
+    const r = await api.get("/epbcs/upload/export-masters", { responseType: "blob" });
+    const url = URL.createObjectURL(r.data);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "vaku_masters_export.xlsx";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const upload = async () => {
     if (!file) return;
     setBusy(true); setResult(null);
     try {
       const fd = new FormData();
       fd.append("file", file);
+      if (allowUpdate && updateMode) fd.append("mode", "upsert");
       const r = await api.post(endpoint, fd, { headers: { "Content-Type": "multipart/form-data" } });
       setResult(r.data);
-      const ok = r.data[resultKey];
-      if (r.data.failed) toast.warning(`${ok} rows imported, ${r.data.failed} rejected — see details`);
-      else toast.success(`${ok} rows imported successfully`);
+      const ok = r.data[resultKey] + (r.data.updated || 0);
+      if (r.data.failed) toast.warning(`${ok} rows processed, ${r.data.failed} rejected — see details`);
+      else toast.success(`${ok} rows processed successfully`);
     } catch (e) {
       toast.error(e?.response?.data?.detail || "Upload failed");
     } finally { setBusy(false); }
@@ -41,8 +53,14 @@ const UploadCard = ({ kind, title, subtitle, endpoint, resultKey }) => {
       <div className="flex flex-wrap items-center gap-3">
         <button onClick={downloadTemplate} data-testid={`template-btn-${kind}`}
           className="inline-flex items-center gap-1.5 border border-[#0B1E3F] text-[#0B1E3F] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded hover:bg-slate-50">
-          <DownloadSimple size={13} weight="bold" /> Download template
+          <DownloadSimple size={13} weight="bold" /> Blank template
         </button>
+        {allowUpdate && (
+          <button onClick={downloadExport} data-testid={`export-btn-${kind}`}
+            className="inline-flex items-center gap-1.5 border border-[#C8A24B] text-[#8a6d2b] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded hover:bg-amber-50/60">
+            <DownloadSimple size={13} weight="bold" /> Export current masters
+          </button>
+        )}
         <label className="flex-1 min-w-[220px] border border-dashed border-slate-300 px-3 py-2 text-[12px] text-slate-500 cursor-pointer hover:border-[#C8A24B] rounded-sm">
           {file ? file.name : "Choose completed .xlsx file…"}
           <input type="file" accept=".xlsx" className="hidden" data-testid={`file-input-${kind}`}
@@ -55,12 +73,25 @@ const UploadCard = ({ kind, title, subtitle, endpoint, resultKey }) => {
           </span>
         </Btn>
       </div>
+      {allowUpdate && (
+        <label className="mt-3 flex items-center gap-2 text-[12px] text-slate-600 cursor-pointer select-none w-fit"
+          data-testid={`update-mode-${kind}`}>
+          <input type="checkbox" checked={updateMode} onChange={(e) => setUpdateMode(e.target.checked)}
+            className="accent-[#0B1E3F]" data-testid={`update-mode-checkbox-${kind}`} />
+          Update existing members when codes match (round-trip edit) — otherwise duplicates are rejected
+        </label>
+      )}
       {result && (
         <div className="mt-4" data-testid={`import-result-${kind}`}>
           <div className="flex items-center gap-4 text-[12px]">
             <span className="flex items-center gap-1.5 text-[#1F6B4A] font-semibold">
               <CheckCircle size={14} weight="fill" /> {result[resultKey]} imported
             </span>
+            {result.updated > 0 && (
+              <span className="flex items-center gap-1.5 text-[#0B1E3F] font-semibold" data-testid={`updated-count-${kind}`}>
+                <CheckCircle size={14} weight="fill" className="text-[#C8A24B]" /> {result.updated} updated
+              </span>
+            )}
             {result.failed > 0 && (
               <span className="flex items-center gap-1.5 text-red-700 font-semibold">
                 <WarningCircle size={14} weight="fill" /> {result.failed} rejected
@@ -95,8 +126,8 @@ const UploadCard = ({ kind, title, subtitle, endpoint, resultKey }) => {
 export default function DataImportTab() {
   return (
     <div className="space-y-4 max-w-4xl" data-testid="data-import-tab">
-      <UploadCard kind="masters" title="Import Dimension Masters"
-        subtitle="Entities, divisions, cost centres, accounts, currencies, asset categories and more — same validation as manual entry: duplicate codes rejected, mandatory fields enforced."
+      <UploadCard kind="masters" title="Import Dimension Masters" allowUpdate
+        subtitle="Entities, divisions, cost centres, accounts, currencies, asset categories and more — same validation as manual entry: duplicate codes rejected, mandatory fields enforced. Export current masters to edit offline and re-upload with update mode."
         endpoint="/epbcs/upload/masters" resultKey="created" />
       <UploadCard kind="budget" title="Import Budget Data"
         subtitle="Monthly budget values per form, POV and account. Unknown members are rejected, actual months are protected, and values must be positive."

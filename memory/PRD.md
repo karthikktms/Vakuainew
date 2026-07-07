@@ -578,3 +578,16 @@ workforce button fix, July 2026)
 - GOTCHA: a search_replace edit to SetupSection.jsx was silently lost (webpack kept stale module);
   had to re-apply the view-list edit + restart frontend. Always grep the served bundle if a UI
   change doesn't appear.
+
+### Masters export round-trip (DONE, curl + UI E2E tested, July 2026)
+- GET /api/epbcs/upload/export-masters — all current dimension masters pre-filled in the upload
+  template format (build_masters_export in epbcs_upload.py). MASTERS_COLS/ATTR_MAP extended to 18
+  cols for lossless round-trip: Driver Formula, Asset/Accum Deprn/CIP Cost Accounts, Unit, Formula
+  Hint. useful_life_months coerced to int in parse_masters (Excel 240.0 would break int() consumers).
+- POST /api/epbcs/upload/masters accepts optional form field mode=upsert: existing (dim_type, code)
+  → update via upsert_dimension id path; response {created, updated, failed, errors}. Default
+  create mode unchanged (duplicates rejected). Duplicate-in-file still always rejected.
+- UI (DataImportTab masters card): "Export current masters" gold button (export-btn-masters),
+  "Update existing members" checkbox (update-mode-checkbox-masters), "N updated" badge
+  (updated-count-masters). Verified: export 53 rows → offline rename → upsert re-upload 53 updated,
+  rename applied, attrs intact; create mode on same file → 53 rejected as duplicates.

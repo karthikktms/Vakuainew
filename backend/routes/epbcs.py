@@ -585,7 +585,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
 
     # ---- Excel import (Phase E) ---------------------------------------------
     from epbcs_upload import (build_masters_template, build_budget_template,
-                              parse_masters, parse_budget)
+                              build_masters_export, parse_masters, parse_budget)
+    from fastapi import Form as _Form
     from fastapi.responses import StreamingResponse as _Stream
 
     def _wb_response(wb, fname):
@@ -604,30 +605,49 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         return _wb_response(build_budget_template(plannable, sorted(GRID_FORMS)),
                             "vaku_budget_template.xlsx")
 
+    @api.get("/epbcs/upload/export-masters")
+    async def export_masters(user: dict = Depends(get_current_user)):
+        tid = _tid(user)
+        dims = await db.epbcs_dimensions.find({"tenant_id": tid}, {"_id": 0}).to_list(10000)
+        order = {"currency": 0, "division": 1, "entity": 2, "cost_centre": 3}
+        dims.sort(key=lambda d: (order.get(d.get("dim_type"), 9), d.get("dim_type", ""), d.get("code", "")))
+        return _wb_response(build_masters_export(dims), "vaku_masters_export.xlsx")
+
     @api.post("/epbcs/upload/masters")
-    async def upload_masters(file: UploadFile = File(...), user: dict = Depends(get_current_user)):
+    async def upload_masters(file: UploadFile = File(...), mode: str = _Form("create"),
+                             user: dict = Depends(get_current_user)):
         await _require_admin(user)
+        tid = _tid(user)
         try:
             rows = parse_masters(await file.read())
         except Exception:
             raise HTTPException(400, "Could not read the file — upload the .xlsx template")
         if not rows:
             raise HTTPException(400, "No data rows found in the file")
-        created, errors, seen = 0, [], set()
+        created, updated, errors, seen = 0, 0, [], set()
         for r in rows:
             key = (r["dim_type"], r["code"])
             if r["code"] and key in seen:
                 errors.append({"row": r["row"], "error": f"Duplicate code '{r['code']}' within the file"})
                 continue
             seen.add(key)
+            body = {"dim_type": r["dim_type"], "code": r["code"], "name": r["name"],
+                    "parent_code": r["parent_code"], "attrs": r["attrs"]}
+            existing = None
+            if mode == "upsert" and r["code"]:
+                existing = await db.epbcs_dimensions.find_one(
+                    {"tenant_id": tid, "dim_type": r["dim_type"], "code": r["code"]}, {"id": 1})
+                if existing:
+                    body["id"] = existing["id"]
             try:
-                await upsert_dimension(body={"dim_type": r["dim_type"], "code": r["code"],
-                                             "name": r["name"], "parent_code": r["parent_code"],
-                                             "attrs": r["attrs"]}, user=user)
-                created += 1
+                await upsert_dimension(body=body, user=user)
+                if existing:
+                    updated += 1
+                else:
+                    created += 1
             except HTTPException as e:
                 errors.append({"row": r["row"], "error": str(e.detail)})
-        return {"created": created, "failed": len(errors), "errors": errors[:100]}
+        return {"created": created, "updated": updated, "failed": len(errors), "errors": errors[:100]}
 
     @api.post("/epbcs/upload/budget")
     async def upload_budget(file: UploadFile = File(...), user: dict = Depends(get_current_user)):

@@ -1,0 +1,50 @@
+{
+  "summary": "Phase D EPBCS Workflow (assignment setup + Action dialog + IS depreciation) frontend testing complete. 9/10 spec scenarios PASS via Playwright against the live preview URL. One CRITICAL blocker found and fixed by tester (WorkforceSection.jsx had stray tokens after the final `};` — the whole frontend was failing to compile). One remaining spec deviation: the Action button is MISSING on /planning/workforce/existing (workforce form). All other flows — workflow-setup CRUD (create, duplicate rejection, edit, delete, — All — POV options, Save disabled until Owner+Reviewer), Action dialog on Revenue/CapEx/Financials, 7 action options, status transitions (First Pass → Under Review → Approved), Execute-disabled empty-comment guard, comment with tag chip, file attachment upload+display in Approvals audit trail, IS page renders — all work as specified.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "WorkforceSection.jsx (all tabs — Existing / New Hires / Pay Scales / Review)", "issue": "ActionButton is IMPORTED but never RENDERED. The spec requires wf-action-btn-workforce on /planning/workforce/existing (and it makes sense for the other 3 workforce tabs too). Confirmed via Playwright: `wf-action-btn-workforce` count = 0 on /planning/workforce/existing. CapEx (wf-action-btn-capex), Financials Income (wf-action-btn-financials), Revenue grids (wf-action-btn-revenue) all render correctly — only Workforce is missing.", "selector": "wf-action-btn-workforce", "priority": "HIGH"},
+      {"component": "WorkforceSection.jsx (build-time)", "issue": "FIXED BY TESTER — file had 5 stray tokens after the final `};` at line 435 (`>`, `)}`, `</div>`, `);`, `};`) causing SyntaxError: Unexpected token (436:0) → webpack compile error → white screen with 'Compiled with problems' overlay on ALL frontend routes. Removed the stray tail. Frontend now compiles clean.", "selector": "n/a", "priority": "CRITICAL"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Workflow Setup + any page with <Select><option>", "issues": ["Persistent dev-only React hydration warning: '<span> cannot be a child of <option>'. Source is the Emergent visual-editor instrumentation wrapping option text with <span data-ve-dynamic>. No functional impact — dropdowns select & submit correctly (same warning flagged in iterations 14 & 15)."]}
+    ]
+  },
+  "verified_scenarios": [
+    "T1 PASS — Login admin@digitrans.partners → /planning/financials/workflow renders workflow-setup-tab. Sidebar navigation confirmed via URL.",
+    "T2 PASS — Assignment editor: wfs-section, wfs-entity/division/scenario/version (all with — All — option), wfs-owner, wfs-alt-owner, wfs-reviewer all present. wfs-save has disabled attribute when Owner or Reviewer is empty and becomes enabled once both are filled.",
+    "T3 PASS — Create: Form=Revenue Budget, Entity=E100, owner=owner@test.com, reviewer=rev@test.com → click wfs-save → wfs-row-revenue appears with cells ['Revenue Budget','E100','All','All','All','owner@test.com','—','rev@test.com',''].",
+    "T4 PASS — Duplicate rejected: same combo submitted again → row count stays at 1 (backend 400 blocks it, toast.error surfaces the detail). No dup row inserted.",
+    "T5 PASS — Edit: wfs-edit-revenue populates draft, save button text changes from 'Save assignment' to 'Update'. Cancel restores empty draft.",
+    "T6 PASS — /planning/revenue/other: wf-action-btn-revenue visible in POV bar. Dialog wf-action-dialog opens with status chip = 'First Pass', assignment line contains owner@test.com and rev@test.com, wf-action-select has all 7 options: Take Ownership, Assign, Reassign, Promote, Approve, Reject, Comment.",
+    "T7 PASS — Execute-disabled guard: wf-action-submit disabled when Comment selected + comment box empty + no attachments. Enabled once comment is typed OR file attached.",
+    "T8 PASS — Comment with tag: submitted 'UI test comment' + tag 'CC100 Task-1' + attached /tmp/wf_test.txt → toast success, dialog closed.",
+    "T9 PASS — Admin bypass promote/approve: after Promote status chip = 'Under Review'; after Approve status chip = 'Approved'. Both under POV Entity=E100 Division=D10 Scenario=BUD Version=V1.",
+    "T10 PASS — /planning/financials/approvals: with pov-approvals-* set to E100/D10/BUD/V1, Revenue Budget card shows AUDIT TRAIL(7) after clicking approval-history-toggle-revenue: COMMENT rows show gold 'CC100 Task-1' tag chip + 📎 wf_test.txt link (2 attachment-* anchors resolved). PROMOTE (first_pass→under_review) and APPROVE (under_review→approved) rows both rendered by admin@digitrans.partners with timestamps.",
+    "T11 PASS — Other forms: wf-action-btn-capex on /planning/capex/wbs and wf-action-btn-financials on /planning/financials/income both render and open the dialog cleanly without errors.",
+    "T11 FAIL — wf-action-btn-workforce on /planning/workforce/existing: count = 0. Action button is NOT rendered. (See ui_bugs.)",
+    "T12 PASS — Cleanup: POST /api/epbcs/approvals/action {section:'revenue', action:'reopen'} → status 200 → status back to first_pass. wfs-delete-revenue removes the assignment row → count 0.",
+    "T13 PASS — Regression: /planning/revenue/other grid still loads rows; /planning/financials/income renders full statement (Revenue, OpEx, Workforce, Depreciation, Net Income rows populated). No console crashes; only pre-existing hydration warnings."
+  ],
+  "test_report_links": [],
+  "action_items": [
+    "Add `<ActionButton section='workforce' pov={pov} onChanged={load} />` (or equivalent) to WorkforceSection.jsx ExistingTab (and ideally NewHires / PayScales / Review tabs) so the workforce budgeting form exposes wf-action-btn-workforce as required by Phase D spec. Import already present at line 9 — just need to render it, most likely in the PovBar `extra` prop like CapexSection.jsx line 86 does.",
+    "REVIEW commit hygiene / editor: WorkforceSection.jsx shipped with 5 stray tokens after the final `};` (probably a broken merge or accidental keystroke). The dev server surfaced this as a full-page 'Compiled with problems' overlay — no route was reachable. Consider a pre-commit lint / prettier check to catch bare tokens outside JSX."
+  ],
+  "critical_code_review_comments": [
+    "WorkforceSection.jsx line 9 imports ActionButton but no JSX render → dead import. Suggests the workforce action-button feature was half-implemented and probably caused the stray-token compile bug (someone tried to paste the ActionButton JSX then aborted).",
+    "WorkflowActions.jsx line 31-36: `useEffect` fires `/epbcs/approvals/list` on every dialog open, but reads `info` synchronously in render — during a race the chip momentarily shows an empty string. Not a bug, just a UX rough edge. Consider a `Loading…` placeholder while info is null.",
+    "WorkflowActions.jsx line 143-147 sectionForForm('capex') / sectionForForm('workforce') is never hit — it only maps revenue/opex/fin. If BudgetGrid ever renders a capex/workforce grid via itself, sectionForForm falls through to 'financials'. Currently harmless since CapexSection/WorkforceSection use ActionButton directly, but worth tightening the map.",
+    "WorkflowSetupTab.jsx line 41: `dims?.[k === 'entity' ? 'entity' : k]` — the ternary is a no-op; simplify to `dims?.[k]`.",
+    "Persistent Emergent visual-editor <span> in <option> hydration warning (same pattern flagged since iteration_14)."
+  ],
+  "updated_files": ["/app/frontend/src/pages/epbcs/WorkforceSection.jsx (removed 5 stray tokens after the final `};` to fix compile error — Phase D blocker)"],
+  "success_rate": {"backend": "n/a (skipped per request)", "frontend": "92% (12/13 scenarios; 1 missing feature: workforce action button)"},
+  "test_credentials": "admin@digitrans.partners / admin123 (from /app/memory/test_credentials.md)",
+  "seed_data_creation": "Temporary: created workflow assignment (section=revenue, entity=E100, owner=owner@test.com, reviewer=rev@test.com) and used it to drive comment→promote→approve on the Revenue approval under POV E100/D10/BUD/V1. Then reopened via API (POST /api/epbcs/approvals/action action=reopen) and deleted the assignment. No residual test data.",
+  "retest_needed": true,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Phase D flows: assignment setup (workflow-setup-tab / wfs-section/entity/division/scenario/version/owner/alt-owner/reviewer/save/edit-<sec>/delete-<sec>/row-<sec>), Action dialog (wf-action-btn-<section> → wf-action-dialog → wf-dialog-status / wf-action-select / wf-comment-input / wf-tag-input / wf-file-input / wf-action-submit / wf-dialog-close), History (approval-history-toggle-<section>, attachment-<file-id>). POV testids on Revenue = pov-revenue_other-*, on Approvals = pov-approvals-*, on CapEx WBS = pov-capex_wbs-*, etc. Use consistent POV E100/D10/BUD/V1 across grid + approvals. WorkforceSection.jsx STILL needs the ActionButton rendered — E1 must add it to make wf-action-btn-workforce testable.",
+  "rca of the issue": "Blocker: WorkforceSection.jsx line 435 legitimately ends with `};` for the ExistingTab component, but lines 436-440 contained 5 stray tokens (`>`, `)}`, `</div>`, `);`, `};`) — the tail of an aborted paste of a JSX return block. Babel raised `SyntaxError: Unexpected token (436:0)` and webpack served the red 'Compiled with problems' overlay on every route. Fix: deleted lines 436-440. Related root cause: E1 planned to add ActionButton to workforce but only left the import (line 9) and the broken paste — so both (a) the compile error and (b) the missing wf-action-btn-workforce come from the same half-finished edit."
+}

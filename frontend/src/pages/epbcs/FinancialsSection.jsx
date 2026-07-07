@@ -8,14 +8,17 @@ import { CheckCircle, XCircle, PaperPlaneTilt, ArrowCounterClockwise } from "@ph
 import BudgetGrid from "./BudgetGrid";
 import { PovBar, useDims, fmtMonth, fmtNum, ExportButton } from "./povUtils";
 import { useCapexPov, capexPovFields } from "./CapexSection";
+import { ActionButton } from "./WorkflowActions";
+import WorkflowSetupTab from "./WorkflowSetupTab";
 
 export default function FinancialsSection({ sub }) {
-  const tab = ["income", "balance", "approvals"].includes(sub) ? sub : "income";
+  const tab = ["income", "balance", "approvals", "workflow"].includes(sub) ? sub : "income";
   return (
     <div data-testid="epbcs-financials-section">
       {tab === "income" && <IncomeStatementTab />}
       {tab === "balance" && <BudgetGrid form="fin_balance_sheet" exportReport="balance_sheet" />}
       {tab === "approvals" && <ApprovalsTab />}
+      {tab === "workflow" && <WorkflowSetupTab />}
     </div>
   );
 }
@@ -39,7 +42,8 @@ const IncomeStatementTab = () => {
 
   return (
     <div className="space-y-4" data-testid="fin-income-tab">
-      <PovBar testid="pov-fin_income" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
+      <PovBar testid="pov-fin_income" pov={pov} setPov={setPov} fields={capexPovFields(dims)}
+        extra={<ActionButton section="financials" pov={pov} />} />
       <div className="flex items-center justify-between gap-3">
         <p className="text-[11px] text-slate-500">
           Fully derived — consolidates Revenue and OpEx grids, contracts, workforce costs and CapEx
@@ -207,8 +211,22 @@ const ApprovalsTab = () => {
                     <ul className="mt-1 space-y-0.5">
                       {[...a.history].reverse().map((h, i) => (
                         <li key={i} className="text-[11px] text-slate-500">
-                          <b className="uppercase">{h.action}</b> ({h.from} → {h.to}) by {h.by} · {h.at?.slice(0, 16).replace("T", " ")}
+                          <b className="uppercase">{h.action.replace("_", " ")}</b>
+                          {h.from !== h.to && <> ({h.from} → {h.to})</>} by {h.by} · {h.at?.slice(0, 16).replace("T", " ")}
+                          {h.tag && (
+                            <span className="ml-1 text-[10px] font-bold text-[#C8A24B] border border-[#C8A24B]/40 px-1 py-px">
+                              {h.tag}
+                            </span>
+                          )}
                           {h.comment && <span className="italic"> — “{h.comment}”</span>}
+                          {(h.attachments || []).map((f) => (
+                            <a key={f.id} href={`${api.defaults.baseURL}/epbcs/approvals/file/${f.id}`}
+                              target="_blank" rel="noreferrer"
+                              className="ml-1.5 text-[#0B1E3F] underline hover:text-[#C8A24B]"
+                              data-testid={`attachment-${f.id}`}>
+                              📎 {f.name}
+                            </a>
+                          ))}
                         </li>
                       ))}
                     </ul>

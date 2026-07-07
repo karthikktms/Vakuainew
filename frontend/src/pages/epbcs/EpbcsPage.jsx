@@ -26,7 +26,7 @@ const SUB_TITLES = {
   opex: { contract: "Contract Based", driver: "Driver Based", other: "Other Expenses" },
   capex: { wbs: "WBS Projects", planning: "Capital Planning", assets: "Non-Project", combos: "Valid Combinations", review: "Review" },
   workforce: { existing: "Existing Employees", hires: "New Hires", scales: "Pay Scales", review: "Review" },
-  financials: { income: "Income Statement", balance: "Balance Sheet", approvals: "Approval Workflow" },
+  financials: { income: "Income Statement", balance: "Balance Sheet", approvals: "Approval Workflow", workflow: "Workflow Setup" },
 };
 
 const SUBTITLES = {

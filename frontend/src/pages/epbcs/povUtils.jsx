@@ -25,7 +25,7 @@ export function defaultPov(dims, keys) {
   return pov;
 }
 
-export function PovBar({ fields, pov, setPov, testid }) {
+export function PovBar({ fields, pov, setPov, testid, extra }) {
   return (
     <div className="bg-white border border-slate-200 rounded-sm shadow-sm px-4 py-2.5 flex items-center divide-x divide-slate-200 overflow-x-auto" data-testid={testid}>
       <div className="pr-4 text-[10px] uppercase font-bold tracking-[0.2em] text-slate-400 shrink-0 self-center">POV</div>
@@ -39,6 +39,7 @@ export function PovBar({ fields, pov, setPov, testid }) {
           </select>
         </label>
       ))}
+      {extra && <div className="pl-4 ml-auto shrink-0 self-center border-0">{extra}</div>}
     </div>
   );
 }

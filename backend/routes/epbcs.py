@@ -11,9 +11,11 @@ Collections (all tenant-tagged):
   epbcs_user_roles   — per-user EPBCS role assignment
 """
 from datetime import datetime, timezone
+import base64
 import io
 
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, HTTPException, UploadFile
+from fastapi.responses import Response as FastResponse
 from fastapi.responses import StreamingResponse
 
 from email_helper import send_email, smtp_configured
@@ -1254,18 +1256,27 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         if doc:
             raise HTTPException(423, f"The {section} budget is approved and locked for this POV")
 
-    async def _dep_totals(tid: str, pk: str, window: list) -> dict:
-        """Total monthly depreciation (WBS capital planning + non-project assets)."""
+    async def _dep_by_account(tid: str, pk: str, window: list) -> dict:
+        """Monthly depreciation grouped by the GL account mapped on each asset category."""
         cats = await _asset_cats(tid)
-        totals = {}
+
+        def acct_for(cat: str) -> str:
+            return ((cats.get(cat, {}).get("attrs") or {}).get("depreciation_expense_account")
+                    or "70100")
+
+        out = {}
+
+        def add(cat, series):
+            tgt = out.setdefault(acct_for(cat), {})
+            for m, v in series.items():
+                tgt[m] = round(tgt.get(m, 0) + v, 2)
+
         projects = await db.epbcs_projects.find({"tenant_id": tid, "pov_key": pk}).to_list(1000)
         for row in _planning_rows(projects, cats, window):
-            for m, v in row["depreciation"].items():
-                totals[m] = round(totals.get(m, 0) + v, 2)
+            add(row["asset_category"], row["depreciation"])
         async for a in db.epbcs_assets.find({"tenant_id": tid, "pov_key": pk}):
-            for m, v in _asset_view(a, window)["depreciation"].items():
-                totals[m] = round(totals.get(m, 0) + v, 2)
-        return totals
+            add(a.get("asset_category", ""), _asset_view(a, window)["depreciation"])
+        return out
 
     async def _statement_data(tid: str, pov: dict) -> dict:
         cyc = await _cycle(tid)
@@ -1345,7 +1356,11 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             _add(code, {m: float(actuals_cache.get(code, {}).get(m, 0) or 0) for m in actual_months})
 
         wf = await _workforce_data(tid, pk4, window)
-        dep = await _dep_totals(tid, pk4, window)
+        dep_by_acc = await _dep_by_account(tid, pk4, window)
+        dep = {}
+        for series in dep_by_acc.values():
+            for m, v in series.items():
+                dep[m] = round(dep.get(m, 0) + v, 2)
 
         def _rows(codes, source=None):
             out = []
@@ -1381,7 +1396,10 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
                 {"key": "opex", "title": "Operating Expenses", "rows": opex_rows, "total": opex_t},
                 {"key": "workforce", "title": "Workforce Costs", "rows": wf_rows, "total": wf_t},
                 {"key": "depreciation", "title": "Depreciation",
-                 "rows": [{"code": "70100", "name": "Depreciation Expense", "values": dep}] if any(dep.values()) else [],
+                 "rows": [{"code": acc,
+                           "name": acct_by_code.get(acc, {}).get("name", f"Depreciation Expense ({acc})"),
+                           "values": series}
+                          for acc, series in sorted(dep_by_acc.items()) if any(series.values())],
                  "total": dep},
             ],
             "net_income": net,
@@ -1429,16 +1447,78 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             headers={"Content-Disposition": f'attachment; filename="{fname}.xlsx"'})
 
     # ---- Approval workflow ---------------------------------------------------
+    ASSIGN_POV_KEYS = ("entity", "division", "scenario", "version")
+
+    @api.get("/epbcs/workflow-assignments")
+    async def list_workflow_assignments(user: dict = Depends(get_current_user)):
+        return await db.epbcs_workflow_assignments.find(
+            {"tenant_id": _tid(user)}, {"_id": 0}).to_list(1000)
+
+    @api.post("/epbcs/workflow-assignments")
+    async def upsert_workflow_assignment(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        await _require_admin(user)
+        section = body.get("section", "")
+        if section not in APPROVAL_SECTIONS:
+            raise HTTPException(400, f"section must be one of {APPROVAL_SECTIONS}")
+        owner = (body.get("owner") or "").strip().lower()
+        reviewer = (body.get("reviewer") or "").strip().lower()
+        if not owner or not reviewer:
+            raise HTTPException(400, "Owner and Reviewer are mandatory")
+        tid = _tid(user)
+        key = {"tenant_id": tid, "section": section,
+               **{k: (body.get(k) or "").strip() for k in ASSIGN_POV_KEYS}}
+        existing = await db.epbcs_workflow_assignments.find_one(key)
+        if not body.get("id") and existing:
+            raise HTTPException(400, "An assignment for this form and POV combination already exists — edit it instead.")
+        doc = {**key, "id": body.get("id") or new_id(),
+               "owner": owner,
+               "alt_owner": (body.get("alt_owner") or "").strip().lower(),
+               "reviewer": reviewer,
+               "updated_at": _iso_now(), "updated_by": user.get("email", "")}
+        await db.epbcs_workflow_assignments.update_one(
+            {"id": doc["id"], "tenant_id": tid}, {"$set": doc}, upsert=True)
+        return doc
+
+    @api.delete("/epbcs/workflow-assignments/{aid}")
+    async def delete_workflow_assignment(aid: str, user: dict = Depends(get_current_user)):
+        await _require_admin(user)
+        await db.epbcs_workflow_assignments.delete_one({"id": aid, "tenant_id": _tid(user)})
+        return {"ok": True}
+
+    async def _assignment(tid: str, section: str, pov: dict) -> dict | None:
+        """Most specific matching assignment (blank POV field = wildcard)."""
+        best, best_score = None, -1
+        async for d in db.epbcs_workflow_assignments.find({"tenant_id": tid, "section": section}):
+            score, ok = 0, True
+            for k in ASSIGN_POV_KEYS:
+                v = (d.get(k) or "").strip()
+                if v:
+                    if v == pov.get(k):
+                        score += 1
+                    else:
+                        ok = False
+                        break
+            if ok and score > best_score:
+                best, best_score = d, score
+        return best
+
     @api.post("/epbcs/approvals/list")
     async def list_approvals(body: dict = Body(...), user: dict = Depends(get_current_user)):
         tid = _tid(user)
-        pk = _capex_pk(body.get("pov") or {})
+        pov = body.get("pov") or {}
+        pk = _capex_pk(pov)
         saved = {a["section"]: a async for a in
                  db.epbcs_approvals.find({"tenant_id": tid, "pov_key": pk}, {"_id": 0})}
         role = await _get_role(user)
-        return {"role": role, "approvals": [
-            saved.get(s) or {"section": s, "status": "first_pass", "owner": "", "history": []}
-            for s in APPROVAL_SECTIONS]}
+        out = []
+        for s in APPROVAL_SECTIONS:
+            a = saved.get(s) or {"section": s, "status": "first_pass", "owner": "", "history": []}
+            assign = await _assignment(tid, s, pov)
+            a["assignment"] = ({"owner": assign.get("owner", ""),
+                                "alt_owner": assign.get("alt_owner", ""),
+                                "reviewer": assign.get("reviewer", "")} if assign else None)
+            out.append(a)
+        return {"role": role, "email": user.get("email", ""), "approvals": out}
 
     SECTION_LABELS = {"revenue": "Revenue Budget", "opex": "OpEx Budget",
                       "capex": "CapEx Budget", "workforce": "Workforce Budget",
@@ -1501,61 +1581,135 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
 </body></html>"""
         return subject, html
 
+    @api.post("/epbcs/approvals/upload")
+    async def upload_approval_file(file: UploadFile = File(...), user: dict = Depends(get_current_user)):
+        data = await file.read()
+        if len(data) > 5 * 1024 * 1024:
+            raise HTTPException(400, "Attachment too large (max 5 MB)")
+        fid = new_id()
+        await db.epbcs_approval_files.insert_one({
+            "id": fid, "tenant_id": _tid(user), "name": file.filename or "attachment",
+            "content_type": file.content_type or "application/octet-stream",
+            "data": base64.b64encode(data).decode(),
+            "uploaded_by": user.get("email", ""), "at": _iso_now()})
+        return {"id": fid, "name": file.filename or "attachment"}
+
+    @api.get("/epbcs/approvals/file/{fid}")
+    async def download_approval_file(fid: str, user: dict = Depends(get_current_user)):
+        doc = await db.epbcs_approval_files.find_one({"id": fid, "tenant_id": _tid(user)})
+        if not doc:
+            raise HTTPException(404, "Attachment not found")
+        return FastResponse(content=base64.b64decode(doc["data"]),
+                            media_type=doc["content_type"],
+                            headers={"Content-Disposition": f'attachment; filename="{doc["name"]}"'})
+
     @api.post("/epbcs/approvals/action")
     async def approval_action(background_tasks: BackgroundTasks,
                               body: dict = Body(...),
                               user: dict = Depends(get_current_user)):
         section = body.get("section", "")
         action = body.get("action", "")
+        if action == "submit":
+            action = "promote"
         if section not in APPROVAL_SECTIONS:
             raise HTTPException(400, f"section must be one of {APPROVAL_SECTIONS}")
         role = await _get_role(user)
         tid = _tid(user)
+        email = (user.get("email") or "").lower()
         pov = body.get("pov") or {}
         pk = _capex_pk(pov)
         doc = await db.epbcs_approvals.find_one({"tenant_id": tid, "pov_key": pk, "section": section})
         status = (doc or {}).get("status", "first_pass")
-        transitions = {
-            "submit":  ({"first_pass", "rejected"}, "under_review", {"admin", "preparer", "alt_preparer"}),
-            "approve": ({"under_review"}, "approved", {"admin", "reviewer"}),
-            "reject":  ({"under_review"}, "rejected", {"admin", "reviewer"}),
-            "reopen":  ({"approved", "rejected"}, "first_pass", {"admin"}),
-        }
-        if action not in transitions:
-            raise HTTPException(400, f"action must be one of {list(transitions)}")
-        allowed_from, to_status, roles = transitions[action]
-        if role not in roles:
-            raise HTTPException(403, f"Role '{role}' cannot {action}")
-        if status not in allowed_from:
-            raise HTTPException(400, f"Cannot {action} from status '{status}'")
-        entry = {"action": action, "from": status, "to": to_status,
+        current_owner = ((doc or {}).get("owner") or "").lower()
+        assign = await _assignment(tid, section, pov)
+        is_admin = role == "admin"
+        is_assigned_owner = bool(assign) and email in {
+            (assign.get("owner") or "").lower(), (assign.get("alt_owner") or "").lower()} - {""}
+        is_assigned_reviewer = bool(assign) and email == (assign.get("reviewer") or "").lower()
+
+        attachments = [{"id": a.get("id", ""), "name": a.get("name", "")}
+                       for a in (body.get("attachments") or []) if a.get("id")]
+        entry = {"action": action, "from": status, "to": status,
                  "by": user.get("email", ""), "at": _iso_now(),
-                 "comment": body.get("comment", "")}
+                 "comment": body.get("comment", ""),
+                 "tag": (body.get("tag") or "").strip(),
+                 "attachments": attachments}
+        sets = {"tenant_id": tid, "pov_key": pk, "pov": pov, "section": section,
+                "updated_at": _iso_now()}
+        notify_action = None
+
+        if action == "comment":
+            if not (entry["comment"] or attachments):
+                raise HTTPException(400, "A comment or attachment is required")
+        elif action == "take_ownership":
+            if role == "viewer" and not (is_assigned_owner or is_assigned_reviewer):
+                raise HTTPException(403, "Viewers cannot take ownership")
+            sets["owner"] = user.get("email", "")
+        elif action in ("assign", "reassign"):
+            assignee = (body.get("assignee") or "").strip()
+            if not assignee:
+                raise HTTPException(400, "assignee (email) is required")
+            if not (is_admin or is_assigned_owner or is_assigned_reviewer
+                    or email == current_owner or role == "reviewer"):
+                raise HTTPException(403, "Only the current owner, assigned reviewer or an admin can assign")
+            sets["owner"] = assignee
+            entry["comment"] = entry["comment"] or f"Assigned to {assignee}"
+        elif action == "promote":
+            if assign and not (is_admin or is_assigned_owner):
+                raise HTTPException(403, f"Only the assigned owner ({assign.get('owner')}) can promote this form")
+            if not assign and not (is_admin or role in ("preparer", "alt_preparer") or email == current_owner):
+                raise HTTPException(403, f"Role '{role}' cannot promote")
+            if status not in ("first_pass", "rejected"):
+                raise HTTPException(400, f"Cannot promote from status '{status}'")
+            sets["status"] = entry["to"] = "under_review"
+            sets.setdefault("owner", user.get("email", ""))
+            notify_action = "submit"
+        elif action in ("approve", "reject"):
+            if assign and not (is_admin or is_assigned_reviewer):
+                raise HTTPException(403, f"Only the assigned reviewer ({assign.get('reviewer')}) can {action} this form")
+            if not assign and not (is_admin or role == "reviewer"):
+                raise HTTPException(403, f"Role '{role}' cannot {action}")
+            if status != "under_review":
+                raise HTTPException(400, f"Cannot {action} from status '{status}'")
+            sets["status"] = entry["to"] = "approved" if action == "approve" else "rejected"
+            notify_action = action
+        elif action == "reopen":
+            if not is_admin:
+                raise HTTPException(403, "Only admins can reopen")
+            if status not in ("approved", "rejected"):
+                raise HTTPException(400, f"Cannot reopen from status '{status}'")
+            sets["status"] = entry["to"] = "first_pass"
+        else:
+            raise HTTPException(400, "action must be one of take_ownership, assign, reassign, "
+                                     "promote, approve, reject, reopen, comment")
+
         await db.epbcs_approvals.update_one(
             {"tenant_id": tid, "pov_key": pk, "section": section},
-            {"$set": {"tenant_id": tid, "pov_key": pk, "pov": pov, "section": section,
-                      "status": to_status, "owner": user.get("email", ""),
-                      "updated_at": _iso_now()},
-             "$push": {"history": entry}},
-            upsert=True)
+            {"$set": sets, "$push": {"history": entry}}, upsert=True)
+
         notified = []
-        if smtp_configured() and action in ("submit", "approve", "reject"):
+        if smtp_configured() and notify_action:
             comp = (user.get("company") or "").strip()
-            if action == "submit":
-                recipients = await _epbcs_users_by_role(tid, comp, {"reviewer", "admin"})
+            if notify_action == "submit":
+                recipients = ([assign["reviewer"]] if assign and assign.get("reviewer")
+                              else await _epbcs_users_by_role(tid, comp, {"reviewer", "admin"}))
             else:
-                recipients = await _epbcs_users_by_role(tid, comp, {"preparer", "alt_preparer"})
+                recipients = ([e for e in (assign.get("owner", ""), assign.get("alt_owner", "")) if e]
+                              if assign else
+                              await _epbcs_users_by_role(tid, comp, {"preparer", "alt_preparer"}))
                 history = ((doc or {}).get("history") or []) + [entry]
-                last_submit = next((h for h in reversed(history) if h["action"] == "submit"), None)
+                last_submit = next((h for h in reversed(history) if h["action"] in ("submit", "promote")), None)
                 if last_submit and last_submit.get("by"):
                     recipients.append(last_submit["by"])
-            recipients = sorted({r for r in recipients if r and r != user.get("email")})
+            recipients = sorted({r for r in recipients if r and r.lower() != email})
             subject, html = _render_approval_email(
-                section, action, to_status, pov, user.get("email", ""), body.get("comment", ""))
+                section, notify_action, sets.get("status", status), pov,
+                user.get("email", ""), body.get("comment", ""))
             for r in recipients:
                 background_tasks.add_task(send_email, r, subject, html)
             notified = recipients
-        return {"ok": True, "status": to_status, "notified": notified}
+        return {"ok": True, "status": sets.get("status", status),
+                "owner": sets.get("owner", (doc or {}).get("owner", "")), "notified": notified}
 
     # ---- Dashboards ------------------------------------------------------------
     @api.post("/epbcs/dashboard")

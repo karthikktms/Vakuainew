@@ -7,6 +7,7 @@ import api from "@/lib/api";
 import { Plus, Trash, CaretDown } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Field, Input, Select, Btn } from "./common";
+import { ActionButton } from "./WorkflowActions";
 import { PovBar, useDims, dimOptions, fmtMonth, fmtNum } from "./povUtils";
 import { PlanningTab, AssetsTab, CombosTab, ReviewTab } from "./CapexAnalysis";
 
@@ -81,7 +82,8 @@ const WbsTab = () => {
 
   return (
     <div className="space-y-4" data-testid="capex-wbs-tab">
-      <PovBar testid="pov-capex_wbs" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
+      <PovBar testid="pov-capex_wbs" pov={pov} setPov={setPov} fields={capexPovFields(dims)}
+        extra={<ActionButton section="capex" pov={pov} onChanged={load} />} />
       {canEdit && !draft && (
         <button onClick={() => setDraft({ project_name: "", cost_centre: dims.cost_centre?.[0]?.code || "", description: "" })}
           data-testid="new-project-btn"

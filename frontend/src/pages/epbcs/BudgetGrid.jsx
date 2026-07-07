@@ -6,6 +6,7 @@ import React, { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { Sparkle } from "@phosphor-icons/react";
 import { PovBar, useDims, defaultPov, dimOptions, fmtMonth, fmtNum, ExportButton } from "./povUtils";
+import { ActionButton, sectionForForm } from "./WorkflowActions";
 
 const BASELINE_LABELS = {
   prior_month: "Prior Month", cy_budget: "Current Year Budget",
@@ -74,7 +75,7 @@ export default function BudgetGrid({ form, exportReport }) {
         { k: "currency", label: "Currency", options: dimOptions(dims, "currency") },
         { k: "scenario", label: "Scenario", options: dimOptions(dims, "scenario") },
         { k: "version", label: "Version", options: dimOptions(dims, "version") },
-      ]} />
+      ]} extra={<ActionButton section={sectionForForm(form)} pov={pov} onChanged={load} />} />
 
       {!grid ? <p className="text-sm text-slate-400">Loading grid…</p> : (
         <div className="rounded-sm border border-slate-200 bg-white shadow-sm">

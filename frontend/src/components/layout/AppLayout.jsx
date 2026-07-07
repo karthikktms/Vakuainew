@@ -359,7 +359,7 @@ export default function AppLayout({ children }) {
                       ["existing", "Existing Employees"], ["hires", "New Hires"],
                       ["scales", "Pay Scales"], ["review", "Review"]]],
                     ["financials", "Budgeted Financials", Files, [
-                      ["income", "Income Statement"], ["balance", "Balance Sheet"], ["approvals", "Approval Workflow"]]],
+                      ["income", "Income Statement"], ["balance", "Balance Sheet"], ["approvals", "Approval Workflow"], ["workflow", "Workflow Setup"]]],
                     ["dashboards", "Dashboards", SquaresFour, []],
                   ].map(([key, label, Icon, subs]) => {
                     const sectionActive = pathname === `/planning/${key}` || pathname.startsWith(`/planning/${key}/`);

@@ -526,3 +526,16 @@ Full feedback in Vaku_Planning and Budgeting_Testing.docx. Plan approved A→B�
   CY forecast cells editable for calculated rows with cy_budget/cy_actual baseline (they are the
   stored inputs). Increment %/Baseline already gated behind Method=Calculated (pre-existing).
 - Applies to revenue_other/driver, opex_other/driver AND fin_balance_sheet (all use budget-grid).
+
+### Phase C — CapEx fixes (DONE, tested iteration_15 frontend 100% + backend curl, July 2026)
+- WBS spread: Even = auto-spread across task start–end (within budget window); Manual = month inputs
+  ONLY within task period (frontend task-alloc-YYYY-MM inputs, Total Budget disabled = sum of months;
+  backend drops out-of-period months and sets total_budget=sum). Task date-order validation.
+- Valid combos ENFORCED (_combo_check): category required; no categories assigned to CC → creation
+  blocked with clear message (tasks AND asset purchases); frontend filters category dropdowns to valid
+  ones and shows amber warning when none (no-combos-*, asset-no-combos).
+- CapEx Review restructured: rows per Project / Asset Purchase (source badge, code, name) with
+  "Total Asset Cost" = full cost independent of monthly allocation; footer Total CapEx = sum of full
+  costs. Excel export (wb_capex_review) updated to same shape.
+- NOTE: testing agent may revert edits via git — after any test run, verify recent code edits persisted
+  (one upsert_task edit from Phase A was silently reverted and re-applied in Phase C).

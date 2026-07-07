@@ -679,10 +679,18 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
     def _capex_pk(pov: dict) -> str:
         return "|".join((pov.get(k) or "") for k in CAPEX_POV)
 
-    async def _combo_ok(tid: str, cost_centre: str, asset_category: str) -> bool:
+    async def _combo_check(tid: str, cost_centre: str, asset_category: str) -> None:
+        if not asset_category:
+            raise HTTPException(400, "Asset Category is required")
         combos = await db.epbcs_valid_combos.find(
             {"tenant_id": tid, "cost_centre": cost_centre}).to_list(500)
-        return (not combos) or any(c["asset_category"] == asset_category for c in combos)
+        if not combos:
+            raise HTTPException(
+                400, f"No asset categories are assigned to cost centre {cost_centre} — "
+                     "configure Valid Combinations before creating tasks or asset purchases.")
+        if not any(c["asset_category"] == asset_category for c in combos):
+            raise HTTPException(
+                400, f"Asset category {asset_category} is not a valid combination for cost centre {cost_centre}")
 
     async def _asset_cats(tid: str) -> dict:
         cats = await db.epbcs_dimensions.find(
@@ -752,17 +760,28 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             raise HTTPException(404, "Project not found")
         await _assert_unlocked(tid, "capex", proj.get("pov", {}))
         cat = body.get("asset_category", "")
-        if cat and not await _combo_ok(tid, proj["cost_centre"], cat):
-            raise HTTPException(400, f"Asset category {cat} is not a valid combination for cost centre {proj['cost_centre']}")
+        await _combo_check(tid, proj["cost_centre"], cat)
         cats = await _asset_cats(tid)
         cyc = await _cycle(tid)
         window = cyc["budget_months"]
+        s, e = (body.get("start_date") or "")[:7], (body.get("end_date") or "")[:7]
+        if s and e and s > e:
+            raise HTTPException(400, "Task start date must be before its end date")
+        task_months = [m for m in window if (not s or m >= s) and (not e or m <= e)]
         value = float(body.get("total_budget", 0) or 0)
+        if value < 0:
+            raise HTTPException(400, "Total Budget must be a positive number")
         spread = body.get("spread_method", "even")
         if spread == "even":
             alloc = even_spread(value, body.get("start_date", ""), body.get("end_date", ""), window)
         else:
-            alloc = {m: float(v or 0) for m, v in (body.get("allocations") or {}).items() if m in window}
+            alloc = {m: float(v or 0) for m, v in (body.get("allocations") or {}).items()
+                     if m in task_months and float(v or 0) != 0}
+            if any(v < 0 for v in alloc.values()):
+                raise HTTPException(400, "Monthly allocations must be positive numbers")
+            if not alloc:
+                raise HTTPException(400, "Manual spread requires at least one monthly amount within the task period")
+            value = round(sum(alloc.values()), 2)
         tasks = proj.get("tasks", [])
         task = {
             "task_no": int(body.get("task_no") or (max((t["task_no"] for t in tasks), default=0) + 1)),
@@ -863,8 +882,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         await _assert_unlocked(tid, "capex", pov)
         cc = body.get("cost_centre", "")
         cat = body.get("asset_category", "")
-        if cat and not await _combo_ok(tid, cc, cat):
-            raise HTTPException(400, f"Asset category {cat} is not a valid combination for cost centre {cc}")
+        await _combo_check(tid, cc, cat)
         cats = await _asset_cats(tid)
         life = int(body.get("useful_life_months") or
                    cats.get(cat, {}).get("attrs", {}).get("useful_life_months", 0) or 0)
@@ -936,33 +954,41 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         cyc = await _cycle(tid)
         window = cyc["budget_months"]
         cats = await _asset_cats(tid)
-        agg = {}
-
-        def bucket(cc, cat):
-            return agg.setdefault((cc, cat), {"capex": {}, "depreciation": {}})
+        rows = []
 
         projects = await db.epbcs_projects.find({"tenant_id": tid, "pov_key": pk}).to_list(1000)
         for p in projects:
-            for t in p.get("tasks", []):
-                b = bucket(p["cost_centre"], t.get("asset_category", ""))
+            tasks = p.get("tasks", [])
+            capex, depn = {}, {}
+            for t in tasks:
                 for m, v in (t.get("allocations") or {}).items():
-                    b["capex"][m] = round(b["capex"].get(m, 0) + v, 2)
-        for row in _planning_rows(projects, cats, window):
-            b = bucket(row["cost_centre"], row["asset_category"])
-            for m, v in row["depreciation"].items():
-                b["depreciation"][m] = round(b["depreciation"].get(m, 0) + v, 2)
+                    capex[m] = round(capex.get(m, 0) + v, 2)
+            for prow in _planning_rows([p], cats, window):
+                for m, v in prow["depreciation"].items():
+                    depn[m] = round(depn.get(m, 0) + v, 2)
+            rows.append({
+                "source": "Project", "code": p["project_code"], "name": p["project_name"],
+                "cost_centre": p["cost_centre"],
+                "asset_category": ", ".join(sorted({t.get("asset_category", "") for t in tasks
+                                                    if t.get("asset_category")})),
+                "total_cost": round(sum(t.get("total_budget", 0) for t in tasks), 2),
+                "capex": capex, "depreciation": depn,
+            })
+
         assets = await db.epbcs_assets.find({"tenant_id": tid, "pov_key": pk}).to_list(1000)
         for a in assets:
             view = _asset_view(a, window)
-            b = bucket(a["cost_centre"], a.get("asset_category", ""))
             pm = (a.get("purchase_date") or "")[:7]
-            if pm in window:
-                b["capex"][pm] = round(b["capex"].get(pm, 0) + view["asset_cost"], 2)
-            for m, v in view["depreciation"].items():
-                b["depreciation"][m] = round(b["depreciation"].get(m, 0) + v, 2)
-
-        rows = [{"cost_centre": cc, "asset_category": cat, **vals}
-                for (cc, cat), vals in sorted(agg.items())]
+            rows.append({
+                "source": "Asset Purchase", "code": a["asset_code"],
+                "name": a.get("description", ""),
+                "cost_centre": a["cost_centre"],
+                "asset_category": a.get("asset_category", ""),
+                "total_cost": view["asset_cost"],
+                "capex": ({pm: view["asset_cost"]} if pm in window else {}),
+                "depreciation": view["depreciation"],
+            })
+        rows.sort(key=lambda r: (r["source"], r["code"]))
         return {"months": window, "rows": rows}
 
     @api.post("/epbcs/capex-review")

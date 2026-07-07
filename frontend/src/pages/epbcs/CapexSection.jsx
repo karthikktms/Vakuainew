@@ -5,6 +5,7 @@
 import React, { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { Plus, Trash, CaretDown } from "@phosphor-icons/react";
+import { toast } from "sonner";
 import { Field, Input, Select, Btn } from "./common";
 import { PovBar, useDims, dimOptions, fmtMonth, fmtNum } from "./povUtils";
 import { PlanningTab, AssetsTab, CombosTab, ReviewTab } from "./CapexAnalysis";
@@ -52,6 +53,7 @@ const WbsTab = () => {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [draft, setDraft] = useState(null);
+  const [combos, setCombos] = useState([]);
 
   const load = () => {
     if (!pov) return;
@@ -61,15 +63,20 @@ const WbsTab = () => {
       .catch((e) => { setData(null); setError(e?.response?.data?.detail || e.message); });
   };
   useEffect(load, [pov]); // eslint-disable-line
+  useEffect(() => { api.get("/epbcs/valid-combos").then((r) => setCombos(r.data)).catch(() => {}); }, []);
 
   if (!dims || !pov) return <p className="text-sm text-slate-400">Loading masters…</p>;
   if (error) return <p className="text-sm text-red-600" data-testid="wbs-error">{error}</p>;
   const canEdit = data && (data.perm === "input" || data.perm === "full");
 
   const createProject = async () => {
-    await api.post("/epbcs/projects", { pov, ...draft });
-    setDraft(null);
-    load();
+    try {
+      await api.post("/epbcs/projects", { pov, ...draft });
+      setDraft(null);
+      load();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Could not create project");
+    }
   };
 
   return (
@@ -108,22 +115,39 @@ const WbsTab = () => {
           No projects for this POV yet.{canEdit ? " Create one above." : ""}
         </p>
       ) : data.projects.map((p) => (
-        <ProjectCard key={p.id} project={p} months={data.months} dims={dims} canEdit={canEdit} onChanged={load} />
+        <ProjectCard key={p.id} project={p} months={data.months} dims={dims} canEdit={canEdit}
+          combos={combos} onChanged={load} />
       ))}
     </div>
   );
 };
 
-const ProjectCard = ({ project, months, dims, canEdit, onChanged }) => {
+const ProjectCard = ({ project, months, dims, canEdit, combos, onChanged }) => {
   const [open, setOpen] = useState(true);
   const [taskDraft, setTaskDraft] = useState(null);
   const total = project.tasks.reduce((s, t) => s + (t.total_budget || 0), 0);
+  const validCats = (dims.asset_category || []).filter((c) =>
+    combos.some((v) => v.cost_centre === project.cost_centre && v.asset_category === c.code));
 
   const saveTask = async (t) => {
-    await api.post(`/epbcs/projects/${project.id}/tasks`, { ...t, total_budget: +t.total_budget || 0 });
-    setTaskDraft(null);
-    onChanged();
+    try {
+      await api.post(`/epbcs/projects/${project.id}/tasks`, { ...t, total_budget: +t.total_budget || 0 });
+      toast.success("Task saved");
+      setTaskDraft(null);
+      onChanged();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Could not save task");
+    }
   };
+
+  const taskMonths = taskDraft
+    ? months.filter((m) => (!taskDraft.start_date || m >= taskDraft.start_date.slice(0, 7)) &&
+                           (!taskDraft.end_date || m <= taskDraft.end_date.slice(0, 7)))
+    : [];
+  const manualTotal = taskDraft
+    ? taskMonths.reduce((s, m) => s + (+taskDraft.allocations?.[m] || 0), 0)
+    : 0;
+  const isManual = taskDraft?.spread_method === "manual";
 
   return (
     <div className="rounded-sm border border-slate-200 bg-white shadow-sm" data-testid={`project-card-${project.project_code}`}>
@@ -186,11 +210,20 @@ const ProjectCard = ({ project, months, dims, canEdit, onChanged }) => {
             </div>
           )}
           {canEdit && !taskDraft && (
-            <button onClick={() => setTaskDraft({ ...EMPTY_TASK, currency: dims.currency?.[0]?.code || "", asset_category: dims.asset_category?.[0]?.code || "" })}
-              data-testid={`add-task-btn-${project.project_code}`}
-              className="inline-flex items-center gap-1 border border-[#0B1E3F] text-[#0B1E3F] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded hover:bg-slate-50">
-              <Plus size={11} weight="bold" /> Add task
-            </button>
+            validCats.length === 0 ? (
+              <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 px-3 py-2 rounded"
+                data-testid={`no-combos-${project.project_code}`}>
+                No asset categories are assigned to cost centre {project.cost_centre} — configure Valid
+                Combinations before adding tasks.
+              </p>
+            ) : (
+              <button onClick={() => setTaskDraft({ ...EMPTY_TASK, currency: dims.currency?.[0]?.code || "",
+                  asset_category: validCats[0]?.code || "", allocations: {} })}
+                data-testid={`add-task-btn-${project.project_code}`}
+                className="inline-flex items-center gap-1 border border-[#0B1E3F] text-[#0B1E3F] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded hover:bg-slate-50">
+                <Plus size={11} weight="bold" /> Add task
+              </button>
+            )
           )}
           {taskDraft && (
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3" data-testid={`task-draft-${project.project_code}`}>
@@ -203,10 +236,10 @@ const ProjectCard = ({ project, months, dims, canEdit, onChanged }) => {
                   onChange={(e) => setTaskDraft({ ...taskDraft, start_date: e.target.value })} /></Field>
                 <Field label="End Date"><Input type="date" data-testid="task-end" value={taskDraft.end_date}
                   onChange={(e) => setTaskDraft({ ...taskDraft, end_date: e.target.value })} /></Field>
-                <Field label="Asset Category">
+                <Field label="Asset Category (valid for this CC)">
                   <Select value={taskDraft.asset_category} data-testid="task-category"
                     onChange={(e) => setTaskDraft({ ...taskDraft, asset_category: e.target.value })}>
-                    {(dims.asset_category || []).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+                    {validCats.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
                   </Select>
                 </Field>
                 <Field label="Currency">
@@ -215,19 +248,53 @@ const ProjectCard = ({ project, months, dims, canEdit, onChanged }) => {
                   </Select>
                 </Field>
                 <Field label="Spread Method">
-                  <Select value={taskDraft.spread_method} onChange={(e) => setTaskDraft({ ...taskDraft, spread_method: e.target.value })}>
+                  <Select value={taskDraft.spread_method} data-testid="task-spread"
+                    onChange={(e) => setTaskDraft({ ...taskDraft, spread_method: e.target.value })}>
                     <option value="even">Even Spread</option><option value="manual">Manual Spread</option>
                   </Select>
                 </Field>
-                <Field label="Total Budget"><Input type="number" data-testid="task-budget" value={taskDraft.total_budget}
-                  onChange={(e) => setTaskDraft({ ...taskDraft, total_budget: e.target.value })} /></Field>
+                <Field label={isManual ? "Total Budget (= sum of months)" : "Total Budget"}>
+                  <Input type="number" min="0" data-testid="task-budget"
+                    value={isManual ? manualTotal : taskDraft.total_budget}
+                    disabled={isManual}
+                    className={isManual ? "bg-slate-100 text-slate-500 cursor-not-allowed" : ""}
+                    onChange={(e) => setTaskDraft({ ...taskDraft, total_budget: e.target.value })} />
+                </Field>
                 <Field label="Description"><Input value={taskDraft.description}
                   onChange={(e) => setTaskDraft({ ...taskDraft, description: e.target.value })} /></Field>
               </div>
+              {isManual && (
+                <div className="mt-3">
+                  <div className="text-[10px] tracking-[0.15em] uppercase font-bold text-slate-500 mb-1.5">
+                    Monthly amounts — only months within the task period are open
+                  </div>
+                  {(!taskDraft.start_date || !taskDraft.end_date) ? (
+                    <p className="text-[11px] text-amber-700" data-testid="manual-needs-dates">
+                      Set the task start and end dates first.
+                    </p>
+                  ) : taskMonths.length === 0 ? (
+                    <p className="text-[11px] text-amber-700">The task period falls outside the budget window.</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2" data-testid="manual-months">
+                      {taskMonths.map((m) => (
+                        <div key={m} className="w-[86px]">
+                          <div className="text-[9px] uppercase font-bold text-slate-400 text-center">{fmtMonth(m)}</div>
+                          <Input type="number" min="0" data-testid={`task-alloc-${m}`}
+                            value={taskDraft.allocations?.[m] ?? ""}
+                            onChange={(e) => setTaskDraft({ ...taskDraft,
+                              allocations: { ...taskDraft.allocations, [m]: e.target.value } })} />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="mt-3 flex gap-2 justify-end">
                 <button onClick={() => setTaskDraft(null)} className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded">Cancel</button>
-                <Btn onClick={() => saveTask(taskDraft)} data-testid="task-save"
-                  disabled={!taskDraft.task_name || !taskDraft.total_budget || !taskDraft.start_date || !taskDraft.end_date}>
+                <Btn onClick={() => saveTask(isManual ? { ...taskDraft, total_budget: manualTotal } : taskDraft)}
+                  data-testid="task-save"
+                  disabled={!taskDraft.task_name || !taskDraft.start_date || !taskDraft.end_date ||
+                    (isManual ? manualTotal <= 0 : !taskDraft.total_budget)}>
                   Save task
                 </Btn>
               </div>

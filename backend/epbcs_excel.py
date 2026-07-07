@@ -125,29 +125,37 @@ def wb_capex_review(data: dict, pov: dict) -> Workbook:
     ws = wb.active
     ws.title = "CapEx Review"
     months = data["months"]
-    _title_block(ws, "CapEx & Depreciation Review", pov, 4 + len(months))
-    _header_row(ws, 4, ["Cost Centre", "Asset Category", "Measure", "Total"] +
-                [_fmt_month(m) for m in months])
+    _title_block(ws, "CapEx & Depreciation Review", pov, 7 + len(months))
+    _header_row(ws, 4, ["Type", "Code", "Name", "Cost Centre", "Asset Category", "Measure",
+                        "Total Asset Cost"] + [_fmt_month(m) for m in months])
     r = 5
     totals = {"capex": {}, "depreciation": {}}
+    total_cost = 0.0
     for row in data["rows"]:
+        total_cost += float(row.get("total_cost", 0) or 0)
         for key, label in (("capex", "CapEx"), ("depreciation", "Depreciation")):
             vals = row.get(key) or {}
-            _txt(ws, r, 1, row["cost_centre"] if key == "capex" else "")
-            _txt(ws, r, 2, row["asset_category"] if key == "capex" else "")
-            _txt(ws, r, 3, label, color=NAVY if key == "capex" else "B45309")
-            _num(ws, r, 4, sum(vals.values()), bold=True)
+            first = key == "capex"
+            _txt(ws, r, 1, row.get("source", "") if first else "")
+            _txt(ws, r, 2, row.get("code", "") if first else "")
+            _txt(ws, r, 3, row.get("name", "") if first else "")
+            _txt(ws, r, 4, row["cost_centre"] if first else "")
+            _txt(ws, r, 5, row["asset_category"] if first else "")
+            _txt(ws, r, 6, label, color=NAVY if first else "B45309")
+            if first:
+                _num(ws, r, 7, row.get("total_cost", 0), bold=True)
             for i, m in enumerate(months):
-                _num(ws, r, 5 + i, vals.get(m, 0))
+                _num(ws, r, 8 + i, vals.get(m, 0))
                 totals[key][m] = totals[key].get(m, 0) + float(vals.get(m, 0) or 0)
             r += 1
     for key, label in (("capex", "Total CapEx"), ("depreciation", "Total Depreciation")):
         _txt(ws, r, 1, label, bold=True, fill=TOT_FILL)
-        _txt(ws, r, 2, "", fill=TOT_FILL)
-        _txt(ws, r, 3, "", fill=TOT_FILL)
-        _num(ws, r, 4, sum(totals[key].values()), bold=True, fill=TOT_FILL)
+        for c in range(2, 7):
+            _txt(ws, r, c, "", fill=TOT_FILL)
+        _num(ws, r, 7, total_cost if key == "capex" else 0, bold=True, fill=TOT_FILL)
         for i, m in enumerate(months):
-            _num(ws, r, 5 + i, totals[key].get(m, 0), bold=True, fill=TOT_FILL)
+            _num(ws, r, 8 + i, totals[key].get(m, 0), bold=True, fill=TOT_FILL)
         r += 1
-    _autosize(ws, {1: 14, 2: 16, 3: 14, 4: 13, **{i: 12 for i in range(5, 5 + len(months))}})
+    _autosize(ws, {1: 14, 2: 16, 3: 20, 4: 13, 5: 16, 6: 14, 7: 15,
+                   **{i: 12 for i in range(8, 8 + len(months))}})
     return wb

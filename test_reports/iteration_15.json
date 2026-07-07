@@ -1,0 +1,36 @@
+{
+  "summary": "Phase C EPBCS CapEx frontend testing complete. All 9 scenarios from the review request PASSED end-to-end via Playwright against the live preview URL. WBS Even/Manual spread, valid-combo enforcement (block warning + filtered dropdowns), and Review tab restructuring (Project-level rows with Total Asset Cost independent of monthly spread, sonner-verified) all behave exactly per spec. No crashes, blank screens, or layout breaks across /planning/capex/*.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": [
+    {"screen": "All /planning/capex/* screens with <Select><option> lists", "issues": ["Dev-only React hydration console warning: '<span> cannot be a child of <option>'. Comes from the Emergent visual-editor instrumentation wrapping option text with a <span data-ve-dynamic>. No functional impact — dropdowns work, values submit correctly (verified by end-to-end task creation & review totals). Same warning was flagged in iteration_14 for masters."]}
+  ]},
+  "verified_scenarios": [
+    "T1 PASS — /planning/capex/combos: matrix renders CC × asset categories (BLDG, FURN, IT-HW). Ticked combo-CC100-BLDG and combo-CC100-IT-HW via data-testid. Description text present.",
+    "T2 PASS — /planning/capex/wbs: created project 'UI Test Project' via new-project-btn → project-name + project-cc=CC100 → project-create. Auto-generated code = CC100_27_001. On add-task-btn-CC100_27_001, task-category dropdown options were exactly ['BLDG','IT-HW'] (FURN correctly excluded — only ticked combos).",
+    "T3 PASS — Even Task saved: task-name='Even Task', 2027-01-01→2027-04-30, spread=even, budget=400. Row shows Budget 400 with 100 in Jan-27..Apr-27 and 0 for May-27 onward. Full row cells: ['1','Even Task','','2027-01-01','2027-04-30','BLDG','240m','AED','even','400','100','100','100','100','0',...].",
+    "T4 PASS — Manual Task: spread=manual → month inputs rendered ONLY for 2027-03..2027-06 (task-alloc-2027-01 / -02 / -07 absent; -03/-04/-05/-06 present). task-budget input disabled=true. Entered 50 in Mar + 70 in Apr → live Total = 120. After save, row = ['2','Manual Task','','2027-03-01','2027-06-30','BLDG','240m','AED','manual','120','0','0','50','70','0',...].",
+    "T5 PASS — Valid-combo blocking: created 'CC200 Block Test' with cost centre CC200 (no ticks). ProjectCard for CC200_27_002 rendered the amber warning data-testid='no-combos-CC200_27_002' ('No asset categories are assigned to cost centre CC200 — configure Valid Combinations before adding tasks.') and add-task-btn-CC200_27_002 was NOT rendered.",
+    "T6 PASS — /planning/capex/assets: new-asset-btn opens draft. With Cost Centre CC100, asset-category dropdown options were exactly ['BLDG','IT-HW']. Switching asset-cc to CC200 removed the dropdown and displayed data-testid='asset-no-combos' amber message.",
+    "T7 PASS — /planning/capex/review: header columns exactly Type / Item / Cost Centre / Category / Measure / Total Asset Cost / months. UI Test Project row shows 'PROJECT' badge, Total Asset Cost = 520 (=400 even + 120 manual, independent of monthly split). Depreciation row rendered directly beneath the CapEx row (review-row-CC100_27_001-capex + review-row-CC100_27_001-depreciation both present). Footer review-total-capex = 520.",
+    "T8 PASS — Cleanup: deleted CC100_27_001 (UI Test Project) and CC200_27_002 (CC200 Block Test) via project-delete-*. Unticked combo-CC100-BLDG and combo-CC100-IT-HW. No residual test data.",
+    "T9 PASS — Regression: /planning/capex/planning renders capex-planning-tab (no crashes). All other /planning/capex/* tabs (wbs, assets, combos, review) render without blank screens or console errors. Navy/Gold executive layout intact."
+  ],
+  "test_report_links": [],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "CapexSection.jsx line 143-146: taskMonths filter correctly clips month inputs to task start/end window using slice(0,7) on ISO dates. Guard for missing dates present (manual-needs-dates).",
+    "CapexSection.jsx line 294-297: task-save disabled predicate for manual mode uses `manualTotal <= 0` — good, blocks empty-manual save. Even-mode uses `!taskDraft.total_budget` — string '0' would be falsy so 0-budget blocked, but a numeric-coerce (`+taskDraft.total_budget <= 0`) would be safer/more explicit.",
+    "CapexSection.jsx line 129-131 & CapexAnalysis.jsx line 95-96: validCats / validCatsFor filter properly against combos state. If combos state is stale (created via CombosTab after WbsTab first render), user must reload the page — combos are fetched once on mount, not re-fetched on tab switch. Consider re-fetching combos on WbsTab focus. LOW priority.",
+    "CapexAnalysis.jsx ReviewTab: uses r.total_cost as a single Total Asset Cost per row (per spec). Depreciation row's Total column is intentionally blank via `{k === 'capex' ? fmtNum(r.total_cost) : ''}`. Good.",
+    "CapexAnalysis.jsx line 131-132: on cost-centre change, asset_category is auto-reset to first valid cat — prevents stale-invalid category. Good.",
+    "Emergent visual-editor <span> in <option> hydration warning persists (same as iteration_14). No app-side fix needed."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "n/a (skipped per request)", "frontend": "100%"},
+  "test_credentials": "admin@digitrans.partners / admin123 (from problem statement; /app/memory/test_credentials.md not present)",
+  "seed_data_creation": "Temporary: created 'UI Test Project' (CC100_27_001) with 2 tasks and 'CC200 Block Test' (CC200_27_002). Both deleted in cleanup. Ticked combo-CC100-BLDG and combo-CC100-IT-HW then unticked. Demo data fully restored.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Phase C validated. Login route is /login (root / is marketing page). Use `input[type=email]` and `input[type=password]` then click role=button name='Sign in to VĀKU'. After login redirects to /dashboard. All CapEx testids are stable and match spec: combo-{cc}-{cat}, project-{card,delete,create,name,cc}, add-task-btn-{code}, no-combos-{code}, task-{name,start,end,category,spread,budget,save,alloc-YYYY-MM}, asset-{cc,category,no-combos,...}, review-{row,cost,total}-{code}[-capex|-depreciation]. Cost centres available: CC100/CC200/CC300/CC400. Asset cats: BLDG/FURN/IT-HW.",
+  "rca of the issue": "n/a — no bugs found in Phase C. Everything works as designed."
+}

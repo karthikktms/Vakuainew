@@ -65,7 +65,8 @@ const ExistingTab = () => {
 
   return (
     <div className="space-y-4" data-testid="wf-existing-tab">
-      <PovBar testid="pov-wf_existing" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
+      <PovBar testid="pov-wf_existing" pov={pov} setPov={setPov} fields={capexPovFields(dims)}
+        extra={<ActionButton section="workforce" pov={pov} onChanged={load} />} />
       <div className="flex gap-2">
         {canEdit && !draft && (
           <button onClick={() => setDraft({ cost_centre: dims.cost_centre?.[0]?.code || "",

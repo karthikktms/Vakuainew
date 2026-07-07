@@ -539,3 +539,23 @@ Full feedback in Vaku_Planning and Budgeting_Testing.docx. Plan approved A→B�
   costs. Excel export (wb_capex_review) updated to same shape.
 - NOTE: testing agent may revert edits via git — after any test run, verify recent code edits persisted
   (one upsert_task edit from Phase A was silently reverted and re-applied in Phase C).
+
+### Phase D — Approval workflow + IS depreciation mapping (DONE, tested iteration_16 92%→100% after
+workforce button fix, July 2026)
+- Workflow assignments: epbcs_workflow_assignments {section, entity, division, scenario, version,
+  owner, alt_owner, reviewer}; CRUD GET/POST/DELETE /api/epbcs/workflow-assignments (admin, dup check,
+  blank POV field = wildcard, most-specific match wins via _assignment()).
+- approval_action rewritten: actions take_ownership / assign / reassign / promote(alias submit) /
+  approve / reject / reopen(admin) / comment. Assignment-restricted: assigned forms promote=owner/alt,
+  approve/reject=reviewer (admin bypass); unassigned falls back to roles. Entries carry comment, tag,
+  attachments. Emails: promote→assigned reviewer; approve/reject→owner+alt (or role broadcast).
+- Attachments: POST /api/epbcs/approvals/upload (multipart, 5MB cap, base64 in epbcs_approval_files),
+  GET /api/epbcs/approvals/file/{fid}.
+- Frontend: WorkflowActions.jsx ActionButton (+dialog with status/assignment info, action select,
+  comment, tag, multi-file attach) mounted via PovBar `extra` prop on Revenue/OpEx grids (BudgetGrid),
+  CapEx WBS, Workforce Existing, Financials Income. WorkflowSetupTab at /planning/financials/workflow
+  (sidebar link added). Approvals history renders action labels, gold tag chip, 📎 attachment links.
+- IS depreciation: _dep_by_account groups by asset category attr depreciation_expense_account
+  (fallback 70100); income statement depreciation section = one row per GL account.
+- INCIDENT: my WorkforceSection edit left stray tokens → frontend compile fail; testing agent fixed.
+  Workforce ActionButton was missing → re-added + screenshot verified.

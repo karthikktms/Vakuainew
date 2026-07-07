@@ -485,3 +485,31 @@ session_id}: runs report in best data format, converts to text, LLM (LLM_DEFAULT
   -87%, equity -65.8% YoY). Known Fusion-side quirks (not our bugs): 'GL Balance and YTD Report' fails
   with ORA-01427 (report SQL bug, fails in Fusion UI too); 'XXMHI Trail Balance Report' has fragile
   date parsing; very heavy reports may exceed the ~100s ingress limit (future: background job + poll).
+
+## EPBCS Testing Feedback (user doc, July 2026) — phased fixes
+Full feedback in Vaku_Planning and Budgeting_Testing.docx. Plan approved A→B→C→D→E.
+
+### Phase A — Masters & validation (DONE, tested iteration_14 frontend 100% + backend curl, July 2026)
+- upsert_dimension rewritten: create vs edit (by id); duplicate code → 400; code change blocked when
+  referenced (_dim_referenced checks budget_lines/actuals/projects/assets/employees/combos/pay_scales etc.);
+  mandatory: entity.base_currency (must exist in Currency masters), account.account_type (no None),
+  asset_category.useful_life_months > 0.
+- Employees: duplicate employee_code on create → 400; Basic Salary (account name ~ /basic/i,
+  budget_method=workforce) mandatory > 0; negative salaries rejected. Pay scales: same basic+positive rules.
+- Contracts: contract_value must be > 0. WBS tasks: total_budget/allocations >= 0. Assets: units/rate/salvage >= 0.
+- Frontend: MastersTab edit flow (pencil, Code locked while editing, Cancel), Base Currency dropdown from
+  Currency masters, required * labels, save disabled until required filled, sonner error toasts everywhere;
+  employee edit (code locked) + save disabled without basic salary; contract value min=0.
+
+### Remaining phases (NOT STARTED)
+- Phase B: Baseline Methods engine for Rev/OpEx Driver & Other + Balance Sheet — Baseline Value LOV
+  (Prior Month / CY Budget / CY Value / Avg of CY Value; Forecasting scenario: 3 options, Budgeting: 4),
+  actuals+forecast blending per examples in doc; Increment % enabled only when Method=Calculated;
+  pre-cycle months auto-filled with actuals read-only.
+- Phase C: CapEx — WBS spread Even/Manual within task window only; valid combos ENFORCED incl. block when
+  none assigned (note: _combo_ok exists, verify empty-assignment blocking); CapEx Review Total = full asset
+  cost at Project / Asset Purchase level.
+- Phase D: Approval assignment setup (Owner/Alt Owner/Reviewer per form × Entity/Division/Scenario/Version);
+  Action button (Take Ownership/Assign/Promote/Approve/Reject/Reassign/Comment with tagging+attachments,
+  visible in approval history); IS depreciation → GL account per asset category mapping.
+- Phase E: Excel upload for masters + budget data with duplicate/member validation.

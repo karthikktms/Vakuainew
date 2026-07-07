@@ -121,7 +121,10 @@ const ExistingTab = () => {
           </div>
           <div className="mt-3 flex gap-2 justify-end">
             <button onClick={() => setDraft(null)} className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
-            <Btn onClick={() => save(draft)} disabled={!draft.employee_code} data-testid="emp-save">Save employee</Btn>
+            <Btn onClick={() => save(draft)}
+              disabled={!draft.employee_code ||
+                data.salary_accounts.some((a) => /basic/i.test(a.name) && !(+draft.monthly[a.code] > 0))}
+              data-testid="emp-save">Save employee</Btn>
           </div>
         </div>
       )}

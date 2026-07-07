@@ -513,3 +513,16 @@ Full feedback in Vaku_Planning and Budgeting_Testing.docx. Plan approved A→B�
   Action button (Take Ownership/Assign/Promote/Approve/Reject/Reassign/Comment with tagging+attachments,
   visible in approval history); IS depreciation → GL account per asset category mapping.
 - Phase E: Excel upload for masters + budget data with duplicate/member validation.
+
+### Phase B — Baseline Methods engine (DONE, unit-tested + curl + UI smoke, July 2026)
+- compute_series (epbcs_calc.py) rewritten to feedback semantics: prior_month (chained ×factor);
+  cy_budget (forecast months = stored CY value, budget months = stored CY same-month ×factor);
+  cy_actual (budget months = CY value actual-or-forecast ×factor; CY forecast months = stored);
+  cy_avg (forecast month = avg of preceding CY values; budget months = avg of all 12 CY values incl.
+  forecasts). Unit tests pass exactly per doc examples.
+- Scenario-aware LOV: _scenario_baselines — Forecast-type scenario excludes cy_actual (3 options),
+  others get 4. budget-grid returns it; budget-line save validates it (400 on cy_actual in Forecast).
+- BudgetGrid.jsx: labels renamed (Current Year Budget / Current Year Value / Average of CY Value);
+  CY forecast cells editable for calculated rows with cy_budget/cy_actual baseline (they are the
+  stored inputs). Increment %/Baseline already gated behind Method=Calculated (pre-existing).
+- Applies to revenue_other/driver, opex_other/driver AND fin_balance_sheet (all use budget-grid).

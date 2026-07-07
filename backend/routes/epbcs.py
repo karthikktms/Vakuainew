@@ -463,6 +463,14 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             out.setdefault(a["code"], {})[a["month"]] = a["value"]
         return out
 
+    async def _scenario_baselines(tid: str, pov: dict) -> list[str]:
+        scen = await db.epbcs_dimensions.find_one(
+            {"tenant_id": tid, "dim_type": "scenario", "code": pov.get("scenario", "")})
+        stype = ((scen or {}).get("attrs") or {}).get("scenario_type", "Budget")
+        if stype == "Forecast":
+            return [b for b in BASELINES if b != "cy_actual"]
+        return list(BASELINES)
+
     @api.post("/epbcs/budget-grid")
     async def budget_grid(body: dict = Body(...), user: dict = Depends(get_current_user)):
         form = body.get("form", "")
@@ -533,7 +541,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
                          "increment_pct": line.get("increment_pct", 0), "values": series})
         return {"months": cyc["months"], "actuals_through": cyc["actuals_through"],
                 "cy_year": cyc["cy_year"], "rows": rows,
-                "has_actuals": has_actuals, "baselines": BASELINES}
+                "has_actuals": has_actuals,
+                "baselines": await _scenario_baselines(tid, pov)}
 
     @api.post("/epbcs/budget-line")
     async def save_budget_line(body: dict = Body(...), user: dict = Depends(get_current_user)):
@@ -547,6 +556,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             raise HTTPException(400, f"baseline must be one of {BASELINES}")
         tid = _tid(user)
         pov = body.get("pov") or {}
+        if baseline not in await _scenario_baselines(tid, pov):
+            raise HTTPException(400, "Baseline 'Current Year Value' is not available for Forecasting scenarios")
         section = ("revenue" if form.startswith("revenue")
                    else "opex" if form.startswith("opex") else "financials")
         await _assert_unlocked(tid, section, pov)

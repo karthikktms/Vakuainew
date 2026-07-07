@@ -8,8 +8,8 @@ import { Sparkle } from "@phosphor-icons/react";
 import { PovBar, useDims, defaultPov, dimOptions, fmtMonth, fmtNum, ExportButton } from "./povUtils";
 
 const BASELINE_LABELS = {
-  prior_month: "Prior Month", cy_budget: "CY Budget",
-  cy_actual: "CY Actual", cy_avg: "Avg CY Actual",
+  prior_month: "Prior Month", cy_budget: "Current Year Budget",
+  cy_actual: "Current Year Value", cy_avg: "Average of CY Value",
 };
 const POV_KEYS = ["entity", "division", "cost_centre", "currency", "scenario", "version"];
 
@@ -170,11 +170,14 @@ const GridRow = ({ row, grid, canEdit, onLocal, onCell, onSave, form }) => {
       </td>
       {grid.months.map((m) => {
         const isActual = m <= grid.actuals_through;
+        const inCy = +m.slice(0, 4) === grid.cy_year;
         const v = row.values[m];
         if (isActual) {
           return <td key={m} className="py-1.5 px-2 text-right text-slate-400 bg-slate-100/70 whitespace-nowrap font-tabular-nums">{fmtNum(v)}</td>;
         }
-        if (editableCells) {
+        const cellEditable = editableCells ||
+          (canEdit && !row.derived && isCalc && inCy && ["cy_budget", "cy_actual"].includes(row.baseline));
+        if (cellEditable) {
           return (
             <td key={m} className="py-1 px-1">
               <input type="number" value={v ?? ""} data-testid={`cell-${form}-${row.code}-${m}`}

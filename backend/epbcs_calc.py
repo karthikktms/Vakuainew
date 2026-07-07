@@ -25,17 +25,19 @@ def prev_month(m: str) -> str:
     return f"{y - 1}-12" if mm == 1 else f"{y}-{mm - 1:02d}"
 
 
-def _shift_year(m: str, delta: int) -> str:
-    return f"{int(m[:4]) + delta}-{m[5:7]}"
-
-
 def compute_series(*, method: str, baseline: str, inc_pct: float, stored: dict,
                    actuals: dict, months: list[str], actuals_through: str,
                    cy_year: int) -> dict:
     """Return {month: value} for every month in `months`.
 
-    Actual months come from `actuals`; plannable months are either the stored
-    manual inputs or derived from the selected baseline × (1 + increment %).
+    Months <= actuals_through are actuals (read-only). Remaining current-year
+    months are the *forecast* window; later months are the *budget* window.
+    Baselines (method='calculated'):
+      prior_month — immediately preceding month's value (actual/forecast/budget chain)
+      cy_budget   — the stored CY budget value of the corresponding CY month
+      cy_actual   — the CY value (actual or forecast) of the corresponding CY month
+      cy_avg      — forecast months: average of preceding CY values;
+                    budget months: average of all CY values (actuals + forecasts)
     """
     values = {}
     actual_months = [m for m in months if m <= actuals_through]
@@ -47,23 +49,27 @@ def compute_series(*, method: str, baseline: str, inc_pct: float, stored: dict,
             values[m] = round(float(stored.get(m, 0) or 0), 2)
         return values
     factor = 1 + float(inc_pct or 0) / 100.0
-    if baseline == "cy_avg":
-        base = (sum(values[m] for m in actual_months) / len(actual_months)) if actual_months else 0.0
-        for m in plannable:
+    cy_months = [m for m in months if int(m[:4]) == cy_year]
+    for m in plannable:
+        in_cy = int(m[:4]) == cy_year
+        if baseline == "cy_avg":
+            pool = ([values[x] for x in cy_months if x < m and x in values] if in_cy
+                    else [values[x] for x in cy_months if x in values])
+            base = (sum(pool) / len(pool)) if pool else 0.0
             values[m] = round(base * factor, 2)
-    elif baseline == "cy_actual":
-        for m in plannable:
-            ref = _shift_year(m, -1)
-            values[m] = round(float(values.get(ref, actuals.get(ref, 0)) or 0) * factor, 2)
-    elif baseline == "cy_budget":
-        for m in plannable:
-            if int(m[:4]) == cy_year:
+        elif baseline == "cy_actual":
+            if in_cy:
                 values[m] = round(float(stored.get(m, 0) or 0), 2)
             else:
                 ref = f"{cy_year}-{m[5:7]}"
                 values[m] = round(float(values.get(ref, 0) or 0) * factor, 2)
-    else:  # prior_month
-        for m in plannable:
+        elif baseline == "cy_budget":
+            if in_cy:
+                values[m] = round(float(stored.get(m, 0) or 0), 2)
+            else:
+                ref = f"{cy_year}-{m[5:7]}"
+                values[m] = round(float(stored.get(ref, 0) or 0) * factor, 2)
+        else:  # prior_month
             values[m] = round(float(values.get(prev_month(m), 0) or 0) * factor, 2)
     return values
 

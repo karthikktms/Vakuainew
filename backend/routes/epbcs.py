@@ -583,6 +583,113 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             {"$set": update, "$setOnInsert": {"id": new_id()}}, upsert=True)
         return {"ok": True}
 
+    # ---- Excel import (Phase E) ---------------------------------------------
+    from epbcs_upload import (build_masters_template, build_budget_template,
+                              parse_masters, parse_budget)
+    from fastapi.responses import StreamingResponse as _Stream
+
+    def _wb_response(wb, fname):
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+        return _Stream(buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                       headers={"Content-Disposition": f'attachment; filename="{fname}"'})
+
+    @api.get("/epbcs/upload/template")
+    async def upload_template(kind: str = "masters", user: dict = Depends(get_current_user)):
+        if kind == "masters":
+            return _wb_response(build_masters_template(), "vaku_masters_template.xlsx")
+        cyc = await _cycle(_tid(user))
+        plannable = [m for m in cyc["months"] if m > cyc["actuals_through"]]
+        return _wb_response(build_budget_template(plannable, sorted(GRID_FORMS)),
+                            "vaku_budget_template.xlsx")
+
+    @api.post("/epbcs/upload/masters")
+    async def upload_masters(file: UploadFile = File(...), user: dict = Depends(get_current_user)):
+        await _require_admin(user)
+        try:
+            rows = parse_masters(await file.read())
+        except Exception:
+            raise HTTPException(400, "Could not read the file — upload the .xlsx template")
+        if not rows:
+            raise HTTPException(400, "No data rows found in the file")
+        created, errors, seen = 0, [], set()
+        for r in rows:
+            key = (r["dim_type"], r["code"])
+            if r["code"] and key in seen:
+                errors.append({"row": r["row"], "error": f"Duplicate code '{r['code']}' within the file"})
+                continue
+            seen.add(key)
+            try:
+                await upsert_dimension(body={"dim_type": r["dim_type"], "code": r["code"],
+                                             "name": r["name"], "parent_code": r["parent_code"],
+                                             "attrs": r["attrs"]}, user=user)
+                created += 1
+            except HTTPException as e:
+                errors.append({"row": r["row"], "error": str(e.detail)})
+        return {"created": created, "failed": len(errors), "errors": errors[:100]}
+
+    @api.post("/epbcs/upload/budget")
+    async def upload_budget(file: UploadFile = File(...), user: dict = Depends(get_current_user)):
+        tid = _tid(user)
+        try:
+            rows, _ = parse_budget(await file.read())
+        except Exception:
+            raise HTTPException(400, "Could not read the file — upload the .xlsx template")
+        if not rows:
+            raise HTTPException(400, "No data rows found in the file")
+        cyc = await _cycle(tid)
+        plannable = {m for m in cyc["months"] if m > cyc["actuals_through"]}
+        dim_codes = {}
+        for dt in ("entity", "division", "cost_centre", "currency", "scenario", "version", "account"):
+            dim_codes[dt] = {d["code"] async for d in db.epbcs_dimensions.find(
+                {"tenant_id": tid, "dim_type": dt}, {"code": 1})}
+        saved, errors = 0, []
+        for r in rows:
+            err = None
+            if r["form"] not in GRID_FORMS:
+                err = f"Unknown form '{r['form']}' — see the Valid Forms sheet"
+            elif r["code"] not in dim_codes["account"]:
+                err = f"Unknown account '{r['code']}'"
+            else:
+                for k in ("entity", "division", "cost_centre", "currency", "scenario", "version"):
+                    if r["pov"][k] not in dim_codes[k]:
+                        err = f"Unknown {k.replace('_', ' ')} '{r['pov'][k]}'"
+                        break
+            if not err:
+                bad_months = [m for m in r["values"] if m not in plannable]
+                if bad_months:
+                    err = f"Months {', '.join(bad_months)} are not open for input (actuals or outside cycle)"
+            values = {}
+            if not err:
+                for m, v in r["values"].items():
+                    try:
+                        fv = float(v)
+                    except (TypeError, ValueError):
+                        err = f"Value '{v}' in {m} is not a number"
+                        break
+                    if fv < 0:
+                        err = f"Value in {m} must be a positive number"
+                        break
+                    values[m] = fv
+            if err:
+                errors.append({"row": r["row"], "error": err})
+                continue
+            try:
+                existing = await db.epbcs_budget_lines.find_one(
+                    {"tenant_id": tid, "form": r["form"], "pov_key": _pov_key(r["pov"]),
+                     "code": r["code"]}) or {}
+                merged = {**(existing.get("values") or {}), **values}
+                await save_budget_line(body={"form": r["form"], "pov": r["pov"], "code": r["code"],
+                                             "method": existing.get("method", "manual"),
+                                             "baseline": existing.get("baseline", "prior_month"),
+                                             "increment_pct": existing.get("increment_pct", 0),
+                                             "values": merged}, user=user)
+                saved += 1
+            except HTTPException as e:
+                errors.append({"row": r["row"], "error": str(e.detail)})
+        return {"saved": saved, "failed": len(errors), "errors": errors[:100]}
+
     # ---- Contracts ---------------------------------------------------------
     @api.post("/epbcs/contracts/list")
     async def list_contracts(body: dict = Body(...), user: dict = Depends(get_current_user)):

@@ -6,6 +6,7 @@ import api from "@/lib/api";
 import { Plus, Trash, Sparkle, ArrowCounterClockwise, FloppyDisk, PencilSimple } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Field, Input, Select, Card, Btn } from "./common";
+import DataImportTab from "./DataImportTab";
 
 const DIM_CONFIG = {
   entity:         { label: "Entities",          attrs: [{ k: "base_currency", label: "Base Currency", type: "currency", required: true }] },
@@ -41,7 +42,7 @@ const PERM_COLORS = {
 };
 
 export default function SetupSection({ sub }) {
-  const view = ["masters", "cycle", "matrix", "users"].includes(sub) ? sub : "masters";
+  const view = ["masters", "cycle", "matrix", "users", "import"].includes(sub) ? sub : "masters";
   const [access, setAccess] = useState(null);
   useEffect(() => { api.get("/epbcs/my-access").then((r) => setAccess(r.data)); }, []);
   const isAdmin = access?.role === "admin";
@@ -59,6 +60,7 @@ export default function SetupSection({ sub }) {
       {view === "cycle" && <CycleTab isAdmin={isAdmin} />}
       {view === "matrix" && <MatrixTab isAdmin={isAdmin} />}
       {view === "users" && <UsersTab isAdmin={isAdmin} />}
+      {view === "import" && <DataImportTab />}
     </div>
   );
 }

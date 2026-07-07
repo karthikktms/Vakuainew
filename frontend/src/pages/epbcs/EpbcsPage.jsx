@@ -21,7 +21,7 @@ const TITLES = {
 };
 
 const SUB_TITLES = {
-  setup: { masters: "Dimension Masters", cycle: "Budget Cycle", matrix: "Role Matrix", users: "User Access" },
+  setup: { masters: "Dimension Masters", cycle: "Budget Cycle", matrix: "Role Matrix", users: "User Access", import: "Data Import" },
   revenue: { other: "Other Revenue", driver: "Driver Based", contract: "Contract Based" },
   opex: { contract: "Contract Based", driver: "Driver Based", other: "Other Expenses" },
   capex: { wbs: "WBS Projects", planning: "Capital Planning", assets: "Non-Project", combos: "Valid Combinations", review: "Review" },

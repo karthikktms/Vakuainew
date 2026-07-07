@@ -512,7 +512,7 @@ Full feedback in Vaku_Planning and Budgeting_Testing.docx. Plan approved A→B�
 - Phase D: Approval assignment setup (Owner/Alt Owner/Reviewer per form × Entity/Division/Scenario/Version);
   Action button (Take Ownership/Assign/Promote/Approve/Reject/Reassign/Comment with tagging+attachments,
   visible in approval history); IS depreciation → GL account per asset category mapping.
-- Phase E: Excel upload for masters + budget data with duplicate/member validation.
+- Phase E: Excel upload for masters + budget data with duplicate/member validation. ✅ DONE (July 2026)
 
 ### Phase B — Baseline Methods engine (DONE, unit-tested + curl + UI smoke, July 2026)
 - compute_series (epbcs_calc.py) rewritten to feedback semantics: prior_month (chained ×factor);
@@ -559,3 +559,22 @@ workforce button fix, July 2026)
   (fallback 70100); income statement depreciation section = one row per GL account.
 - INCIDENT: my WorkforceSection edit left stray tokens → frontend compile fail; testing agent fixed.
   Workforce ActionButton was missing → re-added + screenshot verified.
+
+### Phase E — Excel Data Import (DONE, curl + UI E2E tested, July 2026)
+- Backend: epbcs_upload.py (template builders + parsers). Routes in routes/epbcs.py:
+  GET /api/epbcs/upload/template?kind=masters|budget (styled .xlsx; budget template has plannable
+  month columns + Valid Forms sheet); POST /api/epbcs/upload/masters (admin-only, reuses
+  upsert_dimension → duplicate-in-file AND duplicate-in-DB rejected, mandatory attrs enforced,
+  currency-first ordering); POST /api/epbcs/upload/budget (unknown form/account/entity/division/
+  cost centre/currency/scenario/version rejected, actual/closed months rejected, negative or
+  non-numeric values rejected, merges into existing budget lines via save_budget_line).
+- Frontend: DataImportTab.jsx at /planning/setup/import (sidebar "Data Import" under Setup &
+  Masters). Two cards (masters/budget): download template, choose file, Upload & validate,
+  imported/rejected counts + per-row rejection reason table. testids: data-import-tab,
+  template-btn-*, file-input-*, upload-btn-*, import-result-*, import-error-*-{row}.
+- Verified E2E (curl + Playwright UI): masters 3 imported / 3 rejected (dup-in-file E900,
+  dup-in-DB E100, missing Base Currency); budget 1 imported / 5 rejected (unknown account,
+  unknown entity, closed month 2026-05, negative value, bogus form). Test dims cleaned up after.
+- GOTCHA: a search_replace edit to SetupSection.jsx was silently lost (webpack kept stale module);
+  had to re-apply the view-list edit + restart frontend. Always grep the served bundle if a UI
+  change doesn't appear.

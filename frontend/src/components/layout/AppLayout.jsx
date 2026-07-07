@@ -347,7 +347,7 @@ export default function AppLayout({ children }) {
                   {[
                     ["setup", "Setup & Masters", Gear, [
                       ["masters", "Dimension Masters"], ["cycle", "Budget Cycle"],
-                      ["matrix", "Role Matrix"], ["users", "User Access"]]],
+                      ["matrix", "Role Matrix"], ["users", "User Access"], ["import", "Data Import"]]],
                     ["revenue", "Revenue Budgeting", TrendUp, [
                       ["other", "Other Revenue"], ["driver", "Driver Based"], ["contract", "Contract Based"]]],
                     ["opex", "OpEx Budgeting", Coins, [

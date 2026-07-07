@@ -5,6 +5,7 @@
 import React, { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { Plus, Trash, FloppyDisk } from "@phosphor-icons/react";
+import { toast } from "sonner";
 import { Field, Input, Select, Btn } from "./common";
 import { PovBar, useDims, dimOptions, fmtMonth, fmtNum } from "./povUtils";
 
@@ -52,10 +53,15 @@ export default function ContractForm({ form }) {
   const canEdit = data && (data.perm === "input" || data.perm === "full");
 
   const save = async (c) => {
-    await api.post("/epbcs/contracts", { form, pov, ...c,
-      contract_value: +c.contract_value || 0 });
-    setDraft(null);
-    load();
+    try {
+      await api.post("/epbcs/contracts", { form, pov, ...c,
+        contract_value: +c.contract_value || 0 });
+      toast.success("Contract saved");
+      setDraft(null);
+      load();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Could not save contract");
+    }
   };
   const del = async (id) => { await api.delete(`/epbcs/contracts/${id}`); load(); };
 
@@ -108,7 +114,7 @@ export default function ContractForm({ form }) {
                 {(dims.currency || []).map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
               </Select>
             </Field>
-            <Field label="Contract Value"><Input type="number" data-testid={`draft-value-${form}`} value={draft.contract_value}
+            <Field label="Contract Value *"><Input type="number" min="0" data-testid={`draft-value-${form}`} value={draft.contract_value}
               onChange={(e) => setDraft({ ...draft, contract_value: e.target.value })} /></Field>
             <Field label="Spread Method">
               <Select value={draft.spread_method} data-testid={`draft-spread-${form}`}

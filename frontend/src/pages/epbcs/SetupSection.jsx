@@ -3,15 +3,16 @@
  */
 import React, { useEffect, useState } from "react";
 import api from "@/lib/api";
-import { Plus, Trash, Sparkle, ArrowCounterClockwise, FloppyDisk } from "@phosphor-icons/react";
+import { Plus, Trash, Sparkle, ArrowCounterClockwise, FloppyDisk, PencilSimple } from "@phosphor-icons/react";
+import { toast } from "sonner";
 import { Field, Input, Select, Card, Btn } from "./common";
 
 const DIM_CONFIG = {
-  entity:         { label: "Entities",          attrs: [{ k: "base_currency", label: "Base Currency", type: "text" }] },
+  entity:         { label: "Entities",          attrs: [{ k: "base_currency", label: "Base Currency", type: "currency", required: true }] },
   division:       { label: "Divisions",         attrs: [] },
   cost_centre:    { label: "Cost Centres",      attrs: [], parentLabel: "Division Code" },
   account:        { label: "Accounts",          attrs: [
-    { k: "account_type", label: "Account Type", type: "select", options: ["Revenue", "Expense", "Asset", "Liability", "Equity"] },
+    { k: "account_type", label: "Account Type", type: "select", options: ["Revenue", "Expense", "Asset", "Liability", "Equity"], required: true },
     { k: "budget_method", label: "Budget Method", type: "select", options: ["manual", "driver", "contract", "other", "workforce", "capex"] },
     { k: "driver_formula", label: "Driver Formula (e.g. DRV01 * DRV02)", type: "text" },
   ] },
@@ -23,7 +24,7 @@ const DIM_CONFIG = {
     { k: "formula_hint", label: "Formula Hint", type: "text" },
   ] },
   asset_category: { label: "Asset Categories",  attrs: [
-    { k: "useful_life_months", label: "Useful Life (Months)", type: "number" },
+    { k: "useful_life_months", label: "Useful Life (Months)", type: "number", required: true },
     { k: "depreciation_expense_account", label: "Deprn Expense A/c", type: "text" },
     { k: "asset_cost_account", label: "Asset Cost A/c", type: "text" },
     { k: "accum_deprn_account", label: "Accum Deprn A/c", type: "text" },
@@ -66,17 +67,34 @@ export default function SetupSection({ sub }) {
 const MastersTab = ({ isAdmin }) => {
   const [dimType, setDimType] = useState("entity");
   const [items, setItems] = useState([]);
-  const [draft, setDraft] = useState({ code: "", name: "", parent_code: "", attrs: {} });
+  const [currencies, setCurrencies] = useState([]);
+  const emptyDraft = { code: "", name: "", parent_code: "", attrs: {} };
+  const [draft, setDraft] = useState(emptyDraft);
   const [seeding, setSeeding] = useState(false);
   const cfg = DIM_CONFIG[dimType];
   const load = () => api.get(`/epbcs/dimensions?dim_type=${dimType}`).then((r) => setItems(r.data));
-  useEffect(() => { load(); setDraft({ code: "", name: "", parent_code: "", attrs: {} }); }, [dimType]); // eslint-disable-line
+  useEffect(() => { load(); setDraft(emptyDraft); }, [dimType]); // eslint-disable-line
+  useEffect(() => {
+    if (dimType === "entity")
+      api.get("/epbcs/dimensions?dim_type=currency").then((r) => setCurrencies(r.data));
+  }, [dimType]);
+
+  const missingRequired = cfg.attrs.some((a) => a.required && !String(draft.attrs[a.k] ?? "").trim());
 
   const save = async () => {
-    await api.post("/epbcs/dimensions", { dim_type: dimType, ...draft });
-    setDraft({ code: "", name: "", parent_code: "", attrs: {} });
-    load();
+    try {
+      await api.post("/epbcs/dimensions", { dim_type: dimType, ...draft });
+      toast.success(draft.id ? "Member updated" : "Member created");
+      setDraft(emptyDraft);
+      load();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Could not save member");
+    }
   };
+  const startEdit = (it) => setDraft({
+    id: it.id, code: it.code, name: it.name,
+    parent_code: it.parent_code || "", attrs: { ...(it.attrs || {}) },
+  });
   const seed = async () => {
     setSeeding(true);
     try { await api.post("/epbcs/seed-demo"); load(); } finally { setSeeding(false); }
@@ -100,10 +118,13 @@ const MastersTab = ({ isAdmin }) => {
       </div>
 
       {isAdmin && (
-        <Card title={`Add / edit — ${cfg.label}`} testid="epbcs-dim-editor">
+        <Card title={draft.id ? `Edit member — ${cfg.label}` : `Add member — ${cfg.label}`} testid="epbcs-dim-editor">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Field label="Code"><Input data-testid="epbcs-dim-code" value={draft.code}
-              onChange={(e) => setDraft({ ...draft, code: e.target.value })} /></Field>
+            <Field label={draft.id ? "Code (locked while editing)" : "Code"}>
+              <Input data-testid="epbcs-dim-code" value={draft.code} disabled={!!draft.id}
+                className={draft.id ? "bg-slate-100 text-slate-500 cursor-not-allowed" : ""}
+                title={draft.id ? "Code cannot be changed once the member is referenced elsewhere" : ""}
+                onChange={(e) => setDraft({ ...draft, code: e.target.value })} /></Field>
             <Field label="Name"><Input data-testid="epbcs-dim-name" value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
             {cfg.parentLabel && (
@@ -111,22 +132,36 @@ const MastersTab = ({ isAdmin }) => {
                 onChange={(e) => setDraft({ ...draft, parent_code: e.target.value })} /></Field>
             )}
             {cfg.attrs.map((a) => (
-              <Field key={a.k} label={a.label}>
-                {a.type === "select" ? (
-                  <Select value={draft.attrs[a.k] || ""} onChange={(e) => setDraft({ ...draft, attrs: { ...draft.attrs, [a.k]: e.target.value } })}>
-                    <option value="">—</option>
+              <Field key={a.k} label={a.required ? `${a.label} *` : a.label}>
+                {a.type === "currency" ? (
+                  <Select data-testid={`epbcs-dim-attr-${a.k}`} value={draft.attrs[a.k] || ""}
+                    onChange={(e) => setDraft({ ...draft, attrs: { ...draft.attrs, [a.k]: e.target.value } })}>
+                    <option value="">— select currency —</option>
+                    {currencies.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+                  </Select>
+                ) : a.type === "select" ? (
+                  <Select data-testid={`epbcs-dim-attr-${a.k}`} value={draft.attrs[a.k] || ""}
+                    onChange={(e) => setDraft({ ...draft, attrs: { ...draft.attrs, [a.k]: e.target.value } })}>
+                    <option value="">{a.required ? "— select —" : "—"}</option>
                     {a.options.map((o) => <option key={o}>{o}</option>)}
                   </Select>
                 ) : (
-                  <Input type={a.type} value={draft.attrs[a.k] ?? ""}
-                    onChange={(e) => setDraft({ ...draft, attrs: { ...draft.attrs, [a.k]: a.type === "number" ? +e.target.value : e.target.value } })} />
+                  <Input type={a.type} min={a.type === "number" ? "0" : undefined}
+                    data-testid={`epbcs-dim-attr-${a.k}`} value={draft.attrs[a.k] ?? ""}
+                    onChange={(e) => setDraft({ ...draft, attrs: { ...draft.attrs, [a.k]: a.type === "number" ? Math.max(0, +e.target.value) : e.target.value } })} />
                 )}
               </Field>
             ))}
           </div>
-          <div className="mt-3 flex justify-end">
-            <Btn onClick={save} disabled={!draft.code || !draft.name} data-testid="epbcs-dim-save">
-              <Plus size={12} className="inline mr-1" />Save member
+          <div className="mt-3 flex justify-end gap-2">
+            {draft.id && (
+              <button onClick={() => setDraft(emptyDraft)} data-testid="epbcs-dim-cancel"
+                className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">
+                Cancel
+              </button>
+            )}
+            <Btn onClick={save} disabled={!draft.code || !draft.name || missingRequired} data-testid="epbcs-dim-save">
+              <Plus size={12} className="inline mr-1" />{draft.id ? "Update member" : "Save member"}
             </Btn>
           </div>
         </Card>
@@ -155,9 +190,17 @@ const MastersTab = ({ isAdmin }) => {
                     {cfg.attrs.map((a) => <td key={a.k} className="py-2 pr-3 text-slate-600 text-[12px]">{it.attrs?.[a.k] ?? "—"}</td>)}
                     {isAdmin && (
                       <td className="py-2">
-                        <button onClick={async () => { await api.delete(`/epbcs/dimensions/${it.id}`); load(); }}
-                          data-testid={`epbcs-dim-delete-${it.code}`}
-                          className="text-slate-400 hover:text-red-600"><Trash size={14} /></button>
+                        <div className="flex items-center gap-2">
+                          <button onClick={() => startEdit(it)}
+                            data-testid={`epbcs-dim-edit-${it.code}`}
+                            className="text-slate-400 hover:text-[#0B1E3F]"><PencilSimple size={14} /></button>
+                          <button onClick={async () => {
+                              try { await api.delete(`/epbcs/dimensions/${it.id}`); load(); }
+                              catch (e) { toast.error(e?.response?.data?.detail || "Delete failed"); }
+                            }}
+                            data-testid={`epbcs-dim-delete-${it.code}`}
+                            className="text-slate-400 hover:text-red-600"><Trash size={14} /></button>
+                        </div>
                       </td>
                     )}
                   </tr>

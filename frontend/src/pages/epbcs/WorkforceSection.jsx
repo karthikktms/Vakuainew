@@ -4,7 +4,8 @@
  */
 import React, { useEffect, useState } from "react";
 import api from "@/lib/api";
-import { Plus, Trash, FloppyDisk } from "@phosphor-icons/react";
+import { Plus, Trash, FloppyDisk, PencilSimple } from "@phosphor-icons/react";
+import { toast } from "sonner";
 import { Field, Input, Select, Btn } from "./common";
 import { PovBar, useDims, fmtMonth, fmtNum } from "./povUtils";
 import { useCapexPov, capexPovFields } from "./CapexSection";
@@ -50,9 +51,14 @@ const ExistingTab = () => {
   const canEdit = data && (data.perm === "input" || data.perm === "full");
 
   const save = async (e) => {
-    await api.post("/epbcs/employees", { pov, ...e });
-    setDraft(null);
-    load();
+    try {
+      await api.post("/epbcs/employees", { pov, ...e });
+      toast.success(e.id ? "Employee updated" : "Employee added");
+      setDraft(null);
+      load();
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || "Could not save employee");
+    }
   };
   const seed = async () => { await api.post("/epbcs/workforce/seed-demo", { pov }); load(); };
 
@@ -78,10 +84,12 @@ const ExistingTab = () => {
       </div>
       {draft && data && (
         <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid="employee-draft">
-          <h4 className="font-bold text-sm mb-3">Add employee</h4>
+          <h4 className="font-bold text-sm mb-3">{draft.id ? "Edit employee" : "Add employee"}</h4>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Field label="Employee Code"><Input data-testid="emp-code" value={draft.employee_code}
-              onChange={(e) => setDraft({ ...draft, employee_code: e.target.value })} /></Field>
+            <Field label={draft.id ? "Employee Code (locked)" : "Employee Code"}>
+              <Input data-testid="emp-code" value={draft.employee_code} disabled={!!draft.id}
+                className={draft.id ? "bg-slate-100 text-slate-500 cursor-not-allowed" : ""}
+                onChange={(e) => setDraft({ ...draft, employee_code: e.target.value })} /></Field>
             <Field label="Name"><Input data-testid="emp-name" value={draft.employee_name}
               onChange={(e) => setDraft({ ...draft, employee_name: e.target.value })} /></Field>
             <Field label="Cost Centre">
@@ -105,9 +113,9 @@ const ExistingTab = () => {
               </Select>
             </Field>
             {data.salary_accounts.map((a) => (
-              <Field key={a.code} label={`${a.name} / mo`}>
-                <Input type="number" data-testid={`emp-monthly-${a.code}`} value={draft.monthly[a.code] ?? ""}
-                  onChange={(e) => setDraft({ ...draft, monthly: { ...draft.monthly, [a.code]: +e.target.value || 0 } })} />
+              <Field key={a.code} label={/basic/i.test(a.name) ? `${a.name} / mo *` : `${a.name} / mo`}>
+                <Input type="number" min="0" data-testid={`emp-monthly-${a.code}`} value={draft.monthly[a.code] ?? ""}
+                  onChange={(e) => setDraft({ ...draft, monthly: { ...draft.monthly, [a.code]: Math.max(0, +e.target.value) || 0 } })} />
               </Field>
             ))}
           </div>
@@ -145,9 +153,17 @@ const ExistingTab = () => {
                   <td className="py-1.5 px-2 text-right font-bold" data-testid={`emp-total-${e.employee_code}`}>{fmtNum(e.monthly_total)}</td>
                   {canEdit && (
                     <td className="py-1.5 px-2">
-                      <button onClick={async () => { await api.delete(`/epbcs/employees/${e.id}`); load(); }}
-                        data-testid={`emp-delete-${e.employee_code}`}
-                        className="text-slate-400 hover:text-red-600"><Trash size={13} /></button>
+                      <div className="flex items-center gap-2">
+                        <button onClick={() => setDraft({ id: e.id, cost_centre: e.cost_centre,
+                            employee_code: e.employee_code, employee_name: e.employee_name,
+                            position: e.position, grade: e.grade,
+                            employee_category: e.employee_category, monthly: { ...(e.monthly || {}) } })}
+                          data-testid={`emp-edit-${e.employee_code}`}
+                          className="text-slate-400 hover:text-[#0B1E3F]"><PencilSimple size={13} /></button>
+                        <button onClick={async () => { await api.delete(`/epbcs/employees/${e.id}`); load(); }}
+                          data-testid={`emp-delete-${e.employee_code}`}
+                          className="text-slate-400 hover:text-red-600"><Trash size={13} /></button>
+                      </div>
                     </td>
                   )}
                 </tr>

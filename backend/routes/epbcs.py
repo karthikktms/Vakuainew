@@ -266,6 +266,78 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             q["dim_type"] = dim_type
         return await db.epbcs_dimensions.find(q, {"_id": 0}).sort([("dim_type", 1), ("code", 1)]).to_list(5000)
 
+    DIM_LABELS = {"entity": "Entities", "division": "Divisions", "cost_centre": "Cost Centres",
+                  "account": "Accounts", "currency": "Currencies", "scenario": "Scenarios",
+                  "version": "Versions", "driver": "Drivers", "asset_category": "Asset Categories",
+                  "grade": "Grades", "position": "Positions"}
+
+    async def _dim_referenced(tid: str, dim_type: str, code: str) -> str:
+        """Return a human label of where this member is referenced, or ''."""
+        checks = {
+            "entity": [
+                (db.epbcs_budget_lines, {"pov.entity": code}, "budget lines"),
+                (db.epbcs_actuals, {"entity": code}, "actuals"),
+                (db.epbcs_projects, {"pov.entity": code}, "WBS projects"),
+                (db.epbcs_assets, {"pov.entity": code}, "asset purchases"),
+                (db.epbcs_employees, {"pov.entity": code}, "employees"),
+            ],
+            "division": [
+                (db.epbcs_dimensions, {"dim_type": "cost_centre", "parent_code": code}, "cost centres"),
+                (db.epbcs_budget_lines, {"pov.division": code}, "budget lines"),
+            ],
+            "cost_centre": [
+                (db.epbcs_budget_lines, {"pov.cost_centre": code}, "budget lines"),
+                (db.epbcs_projects, {"cost_centre": code}, "WBS projects"),
+                (db.epbcs_assets, {"cost_centre": code}, "asset purchases"),
+                (db.epbcs_employees, {"cost_centre": code}, "employees"),
+                (db.epbcs_valid_combos, {"cost_centre": code}, "valid combinations"),
+            ],
+            "account": [
+                (db.epbcs_budget_lines, {"account": code}, "budget lines"),
+                (db.epbcs_actuals, {"account": code}, "actuals"),
+                (db.epbcs_contracts, {"account": code}, "contracts"),
+            ],
+            "currency": [
+                (db.epbcs_dimensions, {"dim_type": "entity", "attrs.base_currency": code}, "entity masters"),
+                (db.epbcs_settings, {"base_currency": code}, "budget cycle settings"),
+            ],
+            "asset_category": [
+                (db.epbcs_assets, {"asset_category": code}, "asset purchases"),
+                (db.epbcs_projects, {"tasks.asset_category": code}, "WBS tasks"),
+                (db.epbcs_valid_combos, {"asset_category": code}, "valid combinations"),
+            ],
+            "grade": [
+                (db.epbcs_employees, {"grade": code}, "employees"),
+                (db.epbcs_new_hires, {"grade": code}, "new hires"),
+                (db.epbcs_pay_scales, {"scale_type": "grade", "code": code}, "pay scales"),
+            ],
+            "position": [
+                (db.epbcs_employees, {"position": code}, "employees"),
+                (db.epbcs_new_hires, {"position": code}, "new hires"),
+                (db.epbcs_pay_scales, {"scale_type": "position", "code": code}, "pay scales"),
+            ],
+            "scenario": [(db.epbcs_budget_lines, {"pov.scenario": code}, "budget lines")],
+            "version": [(db.epbcs_budget_lines, {"pov.version": code}, "budget lines")],
+        }
+        for coll, q, label in checks.get(dim_type, []):
+            if await coll.find_one({"tenant_id": tid, **q}, {"_id": 1}):
+                return label
+        return ""
+
+    def _validate_dim_attrs(dim_type: str, attrs: dict):
+        if dim_type == "entity" and not (attrs.get("base_currency") or "").strip():
+            raise HTTPException(400, "Base Currency is mandatory for Entities")
+        if dim_type == "account":
+            if attrs.get("account_type") not in ("Revenue", "Expense", "Asset", "Liability", "Equity"):
+                raise HTTPException(400, "Account Type is mandatory (Revenue, Expense, Asset, Liability or Equity)")
+        if dim_type == "asset_category":
+            try:
+                life = float(attrs.get("useful_life_months") or 0)
+            except (TypeError, ValueError):
+                life = 0
+            if life <= 0:
+                raise HTTPException(400, "Useful Life (months) is mandatory and must be a positive number")
+
     @api.post("/epbcs/dimensions")
     async def upsert_dimension(body: dict = Body(...), user: dict = Depends(get_current_user)):
         """body: {id?, dim_type, code, name, parent_code?, attrs?}"""
@@ -274,20 +346,50 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             raise HTTPException(400, f"dim_type must be one of {DIM_TYPES}")
         if not body.get("code") or not body.get("name"):
             raise HTTPException(400, "code and name required")
+        tid = _tid(user)
+        dim_type, code = body["dim_type"], body["code"].strip()
+        attrs = body.get("attrs", {}) or {}
+        _validate_dim_attrs(dim_type, attrs)
+        if dim_type == "entity":
+            curr = (attrs.get("base_currency") or "").strip()
+            has_currencies = await db.epbcs_dimensions.find_one(
+                {"tenant_id": tid, "dim_type": "currency"}, {"_id": 1})
+            if has_currencies and not await db.epbcs_dimensions.find_one(
+                    {"tenant_id": tid, "dim_type": "currency", "code": curr}, {"_id": 1}):
+                raise HTTPException(400, f"Base Currency '{curr}' is not defined in the Currency masters")
+        same_code = await db.epbcs_dimensions.find_one(
+            {"tenant_id": tid, "dim_type": dim_type, "code": code})
+        label = DIM_LABELS.get(dim_type, dim_type)
         doc = {
-            "id":          body.get("id") or new_id(),
-            "tenant_id":   _tid(user),
-            "dim_type":    body["dim_type"],
-            "code":        body["code"].strip(),
+            "tenant_id":   tid,
+            "dim_type":    dim_type,
+            "code":        code,
             "name":        body["name"].strip(),
             "parent_code": body.get("parent_code", ""),
-            "attrs":       body.get("attrs", {}),
+            "attrs":       attrs,
             "updated_at":  _iso_now(),
             "updated_by":  user.get("email", ""),
         }
-        await db.epbcs_dimensions.update_one(
-            {"tenant_id": doc["tenant_id"], "dim_type": doc["dim_type"], "code": doc["code"]},
-            {"$set": doc}, upsert=True)
+        if body.get("id"):
+            current = await db.epbcs_dimensions.find_one({"id": body["id"], "tenant_id": tid})
+            if not current:
+                raise HTTPException(404, "Member not found")
+            if code != current["code"]:
+                ref = await _dim_referenced(tid, dim_type, current["code"])
+                if ref:
+                    raise HTTPException(
+                        400, f"Code '{current['code']}' cannot be changed — it is already referenced in {ref}.")
+                if same_code:
+                    raise HTTPException(400, f"Code '{code}' already exists in {label}.")
+            doc["id"] = body["id"]
+            await db.epbcs_dimensions.update_one(
+                {"id": body["id"], "tenant_id": tid}, {"$set": doc})
+        else:
+            if same_code:
+                raise HTTPException(
+                    400, f"Code '{code}' already exists in {label} — edit the existing member instead of creating a duplicate.")
+            doc["id"] = new_id()
+            await db.epbcs_dimensions.insert_one(dict(doc))
         return doc
 
     @api.delete("/epbcs/dimensions/{dim_id}")
@@ -497,6 +599,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         pov = body.get("pov") or {}
         await _assert_unlocked(tid, "revenue" if form.startswith("revenue") else "opex", pov)
         value = float(body.get("contract_value", 0) or 0)
+        if value <= 0:
+            raise HTTPException(400, "Contract Value must be a positive number")
         spread = body.get("spread_method", "even")
         if spread == "even":
             alloc = even_spread(value, body.get("start_date", ""), body.get("end_date", ""), window)
@@ -775,6 +879,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             "salvage_value": float(body.get("salvage_value", 0) or 0),
             "updated_at": _iso_now(), "updated_by": user.get("email", ""),
         }
+        if doc["units"] < 0 or doc["rate"] < 0 or doc["salvage_value"] < 0:
+            raise HTTPException(400, "Units, Rate and Salvage Value must be positive numbers")
         await db.epbcs_assets.update_one(
             {"id": doc["id"], "tenant_id": tid}, {"$set": doc}, upsert=True)
         cyc = await _cycle(tid)
@@ -930,11 +1036,18 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         if not code or not cat:
             raise HTTPException(400, "code and employee_category required")
         tid = _tid(user)
+        rates = {a: float(v or 0) for a, v in (body.get("rates") or {}).items()}
+        if any(v < 0 for v in rates.values()):
+            raise HTTPException(400, "Pay scale rates must be positive numbers")
+        basic = next((a["code"] for a in await _salary_accounts(tid)
+                      if "basic" in (a.get("name") or "").lower()), "")
+        if basic and rates.get(basic, 0) <= 0:
+            raise HTTPException(400, "Basic Salary is mandatory and must be a positive number")
         await db.epbcs_pay_scales.update_one(
             {"tenant_id": tid, "scale_type": st, "code": code, "employee_category": cat},
             {"$set": {"tenant_id": tid, "scale_type": st, "code": code,
                       "employee_category": cat,
-                      "rates": {a: float(v or 0) for a, v in (body.get("rates") or {}).items()},
+                      "rates": rates,
                       "updated_at": _iso_now(), "updated_by": user.get("email", "")}},
             upsert=True)
         return {"ok": True}
@@ -959,15 +1072,29 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         await _assert_unlocked(tid, "workforce", pov)
         if not body.get("employee_code"):
             raise HTTPException(400, "employee_code required")
+        emp_code = body["employee_code"].strip()
+        if not body.get("id"):
+            dup = await db.epbcs_employees.find_one(
+                {"tenant_id": tid, "employee_code": emp_code}, {"_id": 1})
+            if dup:
+                raise HTTPException(
+                    400, f"Employee code '{emp_code}' already exists — edit the existing employee instead of creating a duplicate.")
+        monthly = {a: float(v or 0) for a, v in (body.get("monthly") or {}).items()}
+        if any(v < 0 for v in monthly.values()):
+            raise HTTPException(400, "Salary amounts must be positive numbers")
+        basic = next((a["code"] for a in await _salary_accounts(tid)
+                      if "basic" in (a.get("name") or "").lower()), "")
+        if basic and monthly.get(basic, 0) <= 0:
+            raise HTTPException(400, "Basic Salary is mandatory and must be a positive number")
         doc = {
             "id": body.get("id") or new_id(), "tenant_id": tid,
             "pov_key": _capex_pk(pov), "pov": pov,
             "cost_centre": body.get("cost_centre", ""),
-            "employee_code": body.get("employee_code", ""),
+            "employee_code": emp_code,
             "employee_name": body.get("employee_name", ""),
             "position": body.get("position", ""), "grade": body.get("grade", ""),
             "employee_category": body.get("employee_category", "Permanent"),
-            "monthly": {a: float(v or 0) for a, v in (body.get("monthly") or {}).items()},
+            "monthly": monthly,
             "updated_at": _iso_now(), "updated_by": user.get("email", ""),
         }
         await db.epbcs_employees.update_one(

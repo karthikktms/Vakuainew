@@ -579,6 +579,32 @@ workforce button fix, July 2026)
   had to re-apply the view-list edit + restart frontend. Always grep the served bundle if a UI
   change doesn't appear.
 
+### Planning & Budgeting AI Assistant (DONE, tested iteration_17 100%/100%, July 2026)
+- User choices: full read scope + updates (budget values, master name/attrs, cycle settings),
+  floating chat button on every EPBCS screen, confirm-before-apply for ALL writes,
+  Claude Sonnet 4.6 via Emergent LLM key.
+- Backend: /app/backend/epbcs_ai.py — run_agent JSON tool-loop (model replies ONLY JSON:
+  {action:tool|final}; max 8 turns; history injected in system prompt). Model anthropic/
+  claude-sonnet-4-6. Tools: get_context (cycle+settings+all dims incl parent_code+forms+role),
+  get_budget_grid, list_contracts, list_capex, list_workforce, list_approvals, get_dashboard,
+  get_role_matrix, propose_budget_update / propose_master_update / propose_cycle_update.
+- Routes (routes/epbcs.py "AI Assistant" section, register now takes emergent_key, server.py
+  passes EMERGENT_LLM_KEY): POST /api/epbcs/ai/chat {session_id,message} → {reply, proposals[]};
+  GET /api/epbcs/ai/history?session_id; POST /api/epbcs/ai/confirm {proposal_id} (applies via
+  save_budget_line merge / upsert_dimension / save_settings — existing perm checks enforce
+  admin/input rights); POST /api/epbcs/ai/dismiss. Collections: epbcs_ai_messages,
+  epbcs_ai_proposals (status pending/applied/dismissed).
+- Proposal validation (_ai_validate_*): POV members must exist, months must be open
+  (> actuals_through), values numeric >= 0, master must exist, cycle keys whitelisted + YYYY-MM.
+- Frontend: /app/frontend/src/pages/epbcs/AiAssistant.jsx mounted in EpbcsPage — gold FAB
+  (ai-assistant-fab), panel (ai-assistant-panel), input/send (ai-chat-input/ai-send-btn),
+  thinking indicator, proposal cards (ai-proposal-{id}, ai-confirm-/ai-dismiss-), new chat
+  (ai-new-chat-btn), session in localStorage epbcs_ai_session, **bold** rendering (no md tables).
+- Testing: iteration_17.json — 7 backend pytest cases (/app/backend/tests/test_epbcs_ai.py,
+  reusable) + full frontend flows, 100% both. AI calls take 15-90s; tests use 180s timeouts.
+- Pre-existing non-blocking console hydration warning on masters Select flagged by tester;
+  no span-in-option exists in source (dev-overlay artifact).
+
 ### Masters export round-trip (DONE, curl + UI E2E tested, July 2026)
 - GET /api/epbcs/upload/export-masters — all current dimension masters pre-filled in the upload
   template format (build_masters_export in epbcs_upload.py). MASTERS_COLS/ATTR_MAP extended to 18

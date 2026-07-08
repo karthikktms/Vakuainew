@@ -11,6 +11,7 @@ import CapexSection from "./CapexSection";
 import WorkforceSection from "./WorkforceSection";
 import FinancialsSection from "./FinancialsSection";
 import DashboardsSection from "./DashboardsSection";
+import AiAssistant from "./AiAssistant";
 
 const SECTIONS = ["setup", "revenue", "opex", "capex", "workforce", "financials", "dashboards"];
 
@@ -71,6 +72,7 @@ export default function EpbcsPage() {
         {active === "financials" && <FinancialsSection sub={sub} />}
         {active === "dashboards" && <DashboardsSection />}
       </div>
+      <AiAssistant />
     </div>
   );
 }

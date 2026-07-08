@@ -13,6 +13,7 @@ Collections (all tenant-tagged):
 from datetime import datetime, timezone
 import base64
 import io
+import re
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, File, HTTPException, UploadFile
 from fastapi.responses import Response as FastResponse
@@ -174,7 +175,7 @@ DEMO_DIMENSIONS = [
 ]
 
 
-def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
+def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str = "") -> None:
 
     async def _get_role(user: dict) -> str:
         if user.get("role") in ("admin", "product_admin"):
@@ -1965,6 +1966,260 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
                 "unmatched_tb_accounts": sorted(unmatched)[:50],
                 "message": (f"Synced {written} datapoints across {len(by_period)} period(s) "
                             f"for {len(matched)} account(s).")}
+
+    # ===== AI Assistant ======================================================
+    from epbcs_ai import run_agent as _ai_run
+
+    _MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+
+    def _ai_pov(args: dict) -> dict:
+        pov = args.get("pov") or {}
+        return {k: str(pov.get(k) or "").strip() for k in POV_KEYS}
+
+    async def _ai_dim_codes(tid: str) -> dict:
+        out = {}
+        async for d in db.epbcs_dimensions.find({"tenant_id": tid}, {"dim_type": 1, "code": 1}):
+            out.setdefault(d["dim_type"], set()).add(d["code"])
+        return out
+
+    def _compact_rows(rows: list, months: list) -> list:
+        out = []
+        for r in rows[:120]:
+            vals = {m: v for m, v in (r.get("values") or {}).items() if v}
+            out.append({"code": r["code"], "name": r["name"], "row_type": r.get("row_type", "account"),
+                        "method": r.get("method", "manual"),
+                        "total": round(sum(vals.values()), 2), "values": vals})
+        return out
+
+    async def _ai_validate_budget(tid: str, args: dict) -> tuple[dict, str]:
+        form = str(args.get("form") or "")
+        if form not in GRID_FORMS:
+            raise HTTPException(400, f"form must be one of {list(GRID_FORMS)}")
+        pov = _ai_pov(args)
+        codes = await _ai_dim_codes(tid)
+        for k in POV_KEYS:
+            if pov[k] not in codes.get(k, set()):
+                raise HTTPException(400, f"Unknown {k.replace('_', ' ')} '{pov[k]}'")
+        account = str(args.get("account") or "")
+        acct = await db.epbcs_dimensions.find_one(
+            {"tenant_id": tid, "dim_type": "account", "code": account})
+        if not acct:
+            raise HTTPException(400, f"Unknown account '{account}'")
+        cyc = await _cycle(tid)
+        plannable = {m for m in cyc["months"] if m > cyc["actuals_through"]}
+        values = {}
+        for m, v in (args.get("values") or {}).items():
+            if not _MONTH_RE.match(str(m)) or m not in plannable:
+                raise HTTPException(400, f"Month '{m}' is not open for input")
+            try:
+                fv = float(v)
+            except (TypeError, ValueError):
+                raise HTTPException(400, f"Value '{v}' in {m} is not a number")
+            if fv < 0:
+                raise HTTPException(400, f"Value in {m} must be a positive number")
+            values[m] = fv
+        if not values:
+            raise HTTPException(400, "values must contain at least one month")
+        clean = {"form": form, "pov": pov, "account": account, "values": values,
+                 "reason": str(args.get("reason") or "")}
+        vals_txt = "; ".join(f"{m}: {v:,.0f}" for m, v in sorted(values.items())[:6])
+        more = f" (+{len(values) - 6} more)" if len(values) > 6 else ""
+        summary = (f"Set {len(values)} month(s) on account {account} — {acct['name']} in {form} "
+                   f"[{pov['entity']}/{pov['division']}/{pov['cost_centre']} "
+                   f"{pov['scenario']}/{pov['version']}]: {vals_txt}{more}")
+        return clean, summary
+
+    async def _ai_validate_master(tid: str, args: dict) -> tuple[dict, str]:
+        dim_type, code = str(args.get("dim_type") or ""), str(args.get("code") or "")
+        d = await db.epbcs_dimensions.find_one({"tenant_id": tid, "dim_type": dim_type, "code": code})
+        if not d:
+            raise HTTPException(400, f"No existing {dim_type} member with code '{code}'")
+        name = str(args.get("name") or "").strip()
+        attrs = args.get("attrs") or {}
+        if not name and not attrs:
+            raise HTTPException(400, "Provide a new name and/or attrs to change")
+        clean = {"dim_type": dim_type, "code": code, "name": name, "attrs": attrs,
+                 "reason": str(args.get("reason") or "")}
+        parts = []
+        if name and name != d["name"]:
+            parts.append(f"name '{d['name']}' → '{name}'")
+        for k, v in attrs.items():
+            parts.append(f"{k}: '{(d.get('attrs') or {}).get(k, '')}' → '{v}'")
+        summary = f"Update {dim_type} {code}: " + ("; ".join(parts) or "no visible change")
+        return clean, summary
+
+    _CYCLE_KEYS = ("budget_start", "budget_end", "actuals_through",
+                   "current_year", "budget_year", "base_currency")
+
+    async def _ai_validate_cycle(tid: str, args: dict) -> tuple[dict, str]:
+        changes = {k: str(v).strip() for k, v in (args.get("changes") or {}).items()
+                   if k in _CYCLE_KEYS and str(v).strip()}
+        if not changes:
+            raise HTTPException(400, f"changes must include at least one of {list(_CYCLE_KEYS)}")
+        for k in ("budget_start", "budget_end", "actuals_through"):
+            if k in changes and not _MONTH_RE.match(changes[k]):
+                raise HTTPException(400, f"{k} must be in YYYY-MM format")
+        s = await db.epbcs_settings.find_one({"tenant_id": tid}) or {}
+        summary = "Update budget cycle: " + "; ".join(
+            f"{k} '{s.get(k, '')}' → '{v}'" for k, v in changes.items())
+        return {"changes": changes, "reason": str(args.get("reason") or "")}, summary
+
+    async def _ai_tool(tid: str, user: dict, name: str, args: dict, proposals: list) -> dict:
+        pov = _ai_pov(args)
+        if name == "get_context":
+            cyc = await _cycle(tid)
+            dims = {}
+            async for d in db.epbcs_dimensions.find(
+                    {"tenant_id": tid},
+                    {"_id": 0, "dim_type": 1, "code": 1, "name": 1, "attrs": 1, "parent_code": 1}):
+                dims.setdefault(d["dim_type"], []).append(
+                    {"code": d["code"], "name": d["name"],
+                     **({"parent_code": d["parent_code"]} if d.get("parent_code") else {}),
+                     **({"attrs": d["attrs"]} if d.get("attrs") else {})})
+            return {"cycle": cyc, "settings": await get_settings(user=user),
+                    "dimensions": dims, "grid_forms": list(GRID_FORMS),
+                    "contract_forms": list(CONTRACT_FORMS), "your_role": await _get_role(user)}
+        if name == "get_budget_grid":
+            form = str(args.get("form") or "")
+            if form not in GRID_FORMS:
+                return {"error": f"form must be one of {list(GRID_FORMS)}"}
+            grid = await _compute_grid(tid, form, pov)
+            return {"months": grid["months"], "actuals_through": grid["actuals_through"],
+                    "rows": _compact_rows(grid["rows"], grid["months"])}
+        if name == "list_contracts":
+            form = str(args.get("form") or "")
+            if form not in CONTRACT_FORMS:
+                return {"error": f"form must be one of {list(CONTRACT_FORMS)}"}
+            rows = await db.epbcs_contracts.find(
+                {"tenant_id": tid, "form": form, "pov_key": _pov_key(pov)}, {"_id": 0}).to_list(300)
+            return {"contracts": rows}
+        if name == "list_capex":
+            pk = _capex_pk(pov)
+            projects = await db.epbcs_projects.find(
+                {"tenant_id": tid, "pov_key": pk}, {"_id": 0}).to_list(200)
+            assets = await db.epbcs_assets.find(
+                {"tenant_id": tid, "pov_key": pk}, {"_id": 0}).to_list(300)
+            return {"projects": projects, "assets": assets}
+        if name == "list_workforce":
+            pk = _capex_pk(pov)
+            emps = await db.epbcs_employees.find({"tenant_id": tid, "pov_key": pk}, {"_id": 0}).to_list(300)
+            hires = await db.epbcs_new_hires.find({"tenant_id": tid, "pov_key": pk}, {"_id": 0}).to_list(300)
+            scales = await db.epbcs_pay_scales.find({"tenant_id": tid}, {"_id": 0}).to_list(300)
+            return {"employees": emps, "new_hires": hires, "pay_scales": scales}
+        if name == "list_approvals":
+            return await list_approvals(body={"pov": pov}, user=user)
+        if name == "get_dashboard":
+            return await dashboard(body={"pov": pov}, user=user)
+        if name == "get_role_matrix":
+            saved = await db.epbcs_role_matrix.find_one({"tenant_id": tid})
+            assigned = await db.epbcs_user_roles.find({"tenant_id": tid}, {"_id": 0}).to_list(300)
+            return {"matrix": (saved or {}).get("matrix") or _default_matrix(),
+                    "user_roles": assigned}
+        if name in ("propose_budget_update", "propose_master_update", "propose_cycle_update"):
+            kind = name.replace("propose_", "")
+            validate = {"budget_update": _ai_validate_budget,
+                        "master_update": _ai_validate_master,
+                        "cycle_update": _ai_validate_cycle}[kind]
+            clean, summary = await validate(tid, args)
+            doc = {"id": new_id(), "tenant_id": tid, "user_email": user.get("email", ""),
+                   "kind": kind, "args": clean, "summary": summary, "reason": clean.get("reason", ""),
+                   "status": "pending", "created_at": _iso_now()}
+            await db.epbcs_ai_proposals.insert_one(dict(doc))
+            doc.pop("_id", None)
+            proposals.append(doc)
+            return {"proposal_id": doc["id"], "status": "pending", "summary": summary,
+                    "note": "Proposal card shown to the user — awaiting their confirmation."}
+        return {"error": f"Unknown tool '{name}'"}
+
+    @api.post("/epbcs/ai/chat")
+    async def ai_chat(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        if not emergent_key:
+            raise HTTPException(500, "AI assistant is not configured (missing LLM key)")
+        message = (body.get("message") or "").strip()
+        if not message:
+            raise HTTPException(400, "message required")
+        sid = (body.get("session_id") or "").strip() or new_id()
+        tid = _tid(user)
+        history = await db.epbcs_ai_messages.find(
+            {"tenant_id": tid, "session_id": sid}, {"_id": 0}).sort("at", 1).to_list(50)
+        proposals: list = []
+
+        async def _exec(name, targs):
+            return await _ai_tool(tid, user, name, targs, proposals)
+
+        out = await _ai_run(emergent_key, history, message, _exec)
+        await db.epbcs_ai_messages.insert_many([
+            {"tenant_id": tid, "session_id": sid, "role": "user", "text": message,
+             "by": user.get("email", ""), "at": _iso_now()},
+            {"tenant_id": tid, "session_id": sid, "role": "assistant", "text": out["reply"],
+             "proposal_ids": [p["id"] for p in proposals], "at": _iso_now()}])
+        return {"session_id": sid, "reply": out["reply"],
+                "proposals": [{k: p[k] for k in ("id", "kind", "summary", "reason", "status")}
+                              for p in proposals]}
+
+    @api.get("/epbcs/ai/history")
+    async def ai_history(session_id: str = "", user: dict = Depends(get_current_user)):
+        tid = _tid(user)
+        msgs = await db.epbcs_ai_messages.find(
+            {"tenant_id": tid, "session_id": session_id}, {"_id": 0}).sort("at", 1).to_list(200)
+        pids = [pid for m in msgs for pid in m.get("proposal_ids", [])]
+        pmap = {}
+        if pids:
+            async for p in db.epbcs_ai_proposals.find(
+                    {"tenant_id": tid, "id": {"$in": pids}}, {"_id": 0}):
+                pmap[p["id"]] = {k: p[k] for k in ("id", "kind", "summary", "reason", "status")}
+        for m in msgs:
+            m["proposals"] = [pmap[pid] for pid in m.pop("proposal_ids", []) if pid in pmap]
+        return {"messages": msgs}
+
+    @api.post("/epbcs/ai/confirm")
+    async def ai_confirm(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        tid = _tid(user)
+        p = await db.epbcs_ai_proposals.find_one({"tenant_id": tid, "id": body.get("proposal_id", "")})
+        if not p:
+            raise HTTPException(404, "Proposal not found")
+        if p["status"] != "pending":
+            raise HTTPException(400, f"Proposal is already {p['status']}")
+        a = p["args"]
+        if p["kind"] == "budget_update":
+            existing = await db.epbcs_budget_lines.find_one(
+                {"tenant_id": tid, "form": a["form"], "pov_key": _pov_key(a["pov"]),
+                 "code": a["account"]}) or {}
+            merged = {**(existing.get("values") or {}), **a["values"]}
+            await save_budget_line(body={"form": a["form"], "pov": a["pov"], "code": a["account"],
+                                         "method": "manual",
+                                         "baseline": existing.get("baseline", "prior_month"),
+                                         "increment_pct": existing.get("increment_pct", 0),
+                                         "values": merged}, user=user)
+        elif p["kind"] == "master_update":
+            d = await db.epbcs_dimensions.find_one(
+                {"tenant_id": tid, "dim_type": a["dim_type"], "code": a["code"]})
+            if not d:
+                raise HTTPException(400, f"Member {a['code']} no longer exists")
+            await upsert_dimension(body={"id": d["id"], "dim_type": a["dim_type"], "code": a["code"],
+                                         "name": a["name"] or d["name"],
+                                         "parent_code": d.get("parent_code", ""),
+                                         "attrs": {**(d.get("attrs") or {}), **(a.get("attrs") or {})}},
+                                   user=user)
+        elif p["kind"] == "cycle_update":
+            s = await get_settings(user=user)
+            await save_settings(body={**{k: s.get(k) for k in _CYCLE_KEYS}, **a["changes"]}, user=user)
+        else:
+            raise HTTPException(400, "Unknown proposal kind")
+        await db.epbcs_ai_proposals.update_one(
+            {"id": p["id"]}, {"$set": {"status": "applied", "applied_at": _iso_now(),
+                                       "applied_by": user.get("email", "")}})
+        return {"ok": True, "status": "applied"}
+
+    @api.post("/epbcs/ai/dismiss")
+    async def ai_dismiss(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        tid = _tid(user)
+        r = await db.epbcs_ai_proposals.update_one(
+            {"tenant_id": tid, "id": body.get("proposal_id", ""), "status": "pending"},
+            {"$set": {"status": "dismissed", "dismissed_at": _iso_now()}})
+        if not r.matched_count:
+            raise HTTPException(404, "Pending proposal not found")
+        return {"ok": True, "status": "dismissed"}
 
     # ===== Demo seed ========================================================
     @api.post("/epbcs/seed-demo")

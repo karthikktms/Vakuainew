@@ -508,7 +508,8 @@ _safe_register("epm", register_epm, api, db, get_current_user, new_id=new_id,
                oracle_base=os.environ.get("ORACLE_FUSION_BASE_URL", "").rstrip("/"),
                oracle_user=os.environ.get("ORACLE_FUSION_USERNAME", ""),
                oracle_pass=os.environ.get("ORACLE_FUSION_PASSWORD", ""))
-_safe_register("epbcs", register_epbcs, api, db, get_current_user, new_id=new_id)
+_safe_register("epbcs", register_epbcs, api, db, get_current_user, new_id=new_id,
+               emergent_key=os.environ.get("EMERGENT_LLM_KEY", ""))
 _safe_register("reporting", register_reporting, api, db, get_current_user,
                jwt_secret=JWT_SECRET,
                oracle_base=os.environ.get("ORACLE_FUSION_BASE_URL", "").rstrip("/"),

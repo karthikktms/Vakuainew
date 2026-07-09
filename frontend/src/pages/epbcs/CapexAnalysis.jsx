@@ -89,6 +89,7 @@ export const AssetsTab = () => {
   const { dims, pov, setPov, data, error, load } = useCapexData("/epbcs/assets/list");
   const [draft, setDraft] = useState(null);
   const [combos, setCombos] = useState([]);
+  const commentCounts = useCommentCounts("capex", pov);
   useEffect(() => { api.get("/epbcs/valid-combos").then((r) => setCombos(r.data)).catch(() => {}); }, []);
   if (!dims || !pov) return <p className="text-sm text-slate-400">Loading masters…</p>;
   if (error) return <p className="text-sm text-red-600" data-testid="assets-error">{error}</p>;

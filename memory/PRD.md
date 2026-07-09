@@ -657,6 +657,14 @@ User doc: Vaku_Planning and Budgeting_Testing_V2.docx. Executed A→B→C→D→
   CC950 creation+confirm, CC100 duplicate rejected with no proposal, asset CC100_002 created
   (life 36 from category), project CC100_27_001 with even-spread task. All test data cleaned.
 
+### BUGFIX (July 2026): Non-Project assets white screen
+- Cause: `const commentCounts = useCommentCounts("capex", pov)` line in AssetsTab
+  (CapexAnalysis.jsx ~line 92) was SILENTLY LOST during a parallel edit while row JSX referenced
+  commentCounts → ReferenceError → blank page whenever asset rows rendered (empty state was fine).
+- RECURRING TOOL ISSUE: search_replace edits have been silently dropped 3x in this codebase
+  (SetupSection view list, _calc_cfg helper, this hook). ALWAYS re-grep the file after batched
+  parallel edits that add referenced symbols.
+
 ### Masters export round-trip (DONE, curl + UI E2E tested, July 2026)
 - GET /api/epbcs/upload/export-masters — all current dimension masters pre-filled in the upload
   template format (build_masters_export in epbcs_upload.py). MASTERS_COLS/ATTR_MAP extended to 18

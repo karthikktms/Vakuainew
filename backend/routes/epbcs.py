@@ -2016,9 +2016,10 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                 sets.setdefault("owner", user.get("email", ""))
                 notify_action = "submit"
             else:
-                raise HTTPException(400, f"Cannot promote from status '{STATUS_TITLES.get(status, status)}' — "
-                                         "take ownership first" if status == "draft" else
-                                    f"Cannot promote from status '{STATUS_TITLES.get(status, status)}'")
+                msg = f"Cannot promote from status '{STATUS_TITLES.get(status, status)}'"
+                if status == "draft":
+                    msg += " — take ownership first"
+                raise HTTPException(400, msg)
         elif action in ("approve", "reject"):
             if assign and not (is_admin or is_assigned_reviewer):
                 raise HTTPException(403, f"Only the assigned reviewer ({assign.get('reviewer')}) can {action} this form")

@@ -605,6 +605,41 @@ workforce button fix, July 2026)
 - Pre-existing non-blocking console hydration warning on masters Select flagged by tester;
   no span-in-option exists in source (dev-overlay artifact).
 
+### Testing V2 feedback — Phases A-F (ALL DONE, July 2026)
+User doc: Vaku_Planning and Budgeting_Testing_V2.docx. Executed A→B→C→D→E→F, all confirmed by user.
+- Phase A (iteration_18): masters mandatory * (Code/Name everywhere, 4 GL accounts on asset
+  categories mandatory, useful life positive integer); removed Division Code col (cost centres),
+  Type col (scenarios/versions), Budget Year field (cycle); Base Currency = LOV of currency dim.
+- Phase B (iteration_18): masters template/export = ONE SHEET PER DIMENSION (DIM_SHEETS in
+  epbcs_upload.py, sheet name ↔ dim_type); per-form budget template (GET upload/template?kind=
+  budget&form=X&<pov>) prefilled with valid accounts + POV; Template/Import buttons in every
+  budget grid toolbar (ImportExportTools in BudgetGrid.jsx).
+- Phase C (iteration_18) ENGINE CHANGE: per-row DUAL calc settings — baseline_fc/increment_fc
+  (forecast window = CY months after actuals_through; LOV prior_month/cy_budget/cy_avg) and
+  baseline_bud/increment_bud (budget window; + cy_actual). compute_series in epbcs_calc.py takes
+  both pairs; _calc_cfg in routes/epbcs.py maps legacy single-baseline docs. Grid shows 4 columns.
+  Manual values must be positive (400 + UI toast). grid response: baselines_fc/baselines_bud.
+- Phase D (iteration_18): contracts — mandatory fields, manual spread restricted to contract
+  period + monthly total MUST equal contract value (draft form has per-month inputs + live total
+  indicator); WBS tasks — mandatory fields, manual outside task period → 400, project & task EDIT
+  pencils; assets — useful life field REMOVED (always from category), units positive integer,
+  mandatory fields, asset edit pencil.
+- Phase E (iteration_18): employees — 5 mandatory fields + dup code rejected; new hires — all
+  fields mandatory, headcounts positive integer.
+- Phase F (iteration_19, 19/19 backend + full frontend): NEW approval state machine:
+  draft → take_ownership → first_pass → (clarify ⇄ awaiting_clarification) → promote →
+  under_review → approve→approved / reject→first_pass; reopen (admin) approved→first_pass;
+  reassign transfers owner; legacy aliases assign≡clarify, submit≡promote; 'rejected' status
+  mapped to first_pass. _assert_unlocked(tid, section, pov, user): under_review/approved →
+  423 for all; first_pass → only owner/alt/admin edit; awaiting_clarification → only
+  clarification assignee/admin edit. Item comments: /api/epbcs/comments (+/list, DELETE) stored
+  in epbcs_item_comments keyed by item_key; ItemComments.jsx + useCommentCounts mounted on grid
+  account rows (key form:code), project cards, task rows, asset rows, contract rows.
+  WorkflowActions.jsx ACTIONS_BY_STATUS drives the action dialog; ApprovalsTab has Take
+  Ownership/Promote buttons + Draft/Awaiting Clarification badges.
+- Tests: /app/backend/tests/test_epbcs_phase_f.py (19 pytest cases, reusable).
+- NOTE: auth/register rejects .test TLD emails (EmailStr).
+
 ### Masters export round-trip (DONE, curl + UI E2E tested, July 2026)
 - GET /api/epbcs/upload/export-masters — all current dimension masters pre-filled in the upload
   template format (build_masters_export in epbcs_upload.py). MASTERS_COLS/ATTR_MAP extended to 18

@@ -88,28 +88,28 @@ const ExistingTab = () => {
         <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid="employee-draft">
           <h4 className="font-bold text-sm mb-3">{draft.id ? "Edit employee" : "Add employee"}</h4>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Field label={draft.id ? "Employee Code (locked)" : "Employee Code"}>
+            <Field label={draft.id ? "Employee Code * (locked)" : "Employee Code *"}>
               <Input data-testid="emp-code" value={draft.employee_code} disabled={!!draft.id}
                 className={draft.id ? "bg-slate-100 text-slate-500 cursor-not-allowed" : ""}
                 onChange={(e) => setDraft({ ...draft, employee_code: e.target.value })} /></Field>
-            <Field label="Name"><Input data-testid="emp-name" value={draft.employee_name}
+            <Field label="Name *"><Input data-testid="emp-name" value={draft.employee_name}
               onChange={(e) => setDraft({ ...draft, employee_name: e.target.value })} /></Field>
-            <Field label="Cost Centre">
+            <Field label="Cost Centre *">
               <Select value={draft.cost_centre} onChange={(e) => setDraft({ ...draft, cost_centre: e.target.value })}>
                 {(dims.cost_centre || []).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
               </Select>
             </Field>
-            <Field label="Position">
+            <Field label="Position *">
               <Select value={draft.position} onChange={(e) => setDraft({ ...draft, position: e.target.value })}>
                 {(dims.position || []).map((p) => <option key={p.code} value={p.code}>{p.code} — {p.name}</option>)}
               </Select>
             </Field>
-            <Field label="Grade">
+            <Field label="Grade *">
               <Select value={draft.grade} onChange={(e) => setDraft({ ...draft, grade: e.target.value })}>
                 {(dims.grade || []).map((g) => <option key={g.code} value={g.code}>{g.code} — {g.name}</option>)}
               </Select>
             </Field>
-            <Field label="Category">
+            <Field label="Category *">
               <Select value={draft.employee_category} onChange={(e) => setDraft({ ...draft, employee_category: e.target.value })}>
                 {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
               </Select>
@@ -218,34 +218,34 @@ const HiresTab = () => {
       {draft && (
         <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid="hire-draft">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Field label="Cost Centre">
+            <Field label="Cost Centre *">
               <Select value={draft.cost_centre} data-testid="hire-cc" onChange={(e) => setDraft({ ...draft, cost_centre: e.target.value })}>
                 {(dims.cost_centre || []).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
               </Select>
             </Field>
-            <Field label="Position">
+            <Field label="Position *">
               <Select value={draft.position} data-testid="hire-position" onChange={(e) => setDraft({ ...draft, position: e.target.value })}>
                 {(dims.position || []).map((p) => <option key={p.code} value={p.code}>{p.code} — {p.name}</option>)}
               </Select>
             </Field>
-            <Field label="Grade">
+            <Field label="Grade *">
               <Select value={draft.grade} data-testid="hire-grade" onChange={(e) => setDraft({ ...draft, grade: e.target.value })}>
                 {(dims.grade || []).map((g) => <option key={g.code} value={g.code}>{g.code} — {g.name}</option>)}
               </Select>
             </Field>
-            <Field label="Start Date"><Input type="date" data-testid="hire-start" value={draft.start_date}
+            <Field label="Start Date *"><Input type="date" data-testid="hire-start" value={draft.start_date}
               onChange={(e) => setDraft({ ...draft, start_date: e.target.value })} /></Field>
-            <Field label="Nationality Type">
+            <Field label="Nationality Type *">
               <Select value={draft.nationality_type} onChange={(e) => setDraft({ ...draft, nationality_type: e.target.value })}>
                 <option>National</option><option>Expat</option>
               </Select>
             </Field>
-            <Field label="Employee Category">
+            <Field label="Employee Category *">
               <Select value={draft.employee_category} data-testid="hire-category" onChange={(e) => setDraft({ ...draft, employee_category: e.target.value })}>
                 {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
               </Select>
             </Field>
-            <Field label="Headcounts"><Input type="number" data-testid="hire-headcounts" value={draft.headcounts}
+            <Field label="Headcounts * (whole number)"><Input type="number" min="1" step="1" data-testid="hire-headcounts" value={draft.headcounts}
               onChange={(e) => setDraft({ ...draft, headcounts: e.target.value })} /></Field>
           </div>
           <div className="mt-3 flex gap-2 justify-end">

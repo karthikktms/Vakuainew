@@ -22,7 +22,8 @@ from fastapi.responses import StreamingResponse
 from email_helper import send_email, smtp_configured
 from epbcs_excel import wb_income_statement, wb_grid, wb_capex_review
 from epbcs_calc import (month_range, compute_series, eval_formula,
-                        even_spread, demo_actual, depreciation_series, BASELINES)
+                        even_spread, demo_actual, depreciation_series,
+                        BASELINES, FC_BASELINES)
 
 
 def _tid(user: dict) -> str:
@@ -338,8 +339,15 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                 life = float(attrs.get("useful_life_months") or 0)
             except (TypeError, ValueError):
                 life = 0
-            if life <= 0:
-                raise HTTPException(400, "Useful Life (months) is mandatory and must be a positive number")
+            if life <= 0 or life != int(life):
+                raise HTTPException(400, "Useful Life (months) is mandatory and must be a positive whole number")
+            attrs["useful_life_months"] = int(life)
+            for k, lbl in (("depreciation_expense_account", "Deprn Expense A/c"),
+                           ("asset_cost_account", "Asset Cost A/c"),
+                           ("accum_deprn_account", "Accum Deprn A/c"),
+                           ("cip_cost_account", "CIP Cost A/c")):
+                if not str(attrs.get(k) or "").strip():
+                    raise HTTPException(400, f"{lbl} is mandatory for Asset Categories")
 
     @api.post("/epbcs/dimensions")
     async def upsert_dimension(body: dict = Body(...), user: dict = Depends(get_current_user)):
@@ -466,13 +474,21 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             out.setdefault(a["code"], {})[a["month"]] = a["value"]
         return out
 
-    async def _scenario_baselines(tid: str, pov: dict) -> list[str]:
-        scen = await db.epbcs_dimensions.find_one(
-            {"tenant_id": tid, "dim_type": "scenario", "code": pov.get("scenario", "")})
-        stype = ((scen or {}).get("attrs") or {}).get("scenario_type", "Budget")
-        if stype == "Forecast":
-            return [b for b in BASELINES if b != "cy_actual"]
-        return list(BASELINES)
+    def _calc_cfg(line: dict) -> dict:
+        """Forecasting/Budgeting calc settings with fallback to legacy single-baseline docs."""
+        legacy_b = line.get("baseline", "prior_month")
+        legacy_i = line.get("increment_pct", 0)
+        return {
+            "baseline_fc": line.get("baseline_fc") or (legacy_b if legacy_b in FC_BASELINES else "prior_month"),
+            "inc_fc": float(line.get("increment_fc", legacy_i) or 0),
+            "baseline_bud": line.get("baseline_bud") or legacy_b,
+            "inc_bud": float(line.get("increment_bud", legacy_i) or 0),
+        }
+
+    def _row_cfg(line: dict) -> dict:
+        c = _calc_cfg(line)
+        return {"baseline_fc": c["baseline_fc"], "increment_fc": c["inc_fc"],
+                "baseline_bud": c["baseline_bud"], "increment_bud": c["inc_bud"]}
 
     @api.post("/epbcs/budget-grid")
     async def budget_grid(body: dict = Body(...), user: dict = Depends(get_current_user)):
@@ -510,16 +526,15 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         for d in drivers:
             line = lines.get(d["code"], {})
             series = compute_series(
-                method=line.get("method", "manual"), baseline=line.get("baseline", "prior_month"),
-                inc_pct=line.get("increment_pct", 0), stored=line.get("values", {}),
+                method=line.get("method", "manual"), stored=line.get("values", {}),
                 actuals=actuals.get(d["code"], {}), months=cyc["months"],
-                actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"])
+                actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"],
+                **_calc_cfg(line))
             driver_series[d["code"]] = series
             rows.append({"code": d["code"], "name": d["name"], "row_type": "driver",
                          "unit": d.get("attrs", {}).get("unit", ""), "derived": False,
                          "method": line.get("method", "manual"),
-                         "baseline": line.get("baseline", "prior_month"),
-                         "increment_pct": line.get("increment_pct", 0), "values": series})
+                         **_row_cfg(line), "values": series})
         for a in accounts:
             formula = a.get("attrs", {}).get("driver_formula", "") if is_driver_form else ""
             line = lines.get(a["code"], {})
@@ -533,19 +548,18 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                         series[m] = eval_formula(formula, {c: s.get(m, 0) for c, s in driver_series.items()}) or 0
             else:
                 series = compute_series(
-                    method=line.get("method", "manual"), baseline=line.get("baseline", "prior_month"),
-                    inc_pct=line.get("increment_pct", 0), stored=line.get("values", {}),
+                    method=line.get("method", "manual"), stored=line.get("values", {}),
                     actuals=actuals.get(a["code"], {}), months=cyc["months"],
-                    actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"])
+                    actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"],
+                    **_calc_cfg(line))
             rows.append({"code": a["code"], "name": a["name"], "row_type": "account",
                          "derived": bool(formula), "formula": formula,
                          "method": line.get("method", "manual"),
-                         "baseline": line.get("baseline", "prior_month"),
-                         "increment_pct": line.get("increment_pct", 0), "values": series})
+                         **_row_cfg(line), "values": series})
         return {"months": cyc["months"], "actuals_through": cyc["actuals_through"],
                 "cy_year": cyc["cy_year"], "rows": rows,
                 "has_actuals": has_actuals,
-                "baselines": await _scenario_baselines(tid, pov)}
+                "baselines_fc": list(FC_BASELINES), "baselines_bud": list(BASELINES)}
 
     @api.post("/epbcs/budget-line")
     async def save_budget_line(body: dict = Body(...), user: dict = Depends(get_current_user)):
@@ -554,16 +568,17 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             raise HTTPException(400, "invalid form")
         if await _perm(user, form) not in ("input", "full"):
             raise HTTPException(403, "Input permission required for this form")
-        baseline = body.get("baseline", "prior_month")
-        if baseline not in BASELINES:
-            raise HTTPException(400, f"baseline must be one of {BASELINES}")
+        baseline_fc = body.get("baseline_fc", "prior_month")
+        baseline_bud = body.get("baseline_bud", body.get("baseline", "prior_month"))
+        if baseline_fc not in FC_BASELINES:
+            raise HTTPException(400, f"Forecasting baseline must be one of {FC_BASELINES}")
+        if baseline_bud not in BASELINES:
+            raise HTTPException(400, f"Budgeting baseline must be one of {BASELINES}")
         tid = _tid(user)
         pov = body.get("pov") or {}
-        if baseline not in await _scenario_baselines(tid, pov):
-            raise HTTPException(400, "Baseline 'Current Year Value' is not available for Forecasting scenarios")
         section = ("revenue" if form.startswith("revenue")
                    else "opex" if form.startswith("opex") else "financials")
-        await _assert_unlocked(tid, section, pov)
+        await _assert_unlocked(tid, section, pov, user)
         pk = _pov_key(pov)
         code = body.get("code", "")
         if not code:
@@ -571,14 +586,25 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         update = {
             "tenant_id": tid, "form": form, "pov_key": pk, "pov": pov,
             "code": code, "row_type": body.get("row_type", "account"),
-            "method": body.get("method", "manual"), "baseline": baseline,
-            "increment_pct": float(body.get("increment_pct", 0) or 0),
+            "method": body.get("method", "manual"),
+            "baseline_fc": baseline_fc, "baseline_bud": baseline_bud,
+            "increment_fc": float(body.get("increment_fc", body.get("increment_pct", 0)) or 0),
+            "increment_bud": float(body.get("increment_bud", body.get("increment_pct", 0)) or 0),
             "updated_at": _iso_now(), "updated_by": user.get("email", ""),
         }
         # Manual inputs are only persisted when method is manual so switching
         # to calculated never overwrites the user's typed values.
         if update["method"] != "calculated":
-            update["values"] = {m: float(v or 0) for m, v in (body.get("values") or {}).items()}
+            values = {}
+            for m, v in (body.get("values") or {}).items():
+                try:
+                    fv = float(v or 0)
+                except (TypeError, ValueError):
+                    raise HTTPException(400, f"Value for {m} is not a valid number")
+                if fv < 0:
+                    raise HTTPException(400, f"Value for {m} must be a positive number")
+                values[m] = fv
+            update["values"] = values
         await db.epbcs_budget_lines.update_one(
             {"tenant_id": tid, "form": form, "pov_key": pk, "code": code},
             {"$set": update, "$setOnInsert": {"id": new_id()}}, upsert=True)
@@ -598,13 +624,28 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                        headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
     @api.get("/epbcs/upload/template")
-    async def upload_template(kind: str = "masters", user: dict = Depends(get_current_user)):
+    async def upload_template(kind: str = "masters", form: str = "",
+                              entity: str = "", division: str = "", cost_centre: str = "",
+                              currency: str = "", scenario: str = "", version: str = "",
+                              user: dict = Depends(get_current_user)):
         if kind == "masters":
             return _wb_response(build_masters_template(), "vaku_masters_template.xlsx")
-        cyc = await _cycle(_tid(user))
+        tid = _tid(user)
+        cyc = await _cycle(tid)
         plannable = [m for m in cyc["months"] if m > cyc["actuals_through"]]
-        return _wb_response(build_budget_template(plannable, sorted(GRID_FORMS)),
-                            "vaku_budget_template.xlsx")
+        prefill = None
+        fname = "vaku_budget_template.xlsx"
+        if form in GRID_FORMS:
+            acct_types, methods = GRID_FORMS[form]
+            pov = {"entity": entity, "division": division, "cost_centre": cost_centre,
+                   "currency": currency, "scenario": scenario, "version": version}
+            accounts = await db.epbcs_dimensions.find(
+                {"tenant_id": tid, "dim_type": "account"}, {"_id": 0}).to_list(5000)
+            prefill = [{"form": form, "account": a["code"], **pov} for a in accounts
+                       if a.get("attrs", {}).get("account_type") in acct_types
+                       and (methods is None or (a.get("attrs", {}).get("budget_method") or "") in methods)]
+            fname = f"vaku_{form}_template.xlsx"
+        return _wb_response(build_budget_template(plannable, sorted(GRID_FORMS), prefill), fname)
 
     @api.get("/epbcs/upload/export-masters")
     async def export_masters(user: dict = Depends(get_current_user)):
@@ -703,8 +744,6 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                 merged = {**(existing.get("values") or {}), **values}
                 await save_budget_line(body={"form": r["form"], "pov": r["pov"], "code": r["code"],
                                              "method": existing.get("method", "manual"),
-                                             "baseline": existing.get("baseline", "prior_month"),
-                                             "increment_pct": existing.get("increment_pct", 0),
                                              "values": merged}, user=user)
                 saved += 1
             except HTTPException as e:
@@ -738,15 +777,47 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         cyc = await _cycle(tid)
         window = cyc["budget_months"]
         pov = body.get("pov") or {}
-        await _assert_unlocked(tid, "revenue" if form.startswith("revenue") else "opex", pov)
-        value = float(body.get("contract_value", 0) or 0)
+        await _assert_unlocked(tid, "revenue" if form.startswith("revenue") else "opex", pov, user)
+        for k, lbl in (("cost_centre", "Cost Centre"), ("start_date", "Contract Start Date"),
+                       ("end_date", "End Date"), ("currency", "Currency"),
+                       ("spread_method", "Spread Method")):
+            if not str(body.get(k) or "").strip():
+                raise HTTPException(400, f"{lbl} is mandatory")
+        s7, e7 = body["start_date"][:7], body["end_date"][:7]
+        if e7 < s7:
+            raise HTTPException(400, "End Date must be on or after the Contract Start Date")
+        try:
+            value = float(body.get("contract_value", 0) or 0)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Contract Value is not a valid number")
         if value <= 0:
             raise HTTPException(400, "Contract Value must be a positive number")
         spread = body.get("spread_method", "even")
         if spread == "even":
             alloc = even_spread(value, body.get("start_date", ""), body.get("end_date", ""), window)
         else:
-            alloc = {m: float(v or 0) for m, v in (body.get("allocations") or {}).items() if m in window}
+            alloc = {}
+            for m, v in (body.get("allocations") or {}).items():
+                if m not in window:
+                    continue
+                try:
+                    fv = float(v or 0)
+                except (TypeError, ValueError):
+                    raise HTTPException(400, f"Value for {m} is not a valid number")
+                if fv < 0:
+                    raise HTTPException(400, f"Value for {m} must be a positive number")
+                if fv and not (s7 <= m <= e7):
+                    raise HTTPException(
+                        400, f"{m} is outside the contract period ({s7} to {e7}) — "
+                             "data entry is only allowed between the Start and End Date")
+                if s7 <= m <= e7:
+                    alloc[m] = fv
+            total = round(sum(alloc.values()), 2)
+            if abs(total - value) > 0.01:
+                raise HTTPException(
+                    400, f"Monthly values total {total:,.2f} but the Total Contract Value is "
+                         f"{value:,.2f} — the aggregate across the contract period must equal "
+                         "the contract value")
         doc = {
             "id":            body.get("id") or new_id(),
             "tenant_id":     tid, "form": form, "pov_key": _pov_key(pov), "pov": pov,
@@ -849,7 +920,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             raise HTTPException(403, "Input permission required")
         tid = _tid(user)
         pov = body.get("pov") or {}
-        await _assert_unlocked(tid, "capex", pov)
+        await _assert_unlocked(tid, "capex", pov, user)
         if body.get("id"):
             await db.epbcs_projects.update_one(
                 {"id": body["id"], "tenant_id": tid},
@@ -888,8 +959,13 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         proj = await db.epbcs_projects.find_one({"id": pid, "tenant_id": tid})
         if not proj:
             raise HTTPException(404, "Project not found")
-        await _assert_unlocked(tid, "capex", proj.get("pov", {}))
+        await _assert_unlocked(tid, "capex", proj.get("pov", {}), user)
         cat = body.get("asset_category", "")
+        for k, lbl in (("task_name", "Task Name"), ("start_date", "Start Date"),
+                       ("end_date", "End Date"), ("asset_category", "Asset Category"),
+                       ("currency", "Currency"), ("spread_method", "Spread Method")):
+            if not str(body.get(k) or "").strip():
+                raise HTTPException(400, f"{lbl} is mandatory")
         await _combo_check(tid, proj["cost_centre"], cat)
         cats = await _asset_cats(tid)
         cyc = await _cycle(tid)
@@ -898,17 +974,32 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         if s and e and s > e:
             raise HTTPException(400, "Task start date must be before its end date")
         task_months = [m for m in window if (not s or m >= s) and (not e or m <= e)]
-        value = float(body.get("total_budget", 0) or 0)
+        try:
+            value = float(body.get("total_budget", 0) or 0)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Total Budget is not a valid number")
         if value < 0:
             raise HTTPException(400, "Total Budget must be a positive number")
         spread = body.get("spread_method", "even")
         if spread == "even":
+            if value <= 0:
+                raise HTTPException(400, "Total Budget is mandatory and must be a positive number")
             alloc = even_spread(value, body.get("start_date", ""), body.get("end_date", ""), window)
         else:
-            alloc = {m: float(v or 0) for m, v in (body.get("allocations") or {}).items()
-                     if m in task_months and float(v or 0) != 0}
-            if any(v < 0 for v in alloc.values()):
-                raise HTTPException(400, "Monthly allocations must be positive numbers")
+            alloc = {}
+            for m, v in (body.get("allocations") or {}).items():
+                try:
+                    fv = float(v or 0)
+                except (TypeError, ValueError):
+                    raise HTTPException(400, f"Value for {m} is not a valid number")
+                if fv < 0:
+                    raise HTTPException(400, f"Value for {m} must be a positive number")
+                if fv and m not in task_months:
+                    raise HTTPException(
+                        400, f"{m} is outside the task period ({s} to {e}) — "
+                             "data entry is only allowed between the Start and End Date")
+                if fv and m in task_months:
+                    alloc[m] = fv
             if not alloc:
                 raise HTTPException(400, "Manual spread requires at least one monthly amount within the task period")
             value = round(sum(alloc.values()), 2)
@@ -1009,17 +1100,28 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             raise HTTPException(403, "Input permission required")
         tid = _tid(user)
         pov = body.get("pov") or {}
-        await _assert_unlocked(tid, "capex", pov)
+        await _assert_unlocked(tid, "capex", pov, user)
         cc = body.get("cost_centre", "")
         cat = body.get("asset_category", "")
+        for k, lbl in (("cost_centre", "Cost Centre"), ("purchase_date", "Purchase Date"),
+                       ("asset_category", "Asset Category"), ("currency", "Currency"),
+                       ("capitalization_start", "Capitalization Start")):
+            if not str(body.get(k) or "").strip():
+                raise HTTPException(400, f"{lbl} is mandatory")
         await _combo_check(tid, cc, cat)
         cats = await _asset_cats(tid)
-        life = int(body.get("useful_life_months") or
-                   cats.get(cat, {}).get("attrs", {}).get("useful_life_months", 0) or 0)
+        life = int(cats.get(cat, {}).get("attrs", {}).get("useful_life_months", 0) or 0)
+        try:
+            units = float(body.get("units", 0) or 0)
+            rate = float(body.get("rate", 0) or 0)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Units and Rate must be valid numbers")
+        if units <= 0 or units != int(units):
+            raise HTTPException(400, "Units is mandatory and must be a positive whole number")
+        if rate <= 0:
+            raise HTTPException(400, "Rate is mandatory and must be a positive number")
         code = body.get("asset_code", "")
         if not code:
-            if not cc:
-                raise HTTPException(400, "cost_centre required")
             seq = await db.epbcs_assets.count_documents(
                 {"tenant_id": tid, "asset_code": {"$regex": f"^{cc}_"}}) + 1
             code = f"{cc}_{seq:03d}"
@@ -1032,14 +1134,14 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             "supplier": body.get("supplier", ""),
             "asset_category": cat, "useful_life_months": life,
             "capitalization_start": body.get("capitalization_start", ""),
-            "units": float(body.get("units", 0) or 0),
-            "rate": float(body.get("rate", 0) or 0),
+            "units": int(units),
+            "rate": rate,
             "currency": body.get("currency", ""),
             "salvage_value": float(body.get("salvage_value", 0) or 0),
             "updated_at": _iso_now(), "updated_by": user.get("email", ""),
         }
-        if doc["units"] < 0 or doc["rate"] < 0 or doc["salvage_value"] < 0:
-            raise HTTPException(400, "Units, Rate and Salvage Value must be positive numbers")
+        if doc["salvage_value"] < 0:
+            raise HTTPException(400, "Salvage Value must be a positive number")
         await db.epbcs_assets.update_one(
             {"id": doc["id"], "tenant_id": tid}, {"$set": doc}, upsert=True)
         cyc = await _cycle(tid)
@@ -1236,10 +1338,15 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             raise HTTPException(403, "Input permission required")
         tid = _tid(user)
         pov = body.get("pov") or {}
-        await _assert_unlocked(tid, "workforce", pov)
+        await _assert_unlocked(tid, "workforce", pov, user)
         if not body.get("employee_code"):
-            raise HTTPException(400, "employee_code required")
+            raise HTTPException(400, "Employee Code is mandatory")
         emp_code = body["employee_code"].strip()
+        for k, lbl in (("employee_name", "Employee Name"), ("cost_centre", "Cost Centre"),
+                       ("position", "Position"), ("grade", "Grade"),
+                       ("employee_category", "Employee Category")):
+            if not str(body.get(k) or "").strip():
+                raise HTTPException(400, f"{lbl} is mandatory")
         if not body.get("id"):
             dup = await db.epbcs_employees.find_one(
                 {"tenant_id": tid, "employee_code": emp_code}, {"_id": 1})
@@ -1292,9 +1399,19 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             raise HTTPException(403, "Input permission required")
         tid = _tid(user)
         pov = body.get("pov") or {}
-        await _assert_unlocked(tid, "workforce", pov)
-        if not body.get("position") and not body.get("grade"):
-            raise HTTPException(400, "position or grade required")
+        await _assert_unlocked(tid, "workforce", pov, user)
+        for k, lbl in (("cost_centre", "Cost Centre"), ("position", "Position"),
+                       ("grade", "Grade"), ("start_date", "Start Date"),
+                       ("nationality_type", "Nationality Type"),
+                       ("employee_category", "Employee Category")):
+            if not str(body.get(k) or "").strip():
+                raise HTTPException(400, f"{lbl} is mandatory")
+        try:
+            hc = float(body.get("headcounts", 0) or 0)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Headcounts must be a valid number")
+        if hc <= 0 or hc != int(hc):
+            raise HTTPException(400, "Headcounts is mandatory and must be a positive whole number")
         doc = {
             "id": body.get("id") or new_id(), "tenant_id": tid,
             "pov_key": _capex_pk(pov), "pov": pov,
@@ -1303,7 +1420,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             "start_date": body.get("start_date", ""),
             "nationality_type": body.get("nationality_type", "National"),
             "employee_category": body.get("employee_category", "Permanent"),
-            "headcounts": float(body.get("headcounts", 1) or 1),
+            "headcounts": int(hc),
             "updated_at": _iso_now(), "updated_by": user.get("email", ""),
         }
         await db.epbcs_new_hires.update_one(
@@ -1377,12 +1494,37 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
     # ===== Phase 5: Financial statements, approvals, dashboards ==============
     APPROVAL_SECTIONS = ["revenue", "opex", "capex", "workforce", "financials"]
 
-    async def _assert_unlocked(tid: str, section: str, pov: dict):
+    async def _assert_unlocked(tid: str, section: str, pov: dict, user: dict | None = None):
         pk = _capex_pk(pov)
         doc = await db.epbcs_approvals.find_one(
-            {"tenant_id": tid, "pov_key": pk, "section": section, "status": "approved"})
-        if doc:
-            raise HTTPException(423, f"The {section} budget is approved and locked for this POV")
+            {"tenant_id": tid, "pov_key": pk, "section": section})
+        if not doc:
+            return
+        status = doc.get("status", "draft")
+        if status in ("under_review", "approved"):
+            state = ("approved and locked" if status == "approved"
+                     else "submitted for review and locked")
+            raise HTTPException(423, f"The {section} budget is {state} for this POV")
+        if user is None:
+            return
+        email = (user.get("email") or "").lower()
+        if (await _get_role(user)) == "admin":
+            return
+        if status == "awaiting_clarification":
+            assignee = (doc.get("clarification_assignee") or "").lower()
+            if assignee and email != assignee:
+                raise HTTPException(
+                    423, f"The {section} budget is awaiting clarification from {assignee} — "
+                         "only they can edit it right now")
+        elif status in ("first_pass", "rejected"):
+            owner = (doc.get("owner") or "").lower()
+            if owner and email != owner:
+                assign = await _assignment(tid, section, pov)
+                alt = ((assign.get("alt_owner") or "").lower() if assign else "")
+                if email != alt:
+                    raise HTTPException(
+                        423, f"{owner} has taken ownership of the {section} budget for this POV — "
+                             "only the owner can edit it")
 
     async def _dep_by_account(tid: str, pk: str, window: list) -> dict:
         """Monthly depreciation grouped by the GL account mapped on each asset category."""
@@ -1450,10 +1592,10 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                 for code, l in grp_by_code.items():
                     if l.get("row_type") == "driver":
                         driver_series[code] = compute_series(
-                            method=l.get("method", "manual"), baseline=l.get("baseline", "prior_month"),
-                            inc_pct=l.get("increment_pct", 0), stored=l.get("values", {}),
+                            method=l.get("method", "manual"), stored=l.get("values", {}),
                             actuals=actuals_cache.get(code, {}), months=months,
-                            actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"])
+                            actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"],
+                            **_calc_cfg(l))
                 target = rev_codes if form.startswith("revenue") else opex_codes
                 for code in target:
                     formula = acct_by_code.get(code, {}).get("attrs", {}).get("driver_formula", "")
@@ -1466,10 +1608,10 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                 if form.endswith("_driver") and acct_by_code.get(code, {}).get("attrs", {}).get("driver_formula"):
                     continue
                 series = compute_series(
-                    method=l.get("method", "manual"), baseline=l.get("baseline", "prior_month"),
-                    inc_pct=l.get("increment_pct", 0), stored=l.get("values", {}),
+                    method=l.get("method", "manual"), stored=l.get("values", {}),
                     actuals=actuals_cache.get(code, {}), months=months,
-                    actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"])
+                    actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"],
+                    **_calc_cfg(l))
                 _add(code, {m: series.get(m, 0) for m in plannable})
 
         # contracts → account allocations
@@ -1640,7 +1782,10 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         role = await _get_role(user)
         out = []
         for s in APPROVAL_SECTIONS:
-            a = saved.get(s) or {"section": s, "status": "first_pass", "owner": "", "history": []}
+            a = saved.get(s) or {"section": s, "status": "draft", "owner": "",
+                                 "clarification_assignee": "", "history": []}
+            if a.get("status") == "rejected":
+                a["status"] = "first_pass"
             assign = await _assignment(tid, s, pov)
             a["assignment"] = ({"owner": assign.get("owner", ""),
                                 "alt_owner": assign.get("alt_owner", ""),
@@ -1651,6 +1796,9 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
     SECTION_LABELS = {"revenue": "Revenue Budget", "opex": "OpEx Budget",
                       "capex": "CapEx Budget", "workforce": "Workforce Budget",
                       "financials": "Financial Statements"}
+    STATUS_TITLES = {"draft": "Draft", "first_pass": "First Pass",
+                     "awaiting_clarification": "Awaiting Clarification",
+                     "under_review": "Under Review", "approved": "Approved"}
 
     async def _epbcs_users_by_role(tid: str, comp: str, roles: set) -> list:
         q = ({"company": {"$regex": f"^{comp}$", "$options": "i"}}
@@ -1671,7 +1819,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         label = SECTION_LABELS.get(section, section)
         pov_str = " · ".join(f"{k.title()}: {v}" for k, v in pov.items() if v)
         verb = {"submit": "submitted for review", "approve": "approved",
-                "reject": "rejected"}.get(action, action)
+                "reject": "rejected (returned to First Pass)",
+                "clarify": "assigned for clarification"}.get(action, action)
         subject = f"[Vaku Planning] {label} {verb} — {pov.get('entity', '')}/{pov.get('division', '')}"
         cta = ("Please review and approve or reject it in the EPBCS Approval Workflow."
                if action == "submit" else
@@ -1731,6 +1880,51 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                             media_type=doc["content_type"],
                             headers={"Content-Disposition": f'attachment; filename="{doc["name"]}"'})
 
+    # ---- Item-level comments (against a specific project/task/asset/account) ----
+    @api.post("/epbcs/comments/list")
+    async def list_item_comments(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        tid = _tid(user)
+        q = {"tenant_id": tid, "pov_key": _capex_pk(body.get("pov") or {})}
+        if body.get("section"):
+            q["section"] = body["section"]
+        rows = await db.epbcs_item_comments.find(q, {"_id": 0}).sort("at", 1).to_list(1000)
+        counts = {}
+        for r in rows:
+            counts[r["item_key"]] = counts.get(r["item_key"], 0) + 1
+        return {"comments": rows, "counts": counts}
+
+    @api.post("/epbcs/comments")
+    async def add_item_comment(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        tid = _tid(user)
+        text = (body.get("text") or "").strip()
+        attachments = [{"id": a.get("id", ""), "name": a.get("name", "")}
+                       for a in (body.get("attachments") or []) if a.get("id")]
+        if not text and not attachments:
+            raise HTTPException(400, "A comment or attachment is required")
+        item_key = (body.get("item_key") or "").strip()
+        if not item_key:
+            raise HTTPException(400, "item_key is required")
+        doc = {"id": new_id(), "tenant_id": tid,
+               "pov_key": _capex_pk(body.get("pov") or {}), "pov": body.get("pov") or {},
+               "section": body.get("section", ""),
+               "item_type": body.get("item_type", ""), "item_key": item_key,
+               "item_label": body.get("item_label", ""),
+               "text": text, "attachments": attachments,
+               "by": user.get("email", ""), "at": _iso_now()}
+        await db.epbcs_item_comments.insert_one(dict(doc))
+        return doc
+
+    @api.delete("/epbcs/comments/{cid}")
+    async def delete_item_comment(cid: str, user: dict = Depends(get_current_user)):
+        c = await db.epbcs_item_comments.find_one({"id": cid, "tenant_id": _tid(user)})
+        if not c:
+            raise HTTPException(404, "Comment not found")
+        if c.get("by", "").lower() != (user.get("email") or "").lower() \
+                and await _get_role(user) != "admin":
+            raise HTTPException(403, "Only the author or an admin can delete a comment")
+        await db.epbcs_item_comments.delete_one({"id": cid, "tenant_id": _tid(user)})
+        return {"ok": True}
+
     @api.post("/epbcs/approvals/action")
     async def approval_action(background_tasks: BackgroundTasks,
                               body: dict = Body(...),
@@ -1739,6 +1933,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         action = body.get("action", "")
         if action == "submit":
             action = "promote"
+        if action == "assign":
+            action = "clarify"
         if section not in APPROVAL_SECTIONS:
             raise HTTPException(400, f"section must be one of {APPROVAL_SECTIONS}")
         role = await _get_role(user)
@@ -1747,13 +1943,18 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         pov = body.get("pov") or {}
         pk = _capex_pk(pov)
         doc = await db.epbcs_approvals.find_one({"tenant_id": tid, "pov_key": pk, "section": section})
-        status = (doc or {}).get("status", "first_pass")
+        status = (doc or {}).get("status", "draft")
+        if status == "rejected":  # legacy status maps to first pass
+            status = "first_pass"
         current_owner = ((doc or {}).get("owner") or "").lower()
+        clar_assignee = ((doc or {}).get("clarification_assignee") or "").lower()
         assign = await _assignment(tid, section, pov)
         is_admin = role == "admin"
+        alt_owner = ((assign.get("alt_owner") or "").lower() if assign else "")
         is_assigned_owner = bool(assign) and email in {
-            (assign.get("owner") or "").lower(), (assign.get("alt_owner") or "").lower()} - {""}
+            (assign.get("owner") or "").lower(), alt_owner} - {""}
         is_assigned_reviewer = bool(assign) and email == (assign.get("reviewer") or "").lower()
+        is_owner = email == current_owner or is_assigned_owner
 
         attachments = [{"id": a.get("id", ""), "name": a.get("name", "")}
                        for a in (body.get("attachments") or []) if a.get("id")]
@@ -1770,45 +1971,71 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             if not (entry["comment"] or attachments):
                 raise HTTPException(400, "A comment or attachment is required")
         elif action == "take_ownership":
+            if status not in ("draft", "first_pass"):
+                raise HTTPException(400, f"Cannot take ownership from status '{STATUS_TITLES.get(status, status)}'")
             if role == "viewer" and not (is_assigned_owner or is_assigned_reviewer):
                 raise HTTPException(403, "Viewers cannot take ownership")
+            if current_owner and current_owner != email and not is_admin:
+                raise HTTPException(403, f"{current_owner} already owns this form — use Reassign instead")
             sets["owner"] = user.get("email", "")
-        elif action in ("assign", "reassign"):
-            assignee = (body.get("assignee") or "").strip()
+            sets["status"] = entry["to"] = "first_pass"
+        elif action == "clarify":
+            if status not in ("first_pass", "awaiting_clarification"):
+                raise HTTPException(400, f"Cannot assign for clarification from status '{STATUS_TITLES.get(status, status)}'")
+            assignee = (body.get("assignee") or "").strip().lower()
             if not assignee:
                 raise HTTPException(400, "assignee (email) is required")
-            if not (is_admin or is_assigned_owner or is_assigned_reviewer
-                    or email == current_owner or role == "reviewer"):
-                raise HTTPException(403, "Only the current owner, assigned reviewer or an admin can assign")
+            if not (is_admin or is_owner or (status == "awaiting_clarification" and email == clar_assignee)):
+                raise HTTPException(403, "Only the current owner or an admin can assign for clarification")
+            sets["status"] = entry["to"] = "awaiting_clarification"
+            sets["clarification_assignee"] = assignee
+            entry["comment"] = entry["comment"] or f"Assigned to {assignee} for clarification"
+            notify_action = "clarify"
+        elif action == "reassign":
+            assignee = (body.get("assignee") or "").strip().lower()
+            if not assignee:
+                raise HTTPException(400, "assignee (email) is required")
+            if status == "approved":
+                raise HTTPException(400, "Cannot reassign an approved form — reopen it first")
+            if not (is_admin or is_owner or is_assigned_reviewer or role == "reviewer"):
+                raise HTTPException(403, "Only the current owner, assigned reviewer or an admin can reassign")
             sets["owner"] = assignee
-            entry["comment"] = entry["comment"] or f"Assigned to {assignee}"
+            entry["comment"] = entry["comment"] or f"Ownership transferred to {assignee}"
         elif action == "promote":
-            if assign and not (is_admin or is_assigned_owner):
-                raise HTTPException(403, f"Only the assigned owner ({assign.get('owner')}) can promote this form")
-            if not assign and not (is_admin or role in ("preparer", "alt_preparer") or email == current_owner):
-                raise HTTPException(403, f"Role '{role}' cannot promote")
-            if status not in ("first_pass", "rejected"):
-                raise HTTPException(400, f"Cannot promote from status '{status}'")
-            sets["status"] = entry["to"] = "under_review"
-            sets.setdefault("owner", user.get("email", ""))
-            notify_action = "submit"
+            if status == "awaiting_clarification":
+                if not (is_admin or is_owner or email == clar_assignee):
+                    raise HTTPException(403, "Only the clarification assignee, owner or an admin can promote")
+                sets["status"] = entry["to"] = "first_pass"
+                sets["clarification_assignee"] = ""
+            elif status == "first_pass":
+                if assign and not (is_admin or is_owner):
+                    raise HTTPException(403, f"Only the assigned owner ({assign.get('owner')}) can promote this form")
+                if not assign and not (is_admin or role in ("preparer", "alt_preparer") or is_owner):
+                    raise HTTPException(403, f"Role '{role}' cannot promote")
+                sets["status"] = entry["to"] = "under_review"
+                sets.setdefault("owner", user.get("email", ""))
+                notify_action = "submit"
+            else:
+                raise HTTPException(400, f"Cannot promote from status '{STATUS_TITLES.get(status, status)}' — "
+                                         "take ownership first" if status == "draft" else
+                                    f"Cannot promote from status '{STATUS_TITLES.get(status, status)}'")
         elif action in ("approve", "reject"):
             if assign and not (is_admin or is_assigned_reviewer):
                 raise HTTPException(403, f"Only the assigned reviewer ({assign.get('reviewer')}) can {action} this form")
             if not assign and not (is_admin or role == "reviewer"):
                 raise HTTPException(403, f"Role '{role}' cannot {action}")
             if status != "under_review":
-                raise HTTPException(400, f"Cannot {action} from status '{status}'")
-            sets["status"] = entry["to"] = "approved" if action == "approve" else "rejected"
+                raise HTTPException(400, f"Cannot {action} from status '{STATUS_TITLES.get(status, status)}'")
+            sets["status"] = entry["to"] = "approved" if action == "approve" else "first_pass"
             notify_action = action
         elif action == "reopen":
             if not is_admin:
                 raise HTTPException(403, "Only admins can reopen")
-            if status not in ("approved", "rejected"):
-                raise HTTPException(400, f"Cannot reopen from status '{status}'")
+            if status != "approved":
+                raise HTTPException(400, f"Cannot reopen from status '{STATUS_TITLES.get(status, status)}'")
             sets["status"] = entry["to"] = "first_pass"
         else:
-            raise HTTPException(400, "action must be one of take_ownership, assign, reassign, "
+            raise HTTPException(400, "action must be one of take_ownership, clarify, reassign, "
                                      "promote, approve, reject, reopen, comment")
 
         await db.epbcs_approvals.update_one(
@@ -1821,6 +2048,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             if notify_action == "submit":
                 recipients = ([assign["reviewer"]] if assign and assign.get("reviewer")
                               else await _epbcs_users_by_role(tid, comp, {"reviewer", "admin"}))
+            elif notify_action == "clarify":
+                recipients = [sets.get("clarification_assignee", "")]
             else:
                 recipients = ([e for e in (assign.get("owner", ""), assign.get("alt_owner", "")) if e]
                               if assign else
@@ -2188,8 +2417,6 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             merged = {**(existing.get("values") or {}), **a["values"]}
             await save_budget_line(body={"form": a["form"], "pov": a["pov"], "code": a["account"],
                                          "method": "manual",
-                                         "baseline": existing.get("baseline", "prior_month"),
-                                         "increment_pct": existing.get("increment_pct", 0),
                                          "values": merged}, user=user)
         elif p["kind"] == "master_update":
             d = await db.epbcs_dimensions.find_one(

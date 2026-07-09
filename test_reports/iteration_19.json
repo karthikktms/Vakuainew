@@ -1,0 +1,40 @@
+{
+  "summary": "Phase F (workflow state machine + ownership edit locking + item comments) fully tested. Backend: 19/19 pytest cases pass including full state cycle (draft→take_ownership→first_pass→clarify→awaiting_clarification→promote→first_pass→promote→under_review→reject→first_pass→promote→approve→approved→reopen→first_pass), edit-lock at under_review/approved (423), non-admin ownership lock, clarify assignee unlock, legacy aliases (assign/submit), reassign owner transfer, reassign-blocked-when-approved, item comments CRUD. Frontend: /planning/financials/approvals shows Draft badges + Take Ownership buttons on fresh POV (E200/D20/BUD/V2), clicking transitions to First Pass with Promote button; ActionButton dialog on /planning/revenue/other shows status-appropriate actions (first_pass: Promote/Clarify/Reassign/Take Ownership/Comment; approved: Reopen/Comment); assignee input reveals on Clarify; item comments dialog opens on account row (data-testid item-comments-btn-revenue_other:40900), comment posts, count badge shows 1 after reopen. Flow description mentions 'Awaiting Clarification'. AI FAB, contract screen, data import tab all regression-clean.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "verified_scenarios": [
+    "STATE MACHINE (all 15): initial=draft, promote-from-draft→400 'take ownership first', take_ownership→first_pass with owner set, clarify+assignee→awaiting_clarification (clarification_assignee stored), clarify-without-assignee→400, promote-from-awaiting_clarification→first_pass (clarification_assignee cleared), promote-from-first_pass→under_review, reject-from-under_review→first_pass (NOT 'rejected'), approve-from-first_pass→400, approve-from-under_review→approved, edit-when-approved→423, edit-when-under_review→423, reopen(admin)→first_pass, legacy alias assign≡clarify, submit≡promote, reassign-from-first_pass transfers owner (status unchanged), reassign-from-approved→400 'reopen it first'.",
+    "OWNERSHIP LOCK: created non-admin preparer user in same tenant (co:vakuai) via /api/auth/register + db.epbcs_user_roles insert. Admin take_ownership → non-admin POST /epbcs/budget-line for that POV → 423 with 'ownership' message. Admin action=clarify assignee=<preparer> → preparer POST /epbcs/budget-line → 200. Third preparer still gets 423. Admin promote back to first_pass → preparer 423 again.",
+    "ITEM COMMENTS backend: POST /epbcs/comments returns doc with id + persisted; POST /epbcs/comments/list returns comments + counts map keyed on item_key (PRJTEST:1); missing text AND attachments → 400; DELETE by author → 200; DELETE again → 404.",
+    "ITEM COMMENTS frontend: on /planning/revenue/other, item-comments-btn-revenue_other:40900 clickable, dialog opens (item-comments-dialog-...), typing + posting adds comment, count badge item-comments-count-... shows '1' after reopen. Chat icons ARE mounted on CapexSection (project rows) and CapexAnalysis (asset rows) per code inspection, but no projects/assets in demo seed so count=0 at runtime (see note).",
+    "WORKFLOW UI: /planning/financials/approvals with fresh POV E200/D20/BUD/V2 shows all 5 sections with 'DRAFT' badges + 'Take Ownership' buttons (approval-own-{section}). Clicking Take Ownership on Revenue → status becomes 'FIRST PASS' + 'Promote' button (approval-submit-revenue) appears. Flow description contains 'Awaiting Clarification'.",
+    "ACTION DIALOG on /planning/revenue/other: wf-action-btn-revenue opens dialog, wf-action-select is a native <select>. In first_pass status options = ['Promote → Under Review','Assign for Clarification','Reassign','Take Ownership','Comment'] (status-appropriate). Choosing 'Assign for Clarification' reveals wf-assignee-input. In approved status options = ['Reopen (admin)','Comment'] only.",
+    "REGRESSION: budget grid renders account row 'Other Income' (49500) with 4 baseline/incr columns visible; contract screen loads; AI 'Planning AI' FAB visible in bottom-right corner across pages; /planning/setup/import loads Import Dimension Masters + Import Budget Data tabs."
+  ],
+  "test_report_links": [
+    "/app/backend/tests/test_epbcs_phase_f.py",
+    "/app/test_reports/pytest/epbcs_phase_f.xml"
+  ],
+  "action_items": [
+    "None blocking. Optional: seed a demo project + asset in CapEx so item-comments-btn on WBS/asset rows are runtime-testable (currently code is correctly mounted but no rows to render)."
+  ],
+  "critical_code_review_comments": [
+    "epbcs.py line 1988: `not (is_admin or is_owner or (status=='awaiting_clarification' and email==clar_assignee))` for the clarify action — this allows the assignee to further re-clarify to another user, which is valid workflow-wise. OK but worth documenting.",
+    "epbcs.py line 2019-2021: the ternary for the 'promote from draft' error message is technically a `f-string` with an inline `if...else` inside another string concat — Python parses it correctly (all three arms return strings), but the syntax is easy to misread. Consider refactoring to a plain if/else block for clarity.",
+    "Frontend WorkflowActions.jsx: wf-action-select is a native <select> not a Radix/shadcn Select — this is fine and actually more Playwright-friendly, but inconsistent with the rest of the app's Select usage. Persistent hydration warning '<span> in <option>' still present due to Emergent visual-editor instrumentation (noted since iteration_14)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_epbcs_phase_f.py (new — 19 pytest cases covering the full Phase F spec)"
+  ],
+  "success_rate": {"backend": "100% (19/19)", "frontend": "100% of testable flows"},
+  "test_credentials": "admin@digitrans.partners / admin123 (from /app/memory/test_credentials.md)",
+  "seed_data_creation": "Temporary: registered 2 users test_preparer_<hex>@vakuai.example.com and test_third_<hex>@vakuai.example.com in tenant co:vakuai (company=Vakuai) + assigned epbcs_role=preparer via db.epbcs_user_roles. Created + deleted approvals on isolated POV E200|D20|BUD|V2 and one budget_line via preparer_setup fixture. All rows are torn down in fixture cleanup + explicit pymongo delete post-run. Also created + deleted 1 item comment (PRJTEST). No residual test data — verified via cleanup counts.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Phase F testids: item-comments-btn-{itemKey} / item-comments-dialog-{itemKey} / item-comment-input-{itemKey} / item-comments-count-{itemKey}. For BudgetGrid rows itemKey = `{form}:{code}` (e.g. revenue_other:40900). For CapexSection projects itemKey = project code, tasks = task id. For CapexAnalysis assets itemKey = asset id. Approval buttons: approval-own-{section} / approval-submit-{section} on /planning/financials/approvals. ActionButton dialog: wf-action-btn-{section} → wf-action-dialog → wf-dialog-status / wf-action-select (native <select>) / wf-assignee-input (only when action=clarify/reassign) / wf-comment-input / wf-file-input / wf-action-submit / wf-dialog-close. Isolated POV E200/D20/BUD/V2 was used and cleaned. auth/register requires a real-looking email domain (does not accept .test TLD — 422). Emergent LLM key + emergentintegrations still in place for AI FAB.",
+  "rca of the issue": "N/A — Phase F implementation is spec-compliant. Only minor: pytest fixture initially used @vakuai.test domain which auth/register's EmailStr validator rejects (422). Fixed by switching to @vakuai.example.com."
+}

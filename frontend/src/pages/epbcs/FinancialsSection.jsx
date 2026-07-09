@@ -105,13 +105,16 @@ const IncomeStatementTab = () => {
 
 // ------------------------------------------------------------ Approvals ----
 const STATUS_STYLE = {
+  draft:        "bg-slate-100 text-slate-500",
   first_pass:   "bg-gray-100 text-slate-600",
+  awaiting_clarification: "bg-blue-50 text-blue-700 border border-blue-200",
   under_review: "bg-amber-50 text-amber-700 border border-amber-200",
   approved:     "bg-green-50 text-green-700 border border-green-200",
   rejected:     "bg-red-50 text-red-700 border border-red-200",
 };
 const STATUS_LABEL = {
-  first_pass: "First Pass", under_review: "Under Review",
+  draft: "Draft", first_pass: "First Pass",
+  awaiting_clarification: "Awaiting Clarification", under_review: "Under Review",
   approved: "Approved", rejected: "Rejected",
 };
 const SECTION_LABEL = {
@@ -155,8 +158,10 @@ const ApprovalsTab = () => {
     <div className="space-y-4" data-testid="fin-approvals-tab">
       <PovBar testid="pov-approvals" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
       <p className="text-[11px] text-slate-500">
-        First Pass → Under Review → Approved / Rejected. Approved sections are <b>locked for editing</b> in
-        their budgeting forms for this POV. Your role: <b className="uppercase text-[#0B1E3F]">{role?.replace("_", " ")}</b>
+        Draft → Take Ownership → First Pass → (Assign for Clarification ⇄ Awaiting Clarification) →
+        Promote → Under Review → Approved / Rejected (back to First Pass). Once a user takes ownership the
+        form is <b>locked for other editors</b>; Under Review and Approved sections are fully locked.
+        Your role: <b className="uppercase text-[#0B1E3F]">{role?.replace("_", " ")}</b>
       </p>
       {error && <p className="text-sm text-red-600" data-testid="approval-error">{error}</p>}
       {info && <p className="text-[12px] font-semibold text-green-700" data-testid="approval-notify-info">{info}</p>}
@@ -170,16 +175,31 @@ const ApprovalsTab = () => {
                   data-testid={`approval-status-${a.section}`}>
                   {STATUS_LABEL[a.status]}
                 </span>
-                {a.owner && <span className="text-[11px] text-slate-400">last action by {a.owner}</span>}
+                {a.owner && <span className="text-[11px] text-slate-400">owner: <b>{a.owner}</b></span>}
+                {a.clarification_assignee && a.status === "awaiting_clarification" && (
+                  <span className="text-[11px] text-blue-700">clarification: <b>{a.clarification_assignee}</b></span>
+                )}
                 <div className="ml-auto flex items-center gap-2">
                   <input value={comment[a.section] || ""} placeholder="Comment…"
                     data-testid={`approval-comment-${a.section}`}
                     onChange={(e) => setComment({ ...comment, [a.section]: e.target.value })}
                     className="border border-slate-200 px-2 py-1 text-[11px] rounded w-40" />
+                  {a.status === "draft" && role !== "viewer" && (
+                    <button onClick={() => act(a.section, "take_ownership")} data-testid={`approval-own-${a.section}`}
+                      className="inline-flex items-center gap-1 bg-[#0B1E3F] text-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded">
+                      Take Ownership
+                    </button>
+                  )}
                   {canSubmit && ["first_pass", "rejected"].includes(a.status) && (
                     <button onClick={() => act(a.section, "submit")} data-testid={`approval-submit-${a.section}`}
                       className="inline-flex items-center gap-1 bg-[#0B1E3F] text-white px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded">
-                      <PaperPlaneTilt size={11} weight="fill" /> Submit
+                      <PaperPlaneTilt size={11} weight="fill" /> Promote
+                    </button>
+                  )}
+                  {a.status === "awaiting_clarification" && (
+                    <button onClick={() => act(a.section, "promote")} data-testid={`approval-return-${a.section}`}
+                      className="inline-flex items-center gap-1 border border-blue-300 text-blue-700 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded">
+                      <PaperPlaneTilt size={11} /> Promote to First Pass
                     </button>
                   )}
                   {canApprove && a.status === "under_review" && (<>

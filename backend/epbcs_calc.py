@@ -6,6 +6,7 @@ import hashlib
 import re
 
 BASELINES = ["prior_month", "cy_budget", "cy_actual", "cy_avg"]
+FC_BASELINES = ["prior_month", "cy_budget", "cy_avg"]
 
 
 def month_range(start: str, end: str) -> list[str]:
@@ -25,17 +26,19 @@ def prev_month(m: str) -> str:
     return f"{y - 1}-12" if mm == 1 else f"{y}-{mm - 1:02d}"
 
 
-def compute_series(*, method: str, baseline: str, inc_pct: float, stored: dict,
-                   actuals: dict, months: list[str], actuals_through: str,
-                   cy_year: int) -> dict:
+def compute_series(*, method: str, stored: dict, actuals: dict, months: list[str],
+                   actuals_through: str, cy_year: int,
+                   baseline_fc: str = "prior_month", inc_fc: float = 0,
+                   baseline_bud: str = "prior_month", inc_bud: float = 0) -> dict:
     """Return {month: value} for every month in `months`.
 
     Months <= actuals_through are actuals (read-only). Remaining current-year
-    months are the *forecast* window; later months are the *budget* window.
+    months are the *forecast* window (uses baseline_fc / inc_fc); later months
+    are the *budget* window (uses baseline_bud / inc_bud).
     Baselines (method='calculated'):
       prior_month — immediately preceding month's value (actual/forecast/budget chain)
       cy_budget   — the stored CY budget value of the corresponding CY month
-      cy_actual   — the CY value (actual or forecast) of the corresponding CY month
+      cy_actual   — the CY value (actual or forecast) of the corresponding CY month (budget window only)
       cy_avg      — forecast months: average of preceding CY values;
                     budget months: average of all CY values (actuals + forecasts)
     """
@@ -48,10 +51,11 @@ def compute_series(*, method: str, baseline: str, inc_pct: float, stored: dict,
         for m in plannable:
             values[m] = round(float(stored.get(m, 0) or 0), 2)
         return values
-    factor = 1 + float(inc_pct or 0) / 100.0
     cy_months = [m for m in months if int(m[:4]) == cy_year]
     for m in plannable:
         in_cy = int(m[:4]) == cy_year
+        baseline, inc = (baseline_fc, inc_fc) if in_cy else (baseline_bud, inc_bud)
+        factor = 1 + float(inc or 0) / 100.0
         if baseline == "cy_avg":
             pool = ([values[x] for x in cy_months if x < m and x in values] if in_cy
                     else [values[x] for x in cy_months if x in values])

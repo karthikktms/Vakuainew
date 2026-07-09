@@ -104,19 +104,24 @@ def wb_grid(grid: dict, title: str, pov: dict) -> Workbook:
     ws.title = title[:31]
     months = grid["months"]
     _title_block(ws, title, pov, 5 + len(months))
-    _header_row(ws, 4, ["Code", "Account", "Method", "Baseline", "Incr %"] +
+    _header_row(ws, 4, ["Code", "Account", "Method", "Baseline (Fcst)", "Incr % (Fcst)",
+                        "Baseline (Bud)", "Incr % (Bud)"] +
                 [_fmt_month(m) for m in months])
     r = 5
     for row in grid["rows"]:
+        calc = row.get("method") == "calculated"
         _txt(ws, r, 1, row["code"])
         _txt(ws, r, 2, row["name"])
         _txt(ws, r, 3, row.get("method", ""))
-        _txt(ws, r, 4, row.get("baseline", "") if row.get("method") == "calculated" else "")
-        _txt(ws, r, 5, row.get("increment_pct", 0) if row.get("method") == "calculated" else "")
+        _txt(ws, r, 4, row.get("baseline_fc", "") if calc else "")
+        _txt(ws, r, 5, row.get("increment_fc", 0) if calc else "")
+        _txt(ws, r, 6, row.get("baseline_bud", "") if calc else "")
+        _txt(ws, r, 7, row.get("increment_bud", 0) if calc else "")
         for i, m in enumerate(months):
-            _num(ws, r, 6 + i, row["values"].get(m, 0))
+            _num(ws, r, 8 + i, row["values"].get(m, 0))
         r += 1
-    _autosize(ws, {1: 10, 2: 30, 3: 11, 4: 13, 5: 8, **{i: 12 for i in range(6, 6 + len(months))}})
+    _autosize(ws, {1: 10, 2: 30, 3: 11, 4: 14, 5: 12, 6: 14, 7: 12,
+                   **{i: 12 for i in range(8, 8 + len(months))}})
     return wb
 
 

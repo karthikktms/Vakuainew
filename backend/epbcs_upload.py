@@ -1,4 +1,7 @@
-"""EPBCS Phase E — Excel template generation + upload parsing (masters & budget data)."""
+"""EPBCS Phase E/V2 — Excel template generation + upload parsing (masters & budget data).
+
+Masters workbooks use ONE SHEET PER DIMENSION with only that dimension's fields.
+"""
 import io
 
 from openpyxl import Workbook, load_workbook
@@ -7,25 +10,42 @@ from openpyxl.styles import Font, PatternFill
 _HDR_FILL = PatternFill("solid", fgColor="0B1E3F")
 _HDR_FONT = Font(bold=True, color="FFFFFF", size=10)
 
-MASTERS_COLS = ["Dim Type", "Code", "Name", "Parent Code", "Base Currency", "Account Type",
-                "Budget Method", "Useful Life Months", "Deprn Expense Account", "Symbol",
-                "Scenario Type", "Version Type", "Driver Formula", "Asset Cost Account",
-                "Accum Deprn Account", "CIP Cost Account", "Unit", "Formula Hint"]
 BUDGET_COLS = ["Form", "Entity", "Division", "Cost Centre", "Currency", "Scenario", "Version", "Account"]
 
-ATTR_MAP = {
-    "entity": {"Base Currency": "base_currency"},
-    "account": {"Account Type": "account_type", "Budget Method": "budget_method",
-                "Driver Formula": "driver_formula"},
-    "asset_category": {"Useful Life Months": "useful_life_months",
-                       "Deprn Expense Account": "depreciation_expense_account",
-                       "Asset Cost Account": "asset_cost_account",
-                       "Accum Deprn Account": "accum_deprn_account",
-                       "CIP Cost Account": "cip_cost_account"},
-    "currency": {"Symbol": "symbol"},
-    "scenario": {"Scenario Type": "scenario_type"},
-    "version": {"Version Type": "version_type"},
-    "driver": {"Unit": "unit", "Formula Hint": "formula_hint"},
+# dim_type -> (sheet name, {column label: attr key})
+DIM_SHEETS = {
+    "entity":         ("Entities",         {"Base Currency": "base_currency"}),
+    "division":       ("Divisions",        {}),
+    "cost_centre":    ("Cost Centres",     {}),
+    "account":        ("Accounts",         {"Account Type": "account_type",
+                                            "Budget Method": "budget_method",
+                                            "Driver Formula": "driver_formula"}),
+    "currency":       ("Currencies",       {"Symbol": "symbol"}),
+    "scenario":       ("Scenarios",        {}),
+    "version":        ("Versions",         {}),
+    "driver":         ("Drivers",          {"Unit": "unit", "Formula Hint": "formula_hint"}),
+    "asset_category": ("Asset Categories", {"Useful Life Months": "useful_life_months",
+                                            "Deprn Expense Account": "depreciation_expense_account",
+                                            "Asset Cost Account": "asset_cost_account",
+                                            "Accum Deprn Account": "accum_deprn_account",
+                                            "CIP Cost Account": "cip_cost_account"}),
+    "grade":          ("Grades",           {}),
+    "position":       ("Positions",        {}),
+}
+SHEET_TO_DIM = {name.lower(): dt for dt, (name, _) in DIM_SHEETS.items()}
+
+_SAMPLES = {
+    "entity":         ["E900", "New Entity", "USD"],
+    "division":       ["D90", "New Division"],
+    "cost_centre":    ["CC900", "New Cost Centre"],
+    "account":        ["49999", "New Revenue Account", "Revenue", "other", ""],
+    "currency":       ["GBP", "Pound Sterling", "£"],
+    "scenario":       ["SC9", "New Scenario"],
+    "version":        ["V9", "New Version"],
+    "driver":         ["DRV99", "New Driver", "count", ""],
+    "asset_category": ["VEH", "Vehicles", 60, "70100", "15100", "15900", "15500"],
+    "grade":          ["G9", "New Grade"],
+    "position":       ["P9", "New Position"],
 }
 
 
@@ -36,55 +56,39 @@ def _header(ws, cols):
         ws.column_dimensions[cell.column_letter].width = max(14, len(c) + 3)
 
 
+def _dim_cols(dim_type: str) -> list[str]:
+    return ["Code", "Name"] + list(DIM_SHEETS[dim_type][1].keys())
+
+
 def build_masters_template() -> Workbook:
+    """One sheet per dimension with only that dimension's fields + a sample row."""
     wb = Workbook()
-    ws = wb.active
-    ws.title = "Masters"
-    _header(ws, MASTERS_COLS)
-    samples = [
-        ["currency", "USD", "US Dollar", "", "", "", "", "", "", "$", "", ""],
-        ["entity", "E900", "New Entity", "", "USD", "", "", "", "", "", "", ""],
-        ["division", "D90", "New Division", "", "", "", "", "", "", "", "", ""],
-        ["cost_centre", "CC900", "New Cost Centre", "D90", "", "", "", "", "", "", "", ""],
-        ["account", "49999", "New Revenue Account", "", "", "Revenue", "other", "", "", "", "", ""],
-        ["asset_category", "VEH", "Vehicles", "", "", "", "", 60, "70100", "", "", ""],
-    ]
-    for r, row in enumerate(samples, 2):
-        for c, v in enumerate(row, 1):
-            ws.cell(row=r, column=c, value=v)
+    wb.remove(wb.active)
+    for dt, (sheet, _) in DIM_SHEETS.items():
+        ws = wb.create_sheet(sheet)
+        _header(ws, _dim_cols(dt))
+        for c, v in enumerate(_SAMPLES.get(dt, []), 1):
+            ws.cell(row=2, column=c, value=v)
     return wb
 
 
 def build_masters_export(dims: list[dict]) -> Workbook:
-    """Current masters pre-filled in the upload template format (offline edit + re-upload)."""
+    """Current masters pre-filled, one sheet per dimension (offline edit + re-upload)."""
     wb = Workbook()
-    ws = wb.active
-    ws.title = "Masters"
-    _header(ws, MASTERS_COLS)
-    inv = {dt: {v: k for k, v in m.items()} for dt, m in ATTR_MAP.items()}
-    col_idx = {c: i for i, c in enumerate(MASTERS_COLS, 1)}
-    for r, d in enumerate(dims, 2):
-        ws.cell(row=r, column=1, value=d.get("dim_type", ""))
-        ws.cell(row=r, column=2, value=d.get("code", ""))
-        ws.cell(row=r, column=3, value=d.get("name", ""))
-        ws.cell(row=r, column=4, value=d.get("parent_code", ""))
-        for k, v in (d.get("attrs") or {}).items():
-            col = inv.get(d.get("dim_type", ""), {}).get(k)
-            if col:
-                ws.cell(row=r, column=col_idx[col], value=v)
-    return wb
-
-
-def build_budget_template(months: list[str], forms: list[str]) -> Workbook:
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Budget Data"
-    _header(ws, BUDGET_COLS + months)
-    ws.cell(row=2, column=1, value=forms[0] if forms else "revenue_other")
-    ws2 = wb.create_sheet("Valid Forms")
-    ws2.cell(row=1, column=1, value="Form codes").font = Font(bold=True)
-    for i, f in enumerate(forms, 2):
-        ws2.cell(row=i, column=1, value=f)
+    wb.remove(wb.active)
+    by_type = {}
+    for d in dims:
+        by_type.setdefault(d.get("dim_type", ""), []).append(d)
+    for dt, (sheet, attr_map) in DIM_SHEETS.items():
+        ws = wb.create_sheet(sheet)
+        _header(ws, _dim_cols(dt))
+        for r, d in enumerate(by_type.get(dt, []), 2):
+            ws.cell(row=r, column=1, value=d.get("code", ""))
+            ws.cell(row=r, column=2, value=d.get("name", ""))
+            attrs = d.get("attrs") or {}
+            for c, key in enumerate(attr_map.values(), 3):
+                if attrs.get(key) not in (None, ""):
+                    ws.cell(row=r, column=c, value=attrs[key])
     return wb
 
 
@@ -94,37 +98,62 @@ def _cell(row, idx):
 
 
 def parse_masters(data: bytes) -> list[dict]:
-    """Yield {row, dim_type, code, name, parent_code, attrs} per data row."""
-    ws = load_workbook(io.BytesIO(data), read_only=True, data_only=True).active
-    rows = list(ws.iter_rows(values_only=True))
-    if not rows:
-        return []
-    hdr = [str(h or "").strip() for h in rows[0]]
-    idx = {h: i for i, h in enumerate(hdr)}
+    """Reads every recognised dimension sheet.
+    Yields {row: 'Sheet!N', dim_type, code, name, parent_code, attrs} per data row."""
+    wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     out = []
-    for n, row in enumerate(rows[1:], 2):
-        dim_type = _cell(row, idx.get("Dim Type", 0)).lower()
-        if not dim_type and not any(str(v or "").strip() for v in row):
+    for ws in wb.worksheets:
+        dt = SHEET_TO_DIM.get(ws.title.strip().lower())
+        if not dt:
             continue
-        attrs = {}
-        for col, key in ATTR_MAP.get(dim_type, {}).items():
-            if col in idx:
-                v = _cell(row, idx[col])
-                if v:
-                    attrs[key] = v
-        if "useful_life_months" in attrs:
-            try:
-                attrs["useful_life_months"] = int(float(attrs["useful_life_months"]))
-            except ValueError:
-                pass
-        out.append({"row": n, "dim_type": dim_type,
-                    "code": _cell(row, idx.get("Code", 1)),
-                    "name": _cell(row, idx.get("Name", 2)),
-                    "parent_code": _cell(row, idx.get("Parent Code", 3)),
-                    "attrs": attrs})
+        attr_map = DIM_SHEETS[dt][1]
+        rows = list(ws.iter_rows(values_only=True))
+        if not rows:
+            continue
+        hdr = [str(h or "").strip() for h in rows[0]]
+        idx = {h: i for i, h in enumerate(hdr)}
+        for n, row in enumerate(rows[1:], 2):
+            if not any(str(v or "").strip() for v in row):
+                continue
+            attrs = {}
+            for col, key in attr_map.items():
+                if col in idx:
+                    v = _cell(row, idx[col])
+                    if v:
+                        attrs[key] = v
+            if "useful_life_months" in attrs:
+                try:
+                    attrs["useful_life_months"] = int(float(attrs["useful_life_months"]))
+                except ValueError:
+                    pass
+            out.append({"row": f"{ws.title}!{n}", "dim_type": dt,
+                        "code": _cell(row, idx.get("Code", 0)),
+                        "name": _cell(row, idx.get("Name", 1)),
+                        "parent_code": "", "attrs": attrs})
     order = {"currency": 0, "division": 1, "entity": 2, "cost_centre": 3}
-    out.sort(key=lambda r: (order.get(r["dim_type"], 9), r["row"]))
+    out.sort(key=lambda r: order.get(r["dim_type"], 9))
     return out
+
+
+def build_budget_template(months: list[str], forms: list[str],
+                          prefill: list[dict] | None = None) -> Workbook:
+    """prefill rows: {form, entity, division, cost_centre, currency, scenario, version, account}."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Budget Data"
+    _header(ws, BUDGET_COLS + months)
+    if prefill:
+        for r, p in enumerate(prefill, 2):
+            for c, k in enumerate(("form", "entity", "division", "cost_centre",
+                                   "currency", "scenario", "version", "account"), 1):
+                ws.cell(row=r, column=c, value=p.get(k, ""))
+    else:
+        ws.cell(row=2, column=1, value=forms[0] if forms else "revenue_other")
+    ws2 = wb.create_sheet("Valid Forms")
+    ws2.cell(row=1, column=1, value="Form codes").font = Font(bold=True)
+    for i, f in enumerate(forms, 2):
+        ws2.cell(row=i, column=1, value=f)
+    return wb
 
 
 def parse_budget(data: bytes) -> tuple[list[dict], list[str]]:
@@ -147,6 +176,8 @@ def parse_budget(data: bytes) -> tuple[list[dict], list[str]]:
             if raw is None or str(raw).strip() == "":
                 continue
             values[m] = raw
+        if not values:
+            continue
         out.append({
             "row": n,
             "form": _cell(row, idx.get("Form", 0)),

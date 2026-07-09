@@ -11,25 +11,25 @@ import DataImportTab from "./DataImportTab";
 const DIM_CONFIG = {
   entity:         { label: "Entities",          attrs: [{ k: "base_currency", label: "Base Currency", type: "currency", required: true }] },
   division:       { label: "Divisions",         attrs: [] },
-  cost_centre:    { label: "Cost Centres",      attrs: [], parentLabel: "Division Code" },
+  cost_centre:    { label: "Cost Centres",      attrs: [] },
   account:        { label: "Accounts",          attrs: [
     { k: "account_type", label: "Account Type", type: "select", options: ["Revenue", "Expense", "Asset", "Liability", "Equity"], required: true },
     { k: "budget_method", label: "Budget Method", type: "select", options: ["manual", "driver", "contract", "other", "workforce", "capex"] },
     { k: "driver_formula", label: "Driver Formula (e.g. DRV01 * DRV02)", type: "text" },
   ] },
   currency:       { label: "Currencies",        attrs: [{ k: "symbol", label: "Symbol", type: "text" }] },
-  scenario:       { label: "Scenarios",         attrs: [{ k: "scenario_type", label: "Type", type: "select", options: ["Actual", "Budget", "Forecast"] }] },
-  version:        { label: "Versions",          attrs: [{ k: "version_type", label: "Type", type: "select", options: ["Working", "Baseline", "Final"] }] },
+  scenario:       { label: "Scenarios",         attrs: [] },
+  version:        { label: "Versions",          attrs: [] },
   driver:         { label: "Drivers",           attrs: [
     { k: "unit", label: "Unit", type: "select", options: ["count", "units", "amount", "percent"] },
     { k: "formula_hint", label: "Formula Hint", type: "text" },
   ] },
   asset_category: { label: "Asset Categories",  attrs: [
-    { k: "useful_life_months", label: "Useful Life (Months)", type: "number", required: true },
-    { k: "depreciation_expense_account", label: "Deprn Expense A/c", type: "text" },
-    { k: "asset_cost_account", label: "Asset Cost A/c", type: "text" },
-    { k: "accum_deprn_account", label: "Accum Deprn A/c", type: "text" },
-    { k: "cip_cost_account", label: "CIP Cost A/c", type: "text" },
+    { k: "useful_life_months", label: "Useful Life (Months)", type: "number", integer: true, required: true },
+    { k: "depreciation_expense_account", label: "Deprn Expense A/c", type: "text", required: true },
+    { k: "asset_cost_account", label: "Asset Cost A/c", type: "text", required: true },
+    { k: "accum_deprn_account", label: "Accum Deprn A/c", type: "text", required: true },
+    { k: "cip_cost_account", label: "CIP Cost A/c", type: "text", required: true },
   ] },
   grade:          { label: "Grades",            attrs: [] },
   position:       { label: "Positions",         attrs: [] },
@@ -122,12 +122,12 @@ const MastersTab = ({ isAdmin }) => {
       {isAdmin && (
         <Card title={draft.id ? `Edit member — ${cfg.label}` : `Add member — ${cfg.label}`} testid="epbcs-dim-editor">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Field label={draft.id ? "Code (locked while editing)" : "Code"}>
+            <Field label={draft.id ? "Code * (locked while editing)" : "Code *"}>
               <Input data-testid="epbcs-dim-code" value={draft.code} disabled={!!draft.id}
                 className={draft.id ? "bg-slate-100 text-slate-500 cursor-not-allowed" : ""}
                 title={draft.id ? "Code cannot be changed once the member is referenced elsewhere" : ""}
                 onChange={(e) => setDraft({ ...draft, code: e.target.value })} /></Field>
-            <Field label="Name"><Input data-testid="epbcs-dim-name" value={draft.name}
+            <Field label="Name *"><Input data-testid="epbcs-dim-name" value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
             {cfg.parentLabel && (
               <Field label={cfg.parentLabel}><Input value={draft.parent_code}
@@ -149,8 +149,12 @@ const MastersTab = ({ isAdmin }) => {
                   </Select>
                 ) : (
                   <Input type={a.type} min={a.type === "number" ? "0" : undefined}
+                    step={a.integer ? "1" : undefined}
                     data-testid={`epbcs-dim-attr-${a.k}`} value={draft.attrs[a.k] ?? ""}
-                    onChange={(e) => setDraft({ ...draft, attrs: { ...draft.attrs, [a.k]: a.type === "number" ? Math.max(0, +e.target.value) : e.target.value } })} />
+                    onChange={(e) => setDraft({ ...draft, attrs: { ...draft.attrs, [a.k]:
+                      a.type === "number"
+                        ? (a.integer ? Math.max(0, Math.floor(+e.target.value || 0)) : Math.max(0, +e.target.value))
+                        : e.target.value } })} />
                 )}
               </Field>
             ))}
@@ -220,7 +224,11 @@ const MastersTab = ({ isAdmin }) => {
 const CycleTab = ({ isAdmin }) => {
   const [s, setS] = useState(null);
   const [saved, setSaved] = useState(false);
-  useEffect(() => { api.get("/epbcs/settings").then((r) => setS(r.data)); }, []);
+  const [currencies, setCurrencies] = useState([]);
+  useEffect(() => {
+    api.get("/epbcs/settings").then((r) => setS(r.data));
+    api.get("/epbcs/dimensions?dim_type=currency").then((r) => setCurrencies(r.data));
+  }, []);
   if (!s) return <p className="text-sm text-slate-400">Loading…</p>;
   const save = async () => {
     const { data } = await api.post("/epbcs/settings", s);
@@ -234,11 +242,15 @@ const CycleTab = ({ isAdmin }) => {
       testid="epbcs-cycle-card">
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4 max-w-3xl">
         <Field label="Current Year"><Input data-testid="epbcs-cycle-current-year" value={s.current_year} onChange={upd("current_year")} /></Field>
-        <Field label="Budget Year"><Input data-testid="epbcs-cycle-budget-year" value={s.budget_year} onChange={upd("budget_year")} /></Field>
-        <Field label="Base Currency"><Input value={s.base_currency} onChange={upd("base_currency")} /></Field>
+        <Field label="Base Currency">
+          <Select data-testid="epbcs-cycle-base-currency" value={s.base_currency || ""} onChange={upd("base_currency")}>
+            <option value="">— select currency —</option>
+            {currencies.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+          </Select>
+        </Field>
+        <Field label="Actuals Through (YYYY-MM)"><Input value={s.actuals_through} onChange={upd("actuals_through")} /></Field>
         <Field label="Budget Start (YYYY-MM)"><Input value={s.budget_start} onChange={upd("budget_start")} /></Field>
         <Field label="Budget End (YYYY-MM)"><Input value={s.budget_end} onChange={upd("budget_end")} /></Field>
-        <Field label="Actuals Through (YYYY-MM)"><Input value={s.actuals_through} onChange={upd("actuals_through")} /></Field>
       </div>
       {isAdmin && (
         <div className="mt-4 flex items-center gap-3">

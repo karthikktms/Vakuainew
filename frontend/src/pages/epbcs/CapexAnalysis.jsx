@@ -3,11 +3,12 @@
  */
 import React, { useEffect, useState } from "react";
 import api from "@/lib/api";
-import { Plus, Trash } from "@phosphor-icons/react";
+import { Plus, Trash, PencilSimple } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Field, Input, Select, Btn } from "./common";
 import { PovBar, useDims, fmtMonth, fmtNum, ExportButton } from "./povUtils";
 import { useCapexPov, capexPovFields } from "./CapexSection";
+import { ItemComments, useCommentCounts } from "./ItemComments";
 
 const useCapexData = (endpoint) => {
   const dims = useDims();
@@ -80,7 +81,7 @@ export const PlanningTab = () => {
 // ------------------------------------------------- Non-project assets ------
 const EMPTY_ASSET = {
   cost_centre: "", description: "", purchase_date: "", supplier: "",
-  asset_category: "", useful_life_months: "", capitalization_start: "",
+  asset_category: "", capitalization_start: "",
   units: "", rate: "", currency: "", salvage_value: "",
 };
 
@@ -99,8 +100,7 @@ export const AssetsTab = () => {
     try {
       await api.post("/epbcs/assets", { pov, ...draft,
         units: +draft.units || 0, rate: +draft.rate || 0,
-        salvage_value: +draft.salvage_value || 0,
-        useful_life_months: +draft.useful_life_months || 0 });
+        salvage_value: +draft.salvage_value || 0 });
       toast.success("Asset purchase saved");
       setDraft(null);
       load();
@@ -124,9 +124,9 @@ export const AssetsTab = () => {
       )}
       {draft && (
         <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid="asset-draft">
-          <h4 className="font-bold text-sm mb-3">New asset <span className="text-[11px] font-normal text-slate-500">(code auto-generated: CostCentre_Seq · cost = units × rate)</span></h4>
+          <h4 className="font-bold text-sm mb-3">{draft.id ? "Edit asset" : "New asset"} <span className="text-[11px] font-normal text-slate-500">(code auto-generated: CostCentre_Seq · cost = units × rate · useful life from category)</span></h4>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Field label="Cost Centre">
+            <Field label="Cost Centre *">
               <Select value={draft.cost_centre} data-testid="asset-cc"
                 onChange={(e) => setDraft({ ...draft, cost_centre: e.target.value,
                   asset_category: validCatsFor(e.target.value)[0]?.code || "" })}>
@@ -151,15 +151,13 @@ export const AssetsTab = () => {
                 </Select>
               )}
             </Field>
-            <Field label="Useful Life Months (blank = from category)"><Input type="number" value={draft.useful_life_months}
-              onChange={(e) => setDraft({ ...draft, useful_life_months: e.target.value })} /></Field>
-            <Field label="Capitalization Start"><Input type="date" data-testid="asset-capstart" value={draft.capitalization_start}
+            <Field label="Capitalization Start *"><Input type="date" data-testid="asset-capstart" value={draft.capitalization_start}
               onChange={(e) => setDraft({ ...draft, capitalization_start: e.target.value })} /></Field>
-            <Field label="Units"><Input type="number" data-testid="asset-units" value={draft.units}
-              onChange={(e) => setDraft({ ...draft, units: e.target.value })} /></Field>
-            <Field label="Rate"><Input type="number" data-testid="asset-rate" value={draft.rate}
+            <Field label="Units * (whole number)"><Input type="number" min="1" step="1" data-testid="asset-units" value={draft.units}
+              onChange={(e) => setDraft({ ...draft, units: e.target.value === "" ? "" : Math.max(0, Math.floor(+e.target.value || 0)) })} /></Field>
+            <Field label="Rate *"><Input type="number" min="0" data-testid="asset-rate" value={draft.rate}
               onChange={(e) => setDraft({ ...draft, rate: e.target.value })} /></Field>
-            <Field label="Currency">
+            <Field label="Currency *">
               <Select value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value })}>
                 {(dims.currency || []).map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
               </Select>
@@ -170,8 +168,9 @@ export const AssetsTab = () => {
           <div className="mt-3 flex gap-2 justify-end">
             <button onClick={() => setDraft(null)} className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
             <Btn onClick={save} data-testid="asset-save"
-              disabled={!draft.cost_centre || !draft.units || !draft.rate || !draft.capitalization_start}>
-              Create asset
+              disabled={!draft.cost_centre || !draft.purchase_date || !draft.units || !draft.rate ||
+                !draft.capitalization_start || !draft.currency}>
+              {draft.id ? "Save changes" : "Create asset"}
             </Btn>
           </div>
         </div>
@@ -194,7 +193,11 @@ export const AssetsTab = () => {
             <tbody>
               {data.assets.map((a) => (
                 <tr key={a.id} className="border-b border-slate-100" data-testid={`asset-row-${a.asset_code}`}>
-                  <td className="py-1.5 px-3 font-mono font-semibold text-[#0B1E3F] whitespace-nowrap">{a.asset_code}</td>
+                  <td className="py-1.5 px-3 font-mono font-semibold text-[#0B1E3F] whitespace-nowrap">{a.asset_code}
+                    <span className="ml-1.5"><ItemComments section="capex" pov={pov} itemType="asset"
+                      itemKey={a.asset_code} itemLabel={`Asset ${a.asset_code} — ${a.description || a.asset_category}`}
+                      count={commentCounts.counts[a.asset_code] || 0} onChanged={commentCounts.refresh} /></span>
+                  </td>
                   <td className="py-1.5 px-2 whitespace-nowrap">{a.description}</td>
                   <td className="py-1.5 px-2 whitespace-nowrap">{a.purchase_date}</td>
                   <td className="py-1.5 px-2">{a.supplier}</td>
@@ -211,7 +214,10 @@ export const AssetsTab = () => {
                     </td>
                   ))}
                   {canEdit && (
-                    <td className="py-1.5 px-2">
+                    <td className="py-1.5 px-2 whitespace-nowrap">
+                      <button onClick={() => setDraft({ ...EMPTY_ASSET, ...a })}
+                        data-testid={`asset-edit-${a.asset_code}`} title="Edit asset"
+                        className="mr-1.5 text-slate-400 hover:text-[#0B1E3F]"><PencilSimple size={13} /></button>
                       <button onClick={async () => { await api.delete(`/epbcs/assets/${a.id}`); load(); }}
                         data-testid={`asset-delete-${a.asset_code}`}
                         className="text-slate-400 hover:text-red-600"><Trash size={13} /></button>

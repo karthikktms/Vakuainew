@@ -4,12 +4,13 @@
  */
 import React, { useEffect, useState } from "react";
 import api from "@/lib/api";
-import { Plus, Trash, CaretDown } from "@phosphor-icons/react";
+import { Plus, Trash, CaretDown, PencilSimple } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Field, Input, Select, Btn } from "./common";
 import { ActionButton } from "./WorkflowActions";
 import { PovBar, useDims, dimOptions, fmtMonth, fmtNum } from "./povUtils";
 import { PlanningTab, AssetsTab, CombosTab, ReviewTab } from "./CapexAnalysis";
+import { ItemComments, useCommentCounts } from "./ItemComments";
 
 const CAPEX_POV_KEYS = ["entity", "division", "scenario", "version"];
 
@@ -55,7 +56,7 @@ const WbsTab = () => {
   const [error, setError] = useState(null);
   const [draft, setDraft] = useState(null);
   const [combos, setCombos] = useState([]);
-
+  const commentCounts = useCommentCounts("capex", pov);
   const load = () => {
     if (!pov) return;
     setError(null);
@@ -95,9 +96,9 @@ const WbsTab = () => {
         <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid="project-draft">
           <h4 className="font-bold text-sm mb-3">New project <span className="text-[11px] font-normal text-slate-500">(code auto-generated: CostCentre_Year_Seq)</span></h4>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <Field label="Project Name"><Input data-testid="project-name" value={draft.project_name}
+            <Field label="Project Name *"><Input data-testid="project-name" value={draft.project_name}
               onChange={(e) => setDraft({ ...draft, project_name: e.target.value })} /></Field>
-            <Field label="Cost Centre (Dept)">
+            <Field label="Cost Centre (Dept) *">
               <Select value={draft.cost_centre} data-testid="project-cc"
                 onChange={(e) => setDraft({ ...draft, cost_centre: e.target.value })}>
                 {(dims.cost_centre || []).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
@@ -118,18 +119,30 @@ const WbsTab = () => {
         </p>
       ) : data.projects.map((p) => (
         <ProjectCard key={p.id} project={p} months={data.months} dims={dims} canEdit={canEdit}
-          combos={combos} onChanged={load} />
+          combos={combos} onChanged={load} pov={pov} commentCounts={commentCounts} />
       ))}
     </div>
   );
 };
 
-const ProjectCard = ({ project, months, dims, canEdit, combos, onChanged }) => {
+const ProjectCard = ({ project, months, dims, canEdit, combos, onChanged, pov, commentCounts }) => {
   const [open, setOpen] = useState(true);
   const [taskDraft, setTaskDraft] = useState(null);
+  const [projEdit, setProjEdit] = useState(null);
   const total = project.tasks.reduce((s, t) => s + (t.total_budget || 0), 0);
   const validCats = (dims.asset_category || []).filter((c) =>
     combos.some((v) => v.cost_centre === project.cost_centre && v.asset_category === c.code));
+
+  const saveProject = async () => {
+    try {
+      await api.post("/epbcs/projects", { id: project.id, ...projEdit });
+      toast.success("Project updated");
+      setProjEdit(null);
+      onChanged();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Could not update project");
+    }
+  };
 
   const saveTask = async (t) => {
     try {
@@ -159,12 +172,32 @@ const ProjectCard = ({ project, months, dims, canEdit, combos, onChanged }) => {
         <span className="font-semibold">{project.project_name}</span>
         <span className="text-[11px] text-slate-500">CC: {project.cost_centre} · {project.tasks.length} task(s)</span>
         <span className="ml-auto font-bold text-sm">{fmtNum(total)}</span>
+        <ItemComments section="capex" pov={pov} itemType="project"
+          itemKey={project.project_code} itemLabel={`${project.project_code} — ${project.project_name}`}
+          count={commentCounts.counts[project.project_code] || 0} onChanged={commentCounts.refresh} />
         {canEdit && (
-          <button onClick={async (e) => { e.stopPropagation(); await api.delete(`/epbcs/projects/${project.id}`); onChanged(); }}
-            data-testid={`project-delete-${project.project_code}`}
-            className="text-slate-400 hover:text-red-600"><Trash size={15} /></button>
+          <>
+            <button onClick={(e) => { e.stopPropagation(); setProjEdit({ project_name: project.project_name, description: project.description || "" }); }}
+              data-testid={`project-edit-${project.project_code}`} title="Edit project"
+              className="text-slate-400 hover:text-[#0B1E3F]"><PencilSimple size={15} /></button>
+            <button onClick={async (e) => { e.stopPropagation(); await api.delete(`/epbcs/projects/${project.id}`); onChanged(); }}
+              data-testid={`project-delete-${project.project_code}`}
+              className="text-slate-400 hover:text-red-600"><Trash size={15} /></button>
+          </>
         )}
       </div>
+      {projEdit && (
+        <div className="px-4 py-3 border-b border-slate-100 bg-slate-50 flex flex-wrap items-end gap-3" data-testid={`project-edit-form-${project.project_code}`}>
+          <Field label="Project Name *"><Input data-testid="project-edit-name" value={projEdit.project_name}
+            onChange={(e) => setProjEdit({ ...projEdit, project_name: e.target.value })} /></Field>
+          <Field label="Description"><Input value={projEdit.description}
+            onChange={(e) => setProjEdit({ ...projEdit, description: e.target.value })} /></Field>
+          <div className="flex gap-2 pb-0.5">
+            <button onClick={() => setProjEdit(null)} className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded">Cancel</button>
+            <Btn onClick={saveProject} disabled={!projEdit.project_name} data-testid="project-edit-save">Save</Btn>
+          </div>
+        </div>
+      )}
       {open && (
         <div className="p-4 space-y-3">
           {project.tasks.length > 0 && (
@@ -183,7 +216,13 @@ const ProjectCard = ({ project, months, dims, canEdit, combos, onChanged }) => {
                 <tbody>
                   {project.tasks.map((t) => (
                     <tr key={t.task_no} className="border-b border-slate-100" data-testid={`task-row-${project.project_code}-${t.task_no}`}>
-                      <td className="py-1.5 px-2 font-mono">{t.task_no}</td>
+                      <td className="py-1.5 px-2 font-mono">{t.task_no}
+                        <span className="ml-1.5"><ItemComments section="capex" pov={pov} itemType="task"
+                          itemKey={`${project.project_code}#T${t.task_no}`}
+                          itemLabel={`${project.project_code} · Task ${t.task_no} — ${t.task_name}`}
+                          count={commentCounts.counts[`${project.project_code}#T${t.task_no}`] || 0}
+                          onChanged={commentCounts.refresh} /></span>
+                      </td>
                       <td className="py-1.5 px-2 font-medium whitespace-nowrap">{t.task_name}</td>
                       <td className="py-1.5 px-2">{t.supplier}</td>
                       <td className="py-1.5 px-2 whitespace-nowrap">{t.start_date}</td>
@@ -199,7 +238,10 @@ const ProjectCard = ({ project, months, dims, canEdit, combos, onChanged }) => {
                         </td>
                       ))}
                       {canEdit && (
-                        <td className="py-1.5 px-2">
+                        <td className="py-1.5 px-2 whitespace-nowrap">
+                          <button onClick={() => setTaskDraft({ ...EMPTY_TASK, ...t, allocations: { ...(t.allocations || {}) } })}
+                            data-testid={`task-edit-${project.project_code}-${t.task_no}`} title="Edit task"
+                            className="mr-1.5 text-slate-400 hover:text-[#0B1E3F]"><PencilSimple size={13} /></button>
                           <button onClick={async () => { await api.delete(`/epbcs/projects/${project.id}/tasks/${t.task_no}`); onChanged(); }}
                             data-testid={`task-delete-${project.project_code}-${t.task_no}`}
                             className="text-slate-400 hover:text-red-600"><Trash size={13} /></button>
@@ -244,18 +286,18 @@ const ProjectCard = ({ project, months, dims, canEdit, combos, onChanged }) => {
                     {validCats.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
                   </Select>
                 </Field>
-                <Field label="Currency">
+                <Field label="Currency *">
                   <Select value={taskDraft.currency} onChange={(e) => setTaskDraft({ ...taskDraft, currency: e.target.value })}>
                     {(dims.currency || []).map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
                   </Select>
                 </Field>
-                <Field label="Spread Method">
+                <Field label="Spread Method *">
                   <Select value={taskDraft.spread_method} data-testid="task-spread"
                     onChange={(e) => setTaskDraft({ ...taskDraft, spread_method: e.target.value })}>
                     <option value="even">Even Spread</option><option value="manual">Manual Spread</option>
                   </Select>
                 </Field>
-                <Field label={isManual ? "Total Budget (= sum of months)" : "Total Budget"}>
+                <Field label={isManual ? "Total Budget * (= sum of months)" : "Total Budget *"}>
                   <Input type="number" min="0" data-testid="task-budget"
                     value={isManual ? manualTotal : taskDraft.total_budget}
                     disabled={isManual}

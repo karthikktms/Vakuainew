@@ -6,17 +6,38 @@ import { Lightning, X, Paperclip } from "@phosphor-icons/react";
 import { Field, Input, Select, Btn } from "./common";
 
 const STATUS_STYLE = {
-  first_pass: "bg-slate-100 text-slate-600", under_review: "bg-amber-100 text-amber-800",
+  draft: "bg-slate-100 text-slate-500", first_pass: "bg-slate-100 text-slate-600",
+  awaiting_clarification: "bg-blue-50 text-blue-700",
+  under_review: "bg-amber-100 text-amber-800",
   approved: "bg-green-100 text-green-800", rejected: "bg-red-100 text-red-700",
 };
 const STATUS_LABEL = {
-  first_pass: "First Pass", under_review: "Under Review",
+  draft: "Draft", first_pass: "First Pass",
+  awaiting_clarification: "Awaiting Clarification", under_review: "Under Review",
   approved: "Approved", rejected: "Rejected",
 };
-const ACTIONS = [
-  ["take_ownership", "Take Ownership"], ["assign", "Assign"], ["reassign", "Reassign"],
-  ["promote", "Promote"], ["approve", "Approve"], ["reject", "Reject"], ["comment", "Comment"],
-];
+const ALL_ACTIONS = {
+  take_ownership: "Take Ownership",
+  clarify: "Assign for Clarification",
+  promote: "Promote",
+  reassign: "Reassign",
+  approve: "Approve",
+  reject: "Reject",
+  reopen: "Reopen (admin)",
+  comment: "Comment",
+};
+const ACTIONS_BY_STATUS = {
+  draft: ["take_ownership", "comment"],
+  first_pass: ["promote", "clarify", "reassign", "take_ownership", "comment"],
+  awaiting_clarification: ["promote", "clarify", "reassign", "comment"],
+  under_review: ["approve", "reject", "reassign", "comment"],
+  approved: ["reopen", "comment"],
+  rejected: ["promote", "clarify", "reassign", "comment"],
+};
+const PROMOTE_HINT = {
+  first_pass: "Promote → Under Review",
+  awaiting_clarification: "Promote → back to First Pass",
+};
 
 export const ActionButton = ({ section, pov, onChanged }) => {
   const [open, setOpen] = useState(false);
@@ -31,7 +52,10 @@ export const ActionButton = ({ section, pov, onChanged }) => {
   useEffect(() => {
     if (!open || !pov) return;
     api.post("/epbcs/approvals/list", { pov }).then((r) => {
-      setInfo(r.data.approvals.find((a) => a.section === section));
+      const a = r.data.approvals.find((x) => x.section === section);
+      setInfo(a);
+      const allowed = ACTIONS_BY_STATUS[a?.status || "draft"] || ["comment"];
+      setAction(allowed[0]);
     }).catch(() => {});
   }, [open, pov, section]);
 
@@ -82,6 +106,9 @@ export const ActionButton = ({ section, pov, onChanged }) => {
                   <span className={`px-2 py-0.5 rounded-sm font-bold uppercase tracking-wider text-[10px] ${STATUS_STYLE[info.status]}`}
                     data-testid="wf-dialog-status">{STATUS_LABEL[info.status]}</span>
                   {info.owner && <span className="text-slate-500">Owner: <b>{info.owner}</b></span>}
+                  {info.clarification_assignee && info.status === "awaiting_clarification" && (
+                    <span className="text-blue-700">Clarification: <b>{info.clarification_assignee}</b></span>
+                  )}
                   {info.assignment && (
                     <span className="text-slate-400 w-full">
                       Assigned — owner: {info.assignment.owner}
@@ -94,11 +121,15 @@ export const ActionButton = ({ section, pov, onChanged }) => {
               <Field label="Action">
                 <Select value={action} data-testid="wf-action-select"
                   onChange={(e) => setAction(e.target.value)}>
-                  {ACTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                  {(ACTIONS_BY_STATUS[info?.status || "draft"] || ["comment"]).map((k) => (
+                    <option key={k} value={k}>
+                      {k === "promote" ? (PROMOTE_HINT[info?.status] || "Promote") : ALL_ACTIONS[k]}
+                    </option>
+                  ))}
                 </Select>
               </Field>
-              {["assign", "reassign"].includes(action) && (
-                <Field label="Assignee (email)">
+              {["clarify", "reassign"].includes(action) && (
+                <Field label={action === "clarify" ? "Clarification assignee (email)" : "New owner (email)"}>
                   <Input data-testid="wf-assignee-input" placeholder="user@company.com"
                     value={assignee} onChange={(e) => setAssignee(e.target.value)} />
                 </Field>
@@ -128,7 +159,7 @@ export const ActionButton = ({ section, pov, onChanged }) => {
                 </button>
                 <Btn onClick={submit} data-testid="wf-action-submit"
                   disabled={busy || (action === "comment" && !comment && files.length === 0) ||
-                    (["assign", "reassign"].includes(action) && !assignee)}>
+                    (["clarify", "reassign"].includes(action) && !assignee)}>
                   {busy ? "Working…" : "Execute"}
                 </Btn>
               </div>

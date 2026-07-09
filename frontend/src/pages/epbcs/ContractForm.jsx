@@ -8,11 +8,12 @@ import { Plus, Trash, FloppyDisk } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Field, Input, Select, Btn } from "./common";
 import { PovBar, useDims, dimOptions, fmtMonth, fmtNum } from "./povUtils";
+import { ItemComments, useCommentCounts } from "./ItemComments";
 
 const EMPTY = {
   cost_centre: "", contract_number: "", description: "", supplier: "",
   start_date: "", end_date: "", currency: "", contract_value: "",
-  spread_method: "even",
+  spread_method: "even", allocations: {},
 };
 
 export default function ContractForm({ form }) {
@@ -22,6 +23,8 @@ export default function ContractForm({ form }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [draft, setDraft] = useState(null);
+  const section = form.startsWith("revenue") ? "revenue" : "opex";
+  const commentCounts = useCommentCounts(section, pov);
 
   const contractAccounts = (dims?.account || []).filter(
     (a) => a.attrs?.account_type === acctType && a.attrs?.budget_method === "contract");
@@ -92,7 +95,7 @@ export default function ContractForm({ form }) {
         <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid={`contract-draft-${form}`}>
           <h4 className="font-bold text-sm mb-3">New contract</h4>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Field label="Cost Centre">
+            <Field label="Cost Centre *">
               <Select value={draft.cost_centre} data-testid={`draft-cc-${form}`}
                 onChange={(e) => setDraft({ ...draft, cost_centre: e.target.value })}>
                 <option value="">Select…</option>
@@ -105,18 +108,18 @@ export default function ContractForm({ form }) {
               onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></Field>
             <Field label="Supplier"><Input value={draft.supplier}
               onChange={(e) => setDraft({ ...draft, supplier: e.target.value })} /></Field>
-            <Field label="Start Date"><Input type="date" data-testid={`draft-start-${form}`} value={draft.start_date}
+            <Field label="Contract Start Date *"><Input type="date" data-testid={`draft-start-${form}`} value={draft.start_date}
               onChange={(e) => setDraft({ ...draft, start_date: e.target.value })} /></Field>
-            <Field label="End Date"><Input type="date" data-testid={`draft-end-${form}`} value={draft.end_date}
+            <Field label="End Date *"><Input type="date" data-testid={`draft-end-${form}`} value={draft.end_date}
               onChange={(e) => setDraft({ ...draft, end_date: e.target.value })} /></Field>
-            <Field label="Currency">
+            <Field label="Currency *">
               <Select value={draft.currency} onChange={(e) => setDraft({ ...draft, currency: e.target.value })}>
                 {(dims.currency || []).map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
               </Select>
             </Field>
             <Field label="Contract Value *"><Input type="number" min="0" data-testid={`draft-value-${form}`} value={draft.contract_value}
               onChange={(e) => setDraft({ ...draft, contract_value: e.target.value })} /></Field>
-            <Field label="Spread Method">
+            <Field label="Spread Method *">
               <Select value={draft.spread_method} data-testid={`draft-spread-${form}`}
                 onChange={(e) => setDraft({ ...draft, spread_method: e.target.value })}>
                 <option value="even">Even Spread</option>
@@ -124,10 +127,40 @@ export default function ContractForm({ form }) {
               </Select>
             </Field>
           </div>
+          {draft.spread_method === "manual" && (() => {
+            const s = draft.start_date?.slice(0, 7), e = draft.end_date?.slice(0, 7);
+            if (!s || !e) return <p className="mt-3 text-[11px] text-amber-700" data-testid={`contract-needs-dates-${form}`}>Set the Contract Start and End Date to enter monthly values.</p>;
+            const cms = (data?.months || []).filter((m) => m >= s && m <= e);
+            const tot = cms.reduce((acc, m) => acc + (+draft.allocations?.[m] || 0), 0);
+            const target = +draft.contract_value || 0;
+            const match = Math.abs(tot - target) <= 0.01;
+            return (
+              <div className="mt-3">
+                <div className="text-[10px] tracking-[0.15em] uppercase font-bold text-slate-500 mb-1.5">
+                  Monthly values — only months within the contract period are open · total must equal the contract value
+                </div>
+                <div className="flex flex-wrap gap-2" data-testid={`contract-manual-months-${form}`}>
+                  {cms.map((m) => (
+                    <div key={m} className="w-[86px]">
+                      <div className="text-[9px] uppercase font-bold text-slate-400 text-center">{fmtMonth(m)}</div>
+                      <Input type="number" min="0" data-testid={`contract-alloc-${m}`}
+                        value={draft.allocations?.[m] ?? ""}
+                        onChange={(ev) => setDraft({ ...draft, allocations: { ...draft.allocations, [m]: ev.target.value } })} />
+                    </div>
+                  ))}
+                </div>
+                <p className={`mt-2 text-[11px] font-semibold ${match ? "text-green-700" : "text-red-600"}`}
+                  data-testid={`contract-manual-total-${form}`}>
+                  Monthly total: {fmtNum(tot)} / Contract value: {fmtNum(target)}{match ? " ✓" : " — must match before saving"}
+                </p>
+              </div>
+            );
+          })()}
           <div className="mt-3 flex gap-2 justify-end">
             <button onClick={() => setDraft(null)} className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
             <Btn onClick={() => save(draft)} data-testid={`draft-save-${form}`}
-              disabled={!draft.cost_centre || !draft.contract_number || !draft.contract_value}>
+              disabled={!draft.cost_centre || !draft.contract_number || !draft.contract_value ||
+                !draft.start_date || !draft.end_date || !draft.currency}>
               Create contract
             </Btn>
           </div>
@@ -155,7 +188,10 @@ export default function ContractForm({ form }) {
             <tbody>
               {data.contracts.map((c) => (
                 <ContractRow key={c.id} c={c} months={data.months} canEdit={canEdit}
-                  form={form} onSave={save} onDelete={del} />
+                  form={form} onSave={save} onDelete={del}
+                  comments={<ItemComments section={section} pov={pov} itemType="contract"
+                    itemKey={c.contract_number} itemLabel={`Contract ${c.contract_number} — ${c.description || c.supplier || ""}`}
+                    count={commentCounts.counts[c.contract_number] || 0} onChanged={commentCounts.refresh} />} />
               ))}
               {data.contracts.length === 0 && (
                 <tr><td colSpan={10 + data.months.length} className="py-6 text-center text-slate-400">
@@ -183,7 +219,7 @@ export default function ContractForm({ form }) {
   );
 }
 
-const ContractRow = ({ c, months, canEdit, form, onSave, onDelete }) => {
+const ContractRow = ({ c, months, canEdit, form, onSave, onDelete, comments }) => {
   const [row, setRow] = useState(c);
   const [dirty, setDirty] = useState(false);
   useEffect(() => { setRow(c); setDirty(false); }, [c]);
@@ -211,10 +247,12 @@ const ContractRow = ({ c, months, canEdit, form, onSave, onDelete }) => {
           </select>
         ) : row.spread_method}
       </td>
-      {months.map((m) => (
+      {months.map((m) => {
+        const inPeriod = m >= (row.start_date || "").slice(0, 7) && m <= (row.end_date || "9999").slice(0, 7);
+        return (
         <td key={m} className="py-1 px-1 text-right">
-          {canEdit && manual ? (
-            <input type="number" className={`${cell} text-right w-[72px]`}
+          {canEdit && manual && inPeriod ? (
+            <input type="number" min="0" className={`${cell} text-right w-[72px]`}
               value={row.allocations?.[m] ?? ""} onChange={(e) => updAlloc(m, e.target.value)} />
           ) : (
             <span className={`whitespace-nowrap ${row.allocations?.[m] ? "text-[#0B1E3F] font-medium" : "text-slate-300"}`}>
@@ -222,7 +260,8 @@ const ContractRow = ({ c, months, canEdit, form, onSave, onDelete }) => {
             </span>
           )}
         </td>
-      ))}
+        );
+      })}
       {canEdit && (
         <td className="py-1.5 px-2 whitespace-nowrap">
           <button onClick={() => onSave(row)} disabled={!dirty} title="Save"

@@ -2294,6 +2294,118 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             f"{k} '{s.get(k, '')}' → '{v}'" for k, v in changes.items())
         return {"changes": changes, "reason": str(args.get("reason") or "")}, summary
 
+    _CAPEX_POV_KEYS = ("entity", "division", "scenario", "version")
+
+    async def _ai_capex_pov(tid: str, args: dict) -> dict:
+        pov = args.get("pov") or {}
+        missing = [k for k in _CAPEX_POV_KEYS if not str(pov.get(k) or "").strip()]
+        if missing:
+            raise HTTPException(400, f"POV fields missing: {', '.join(missing)} — "
+                                     "ask the user for these selections")
+        codes = await _ai_dim_codes(tid)
+        clean = {k: str(pov[k]).strip() for k in _CAPEX_POV_KEYS}
+        for k in _CAPEX_POV_KEYS:
+            if clean[k] not in codes.get(k, set()):
+                raise HTTPException(400, f"Unknown {k} '{clean[k]}'")
+        return clean
+
+    async def _ai_validate_master_create(tid: str, args: dict) -> tuple[dict, str]:
+        dim_type = str(args.get("dim_type") or "")
+        if dim_type not in DIM_TYPES:
+            raise HTTPException(400, f"dim_type must be one of {DIM_TYPES}")
+        code = str(args.get("code") or "").strip()
+        name = str(args.get("name") or "").strip()
+        if not code:
+            raise HTTPException(400, "Code is mandatory")
+        if not name:
+            raise HTTPException(400, "Name is mandatory")
+        if await db.epbcs_dimensions.find_one({"tenant_id": tid, "dim_type": dim_type, "code": code}):
+            raise HTTPException(400, f"A {dim_type} member with code '{code}' already exists — "
+                                     "member codes must be unique")
+        attrs = dict(args.get("attrs") or {})
+        _validate_dim_attrs(dim_type, attrs)
+        clean = {"dim_type": dim_type, "code": code, "name": name, "attrs": attrs,
+                 "reason": str(args.get("reason") or "")}
+        attr_txt = ("; " + ", ".join(f"{k}={v}" for k, v in attrs.items())) if attrs else ""
+        return clean, f"Create new {dim_type} member {code} — {name}{attr_txt}"
+
+    async def _ai_validate_project_create(tid: str, args: dict) -> tuple[dict, str]:
+        pov = await _ai_capex_pov(tid, args)
+        codes = await _ai_dim_codes(tid)
+        name = str(args.get("project_name") or "").strip()
+        cc = str(args.get("cost_centre") or "").strip()
+        if not name:
+            raise HTTPException(400, "Project Name is mandatory")
+        if cc not in codes.get("cost_centre", set()):
+            raise HTTPException(400, f"Unknown cost centre '{cc}'")
+        tasks = []
+        for i, t in enumerate(args.get("tasks") or [], 1):
+            for k, lbl in (("task_name", "Task Name"), ("start_date", "Start Date"),
+                           ("end_date", "End Date"), ("asset_category", "Asset Category"),
+                           ("currency", "Currency"), ("spread_method", "Spread Method")):
+                if not str(t.get(k) or "").strip():
+                    raise HTTPException(400, f"Task {i}: {lbl} is mandatory")
+            if t["currency"] not in codes.get("currency", set()):
+                raise HTTPException(400, f"Task {i}: unknown currency '{t['currency']}'")
+            await _combo_check(tid, cc, t["asset_category"])
+            if t.get("spread_method", "even") == "even" and float(t.get("total_budget", 0) or 0) <= 0:
+                raise HTTPException(400, f"Task {i}: Total Budget is mandatory for even spread")
+            tasks.append({k: t.get(k) for k in ("task_name", "start_date", "end_date",
+                                                "asset_category", "currency", "spread_method",
+                                                "total_budget", "supplier", "allocations")
+                          if t.get(k) is not None})
+        if not tasks:
+            raise HTTPException(400, "At least one task is required — a project's budget lives in its tasks")
+        total = sum(float(t.get("total_budget", 0) or 0) for t in tasks)
+        clean = {"pov": pov, "project_name": name, "cost_centre": cc,
+                 "description": str(args.get("description") or ""), "tasks": tasks,
+                 "reason": str(args.get("reason") or "")}
+        summary = (f"Create WBS project '{name}' in {cc} "
+                   f"[{pov['entity']}/{pov['division']} {pov['scenario']}/{pov['version']}] "
+                   f"with {len(tasks)} task(s), total budget {total:,.0f} "
+                   f"({'; '.join(t['task_name'] for t in tasks)})")
+        return clean, summary
+
+    async def _ai_validate_asset_create(tid: str, args: dict) -> tuple[dict, str]:
+        pov = await _ai_capex_pov(tid, args)
+        codes = await _ai_dim_codes(tid)
+        for k, lbl in (("cost_centre", "Cost Centre"), ("purchase_date", "Purchase Date"),
+                       ("asset_category", "Asset Category"), ("currency", "Currency"),
+                       ("capitalization_start", "Capitalization Start")):
+            if not str(args.get(k) or "").strip():
+                raise HTTPException(400, f"{lbl} is mandatory")
+        cc = str(args["cost_centre"]).strip()
+        if cc not in codes.get("cost_centre", set()):
+            raise HTTPException(400, f"Unknown cost centre '{cc}'")
+        if args["currency"] not in codes.get("currency", set()):
+            raise HTTPException(400, f"Unknown currency '{args['currency']}'")
+        await _combo_check(tid, cc, args["asset_category"])
+        try:
+            units = float(args.get("units", 0) or 0)
+            rate = float(args.get("rate", 0) or 0)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Units and Rate must be valid numbers")
+        if units <= 0 or units != int(units):
+            raise HTTPException(400, "Units is mandatory and must be a positive whole number")
+        if rate <= 0:
+            raise HTTPException(400, "Rate is mandatory and must be a positive number")
+        clean = {"pov": pov, "cost_centre": cc,
+                 "purchase_date": str(args["purchase_date"]),
+                 "asset_category": str(args["asset_category"]),
+                 "currency": str(args["currency"]),
+                 "capitalization_start": str(args["capitalization_start"]),
+                 "units": int(units), "rate": rate,
+                 "description": str(args.get("description") or ""),
+                 "supplier": str(args.get("supplier") or ""),
+                 "salvage_value": float(args.get("salvage_value", 0) or 0),
+                 "reason": str(args.get("reason") or "")}
+        summary = (f"Create asset purchase in {cc} "
+                   f"[{pov['entity']}/{pov['division']} {pov['scenario']}/{pov['version']}]: "
+                   f"{int(units)} × {rate:,.0f} {args['currency']} of {args['asset_category']} "
+                   f"(cost {units * rate:,.0f}), purchased {args['purchase_date']}, "
+                   f"capitalizing from {args['capitalization_start']}")
+        return clean, summary
+
     async def _ai_tool(tid: str, user: dict, name: str, args: dict, proposals: list) -> dict:
         pov = _ai_pov(args)
         if name == "get_context":
@@ -2324,12 +2436,34 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                 {"tenant_id": tid, "form": form, "pov_key": _pov_key(pov)}, {"_id": 0}).to_list(300)
             return {"contracts": rows}
         if name == "list_capex":
-            pk = _capex_pk(pov)
-            projects = await db.epbcs_projects.find(
-                {"tenant_id": tid, "pov_key": pk}, {"_id": 0}).to_list(200)
-            assets = await db.epbcs_assets.find(
-                {"tenant_id": tid, "pov_key": pk}, {"_id": 0}).to_list(300)
-            return {"projects": projects, "assets": assets}
+            raw = args.get("pov") or {}
+            q = {"tenant_id": tid}
+            for k in _CAPEX_POV_KEYS:
+                v = str(raw.get(k) or "").strip()
+                if v:
+                    q[f"pov.{k}"] = v
+            projects = await db.epbcs_projects.find(q, {"_id": 0}).to_list(200)
+            assets = await db.epbcs_assets.find(q, {"_id": 0}).to_list(300)
+            return {"projects": projects, "assets": assets,
+                    "note": "Filtered by the POV fields provided; each item carries its full pov. "
+                            "If results span several POVs, tell the user which POV each belongs to."}
+        if name == "get_capex_summary":
+            pov = await _ai_capex_pov(tid, args)
+            data = await _capex_review_data(tid, _capex_pk(pov))
+            rows = []
+            for r in data["rows"][:100]:
+                rows.append({"source": r["source"], "code": r["code"], "name": r["name"],
+                             "cost_centre": r["cost_centre"], "asset_category": r["asset_category"],
+                             "total_cost": r["total_cost"],
+                             "capex": {m: v for m, v in r["capex"].items() if v},
+                             "depreciation": {m: round(v, 2) for m, v in r["depreciation"].items() if v}})
+            return {"pov": pov,
+                    "total_budgeted_capex": round(sum(r["total_cost"] for r in rows), 2),
+                    "total_depreciation": round(sum(sum(r["depreciation"].values()) for r in rows), 2),
+                    "rows": rows}
+        if name == "list_valid_combos":
+            combos = await db.epbcs_valid_combos.find({"tenant_id": tid}, {"_id": 0}).to_list(500)
+            return {"valid_combinations": combos}
         if name == "list_workforce":
             pk = _capex_pk(pov)
             emps = await db.epbcs_employees.find({"tenant_id": tid, "pov_key": pk}, {"_id": 0}).to_list(300)
@@ -2345,10 +2479,14 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             assigned = await db.epbcs_user_roles.find({"tenant_id": tid}, {"_id": 0}).to_list(300)
             return {"matrix": (saved or {}).get("matrix") or _default_matrix(),
                     "user_roles": assigned}
-        if name in ("propose_budget_update", "propose_master_update", "propose_cycle_update"):
+        if name in ("propose_budget_update", "propose_master_create", "propose_master_update",
+                    "propose_project_create", "propose_asset_create", "propose_cycle_update"):
             kind = name.replace("propose_", "")
             validate = {"budget_update": _ai_validate_budget,
+                        "master_create": _ai_validate_master_create,
                         "master_update": _ai_validate_master,
+                        "project_create": _ai_validate_project_create,
+                        "asset_create": _ai_validate_asset_create,
                         "cycle_update": _ai_validate_cycle}[kind]
             clean, summary = await validate(tid, args)
             doc = {"id": new_id(), "tenant_id": tid, "user_email": user.get("email", ""),
@@ -2419,6 +2557,14 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             await save_budget_line(body={"form": a["form"], "pov": a["pov"], "code": a["account"],
                                          "method": "manual",
                                          "values": merged}, user=user)
+        elif p["kind"] == "master_create":
+            if await db.epbcs_dimensions.find_one(
+                    {"tenant_id": tid, "dim_type": a["dim_type"], "code": a["code"]}):
+                raise HTTPException(400, f"A {a['dim_type']} member with code '{a['code']}' "
+                                         "was created in the meantime — codes must be unique")
+            await upsert_dimension(body={"dim_type": a["dim_type"], "code": a["code"],
+                                         "name": a["name"], "parent_code": "",
+                                         "attrs": a.get("attrs") or {}}, user=user)
         elif p["kind"] == "master_update":
             d = await db.epbcs_dimensions.find_one(
                 {"tenant_id": tid, "dim_type": a["dim_type"], "code": a["code"]})
@@ -2429,6 +2575,15 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                                          "parent_code": d.get("parent_code", ""),
                                          "attrs": {**(d.get("attrs") or {}), **(a.get("attrs") or {})}},
                                    user=user)
+        elif p["kind"] == "project_create":
+            proj = await upsert_project(body={"pov": a["pov"], "project_name": a["project_name"],
+                                              "cost_centre": a["cost_centre"],
+                                              "description": a.get("description", "")}, user=user)
+            for t in a.get("tasks") or []:
+                await upsert_task(pid=proj["id"], body=t, user=user)
+        elif p["kind"] == "asset_create":
+            await upsert_asset(body={"pov": a["pov"], **{k: v for k, v in a.items()
+                                                         if k not in ("pov", "reason")}}, user=user)
         elif p["kind"] == "cycle_update":
             s = await get_settings(user=user)
             await save_settings(body={**{k: s.get(k) for k in _CYCLE_KEYS}, **a["changes"]}, user=user)

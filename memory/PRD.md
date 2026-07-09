@@ -640,6 +640,23 @@ User doc: Vaku_Planning and Budgeting_Testing_V2.docx. Executed A→B→C→D→
 - Tests: /app/backend/tests/test_epbcs_phase_f.py (19 pytest cases, reusable).
 - NOTE: auth/register rejects .test TLD emails (EmailStr).
 
+### AI Agent Testing feedback (Vaku_Planning and Budgeting_Agent_Testing.docx) — ALL FIXED (July 2026)
+7 test cases for the Planning AI assistant; TC1/3/4 already passed. Fixed:
+- TC2 propose_master_create tool: new member creation with uniqueness check (duplicate code
+  rejected pre-proposal), mandatory attrs via _validate_dim_attrs; confirm re-checks uniqueness.
+- TC5 list_capex now accepts PARTIAL POV (any of entity/division/scenario/version → pov.{k}
+  query) so "projects for E100" finds items across divisions; each result carries its full pov.
+- TC6 propose_project_create (project+tasks, combo check per task, project_code auto CC_YY_Seq
+  via upsert_project; tasks applied via upsert_task on confirm) and propose_asset_create
+  (mandatory fields, whole-number units, combo check, asset_code + useful life auto).
+- TC7 get_capex_summary tool → _capex_review_data: budgeted capex + depreciation by month/item.
+- Also: list_valid_combos tool; system prompt now enforces GUIDED step-by-step creation
+  (one question per turn, app field order, show valid options) and step-by-step POV gathering;
+  MAX_TURNS 8→10; AiAssistant ProposalCard labels for new kinds.
+- Self-tested E2E via curl: E100 project retrieval across POVs, capex+depn summary (468k/214k),
+  CC950 creation+confirm, CC100 duplicate rejected with no proposal, asset CC100_002 created
+  (life 36 from category), project CC100_27_001 with even-spread task. All test data cleaned.
+
 ### Masters export round-trip (DONE, curl + UI E2E tested, July 2026)
 - GET /api/epbcs/upload/export-masters — all current dimension masters pre-filled in the upload
   template format (build_masters_export in epbcs_upload.py). MASTERS_COLS/ATTR_MAP extended to 18

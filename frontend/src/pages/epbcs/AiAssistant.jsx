@@ -24,7 +24,9 @@ const ProposalCard = ({ p, onDecide }) => {
       toast.error(e?.response?.data?.detail || "Action failed");
     } finally { setBusy(""); }
   };
-  const kindLabel = { budget_update: "Budget update", master_update: "Master update",
+  const kindLabel = { budget_update: "Budget update", master_create: "New master member",
+                      master_update: "Master update", project_create: "New CapEx project",
+                      asset_create: "New asset purchase",
                       cycle_update: "Cycle update" }[p.kind] || p.kind;
   return (
     <div className="mt-2 border border-[#C8A24B]/50 bg-amber-50/40 rounded-sm p-3"

@@ -741,3 +741,19 @@ RightAngle-inspired CTRM for crude, refined products & biofuels. User confirmed 
   demo.py (seed data), ai.py (CAM_PROMPT, validators, tool exec, chat/history/confirm/dismiss).
 - AI confirm now calls helpers.upsert_deal/upsert_movement directly (was route-fn call).
 - Verified: 16/16 pytest regression (tests/test_cam.py) incl. AI proposal→confirm E2E.
+
+### Voice agent for AI assistants — ElevenLabs (DONE, self-tested E2E — July 2026)
+- User provided ElevenLabs API key (in backend/.env: ELEVENLABS_API_KEY; ELEVENLABS_VOICE_ID
+  optional override, defaults to premade Rachel 21m00Tcm4TlvDq8ikWAM — do NOT call
+  voices.get_all, first key lacked voices_read scope). User upgraded to PAID plan (free tier is
+  blocked from datacenter IPs: "detected_unusual_activity").
+- Backend: /app/backend/routes/voice.py (registered in server.py). POST /api/voice/transcribe
+  (multipart audio → ElevenLabs scribe_v1 STT → {text}); POST /api/voice/tts ({text} →
+  eleven_multilingual_v2 mp3_44100_128 → audio/mpeg bytes; strips **/bullets, 2500-char cap).
+  SDK: elevenlabs 2.57.0 (AsyncElevenLabs), added to requirements.txt.
+- Frontend: shared AiAssistant.jsx — push-to-talk mic button (MediaRecorder webm → transcribe →
+  auto-send as chat message) + per-assistant-message "Listen" button (on-demand TTS playback,
+  per user's "always ask" choice; Stop toggle, single-audio management). Works on BOTH Planning
+  AI and Commodity AI (shared component). testids: ai-mic-btn, ai-listen-<idx>.
+- Tested: TTS 200 (98KB mp3, 1.6s), STT round-trip transcribes TTS output verbatim (0.6s),
+  external URL 200 both endpoints, UI Listen click → /voice/tts 200 via ingress.

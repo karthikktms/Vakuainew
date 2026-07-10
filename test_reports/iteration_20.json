@@ -1,0 +1,29 @@
+{
+  "summary": "Full backend + frontend test of new Commodity Asset Management (CAM) module. All 16 pytest tests PASS: masters CRUD + duplicate rejection, deal validations (unknown commodity, negative volume, end<start), deal-with-movements delete block, movement/ticket unknown-ref validations, inventory closing/valuation math, reconciliation (M-2026-0005 exception w/ variance -460), dashboard net WTI = +20,000, AI chat returns WTI position, AI proposal-then-confirm applies deal_update (D-2026-0003 -> scheduled), seed-demo idempotent, EPBCS AI regression works. Frontend: all 6 sidebar nav items present, all 4 dashboard KPIs render with correct values (inv $70,378,900; recon exceptions=1; 4 matched), Deals/Movements/Inventory/Reconciliation/Masters pages load with seeded data & all form testids present, Commodity AI fab opens panel titled 'Commodity AI Assistant' and reply mentions +20,000 bbl for WTI. Planning AI fab still present (regression OK).",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "All /commodity pages (dev only)", "issues": ["React hydration warning: 'In HTML, <span> cannot be a child of <option>' from visual-editor dev instrumentation wrapping option children in a <span data-ve-dynamic>. Appears on Deals form (deal-commodity/counterparty/location/mode selects), Inventory (stock-location/commodity), Reconciliation (ticket-movement) and also on EPBCS Setup (currencies select). This is emitted by the ve dev tooling, not app code — will not appear in prod build, but is worth flagging."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_cam.py",
+    "/app/test_reports/pytest/cam_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "commodity.py is ~700 lines with masters/deals/movements/tickets/inventory/dashboard/AI all in one file — consider splitting into cam/masters.py, cam/deals.py, cam/ai.py once feature stabilises.",
+    "In upsert_deal, _validate_deal always fills status='open' when body has no status, but for updates via UI/AI-confirm the caller passes existing status — behaviour is fine but worth an inline comment.",
+    "AI confirm for deal_update spreads the whole existing deal (including derived uom) back into upsert_deal — works because validator recomputes, but could fail if a master (commodity code) was renamed. Consider only sending {id, ...changes} and having upsert_deal merge server-side.",
+    "Tenant isolation looks correct (all queries scoped to tenant_id = 'co:' + company)."
+  ],
+  "updated_files": ["/app/backend/tests/test_cam.py"],
+  "success_rate": {"backend": "100% (16/16)", "frontend": "100% of tested selectors and flows"},
+  "test_credentials": "admin@digitrans.partners / admin123 (cookie auth, from /app/memory/test_credentials.md)",
+  "seed_data_creation": "Used existing POST /api/cam/seed-demo (idempotent). Tests self-clean their own created rows (master/deal/movement) via DELETE. AI confirm test permanently changed D-2026-0003 status to 'scheduled' (was 'open') — this is expected per test scope; scheduled_deals KPI on dashboard therefore shows 4 instead of 3.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Backend regression file lives at /app/backend/tests/test_cam.py. Login via POST /api/auth/login sets cookie — use requests.Session and .post(json={email,password}). AI tests take ~15-30s each (Gemini). The seed idempotent test relies on demo already existing; if tenant is wiped, first test call seeds, second returns 'already seeded'. D-2026-0003 status may now be 'scheduled' due to previous AI-confirm run."
+}

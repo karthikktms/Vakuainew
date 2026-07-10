@@ -29,6 +29,7 @@ import {
   UsersThree,
   Files,
   SquaresFour,
+  Drop,
 } from "@phosphor-icons/react";
 import ProfileSetupModal from "@/components/erp/ProfileSetupModal";
 import AgentRunModal from "@/components/erp/AgentRunModal";
@@ -140,6 +141,7 @@ export default function AppLayout({ children }) {
   const [p2pOpen, toggleP2p] = useGroup("p2p");
   const [epmOpen, toggleEpm] = useGroup("epm");
   const [epbcsOpen, toggleEpbcs] = useGroup("epbcs");
+  const [camOpen, toggleCam] = useGroup("cam");
   const [reportingOpen, toggleReporting] = useGroup("reporting");
   const [mobileOpen, setMobileOpen] = React.useState(false);
 
@@ -402,6 +404,46 @@ export default function AppLayout({ children }) {
                       </div>
                     );
                   })}
+                </div>
+              )}
+            </div>
+            )}
+
+            {/* Commodity Asset Management group */}
+            {canSee("commodity") && (
+            <div className="pt-4 mt-2 border-t border-white/10" data-testid="cam-group">
+              <button
+                onClick={toggleCam}
+                data-testid="cam-group-toggle"
+                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 hover:text-white"
+              >
+                <span className="flex items-center gap-2">
+                  <Drop size={14} weight="fill" className="text-amber-400" /> Commodity Asset Mgmt
+                </span>
+                <CaretDown size={12} weight="bold" className={`transition-transform ${camOpen ? "" : "-rotate-90"}`} />
+              </button>
+              {camOpen && (
+                <div className="mt-1 space-y-0.5">
+                  {[
+                    ["dashboard", "Dashboard", SquaresFour],
+                    ["deals", "Trade Capture", ArrowsLeftRight],
+                    ["movements", "Scheduling & Logistics", Truck],
+                    ["inventory", "Inventory", Package],
+                    ["reconciliation", "Reconciliation", ListChecks],
+                    ["masters", "Setup & Masters", Gear],
+                  ].map(([key, label, Icon]) => (
+                    <NavLink key={key} to={`/commodity/${key}`}
+                      data-testid={`nav-cam-${key}`} onClick={closeMobile}
+                      className={({ isActive }) =>
+                        `flex items-center gap-3 px-3 py-2.5 text-[13px] font-medium transition-colors mx-2 border-l-2 ${
+                          isActive
+                            ? "border-[#C8A24B] bg-white/[0.08] text-white"
+                            : "border-transparent text-gray-300 hover:bg-white/[0.06] hover:text-white"
+                        }`}>
+                      <Icon size={16} weight="bold" />
+                      <span>{label}</span>
+                    </NavLink>
+                  ))}
                 </div>
               )}
             </div>

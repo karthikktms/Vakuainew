@@ -99,10 +99,11 @@ def _history_text(history: list[dict]) -> str:
     return "\n".join(rows) or "(no prior messages)"
 
 
-async def run_agent(api_key: str, history: list[dict], message: str, tool_executor) -> dict:
+async def run_agent(api_key: str, history: list[dict], message: str, tool_executor,
+                    system_prompt: str | None = None) -> dict:
     """tool_executor: async (name, args) -> dict. Returns {reply}."""
     from emergentintegrations.llm.chat import LlmChat, UserMessage
-    sys_msg = SYSTEM_PROMPT + "\n\nCONVERSATION SO FAR:\n" + _history_text(history)
+    sys_msg = (system_prompt or SYSTEM_PROMPT) + "\n\nCONVERSATION SO FAR:\n" + _history_text(history)
     chat = LlmChat(api_key=api_key, session_id=f"epbcs-ai-{uuid.uuid4()}",
                    system_message=sys_msg).with_model(*MODEL)
     out_msg = message

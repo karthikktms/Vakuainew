@@ -348,6 +348,10 @@ async def _init_db():
             {"allowed_menus": {"$exists": True}},
             {"$addToSet": {"allowed_menus": "reporting_agent"}},
         )
+        await db.users.update_many(
+            {"allowed_menus": {"$exists": True}},
+            {"$addToSet": {"allowed_menus": "commodity"}},
+        )
     except Exception as e:
         log.warning("Menu key backfill skipped: %s", e)
 
@@ -509,6 +513,9 @@ _safe_register("epm", register_epm, api, db, get_current_user, new_id=new_id,
                oracle_user=os.environ.get("ORACLE_FUSION_USERNAME", ""),
                oracle_pass=os.environ.get("ORACLE_FUSION_PASSWORD", ""))
 _safe_register("epbcs", register_epbcs, api, db, get_current_user, new_id=new_id,
+               emergent_key=os.environ.get("EMERGENT_LLM_KEY", ""))
+from routes import commodity as register_cam_mod  # noqa: E402
+_safe_register("cam", register_cam_mod.register, api, db, get_current_user, new_id=new_id,
                emergent_key=os.environ.get("EMERGENT_LLM_KEY", ""))
 _safe_register("reporting", register_reporting, api, db, get_current_user,
                jwt_secret=JWT_SECRET,

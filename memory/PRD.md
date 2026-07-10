@@ -702,6 +702,15 @@ RightAngle-inspired CTRM for crude, refined products & biofuels. User confirmed 
   (not app code, absent in prod build).
 
 ## Remaining backlog
-- P1: Global command palette (Ctrl+K) across modules
+- P1: Global command palette — DONE (July 2026)
 - P2: "My Tasks" workflow inbox
 - Refactor (when stable): split routes/commodity.py (~700 lines) into cam/ submodules
+
+### Global command palette Ctrl/Cmd+K (DONE, self-tested E2E — July 2026)
+- /app/frontend/src/components/layout/CommandPalette.jsx: shadcn CommandDialog (cmdk), static
+  CATALOG of all module pages grouped by menu key, permission-aware via canSee + isProductAdmin
+  (admin/vakuai_db groups product_admin only). Navigation only per user choice.
+- AppLayout: "Search… Ctrl K" trigger button (command-palette-trigger) above sidebar nav,
+  paletteOpen state, palette mounted next to global modals. Hotkey listener in palette.
+- Tested: trigger visible, Ctrl+K opens, typing "trade" surfaces Trade Capture, select navigates
+  to /commodity/deals. testids: command-palette-input, palette-item-<route-with-dashes>.

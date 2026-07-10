@@ -33,6 +33,7 @@ import {
 } from "@phosphor-icons/react";
 import ProfileSetupModal from "@/components/erp/ProfileSetupModal";
 import AgentRunModal from "@/components/erp/AgentRunModal";
+import CommandPalette from "@/components/layout/CommandPalette";
 
 // Apply persisted theme as early as possible so we avoid a light-flash
 // on first paint after a hard reload.
@@ -144,6 +145,7 @@ export default function AppLayout({ children }) {
   const [camOpen, toggleCam] = useGroup("cam");
   const [reportingOpen, toggleReporting] = useGroup("reporting");
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [paletteOpen, setPaletteOpen] = React.useState(false);
 
   const closeMobile = () => setMobileOpen(false);
 
@@ -201,6 +203,17 @@ export default function AppLayout({ children }) {
             </Link>
             <button onClick={closeMobile} className="lg:hidden text-gray-300" data-testid="app-sidebar-close" aria-label="Close menu">
               <X size={20} weight="bold" />
+            </button>
+          </div>
+          <div className="px-3 pt-3">
+            <button
+              onClick={() => { closeMobile(); setPaletteOpen(true); }}
+              data-testid="command-palette-trigger"
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-md border border-white/15 text-gray-400 hover:text-white hover:border-white/30 text-[12px] transition-colors"
+            >
+              <MagnifyingGlass size={14} weight="bold" />
+              <span className="flex-1 text-left">Search…</span>
+              <kbd className="text-[9px] font-bold tracking-wider border border-white/20 rounded px-1 py-0.5">Ctrl K</kbd>
             </button>
           </div>
           <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
@@ -645,6 +658,7 @@ export default function AppLayout({ children }) {
       {/* ERP modals (global) */}
       <ProfileSetupModal />
       <AgentRunModal />
+      <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} canSee={canSee} isProductAdmin={isProductAdmin} />
     </div>
   );
 }

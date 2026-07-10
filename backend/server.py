@@ -553,6 +553,8 @@ _safe_register("leads", register_leads, api, db, get_current_user, new_id=new_id
 _safe_register("users_approvals", register_users_approvals, api, db, get_current_user, iso=iso, now_utc=now_utc)
 from routes import my_tasks as _my_tasks_mod  # noqa: E402
 _safe_register("my_tasks", _my_tasks_mod.register, api, db, get_current_user)
+from routes import voice as _voice_mod  # noqa: E402
+_safe_register("voice", _voice_mod.register, api, get_current_user)
 _safe_register("trade_finance", register_trade_finance, api, db, get_current_user, new_id=new_id, iso=iso, now_utc=now_utc)
 _safe_register(
     "currencies_fx", register_currencies_fx,

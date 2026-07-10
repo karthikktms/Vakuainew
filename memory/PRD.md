@@ -703,7 +703,7 @@ RightAngle-inspired CTRM for crude, refined products & biofuels. User confirmed 
 
 ## Remaining backlog
 - P1: Global command palette — DONE (July 2026)
-- P2: "My Tasks" workflow inbox
+- P2: "My Tasks" workflow inbox — DONE (July 2026)
 - Refactor (when stable): split routes/commodity.py (~700 lines) into cam/ submodules
 
 ### Global command palette Ctrl/Cmd+K (DONE, self-tested E2E — July 2026)
@@ -714,3 +714,20 @@ RightAngle-inspired CTRM for crude, refined products & biofuels. User confirmed 
   paletteOpen state, palette mounted next to global modals. Hotkey listener in palette.
 - Tested: trigger visible, Ctrl+K opens, typing "trade" surfaces Trade Capture, select navigates
   to /commodity/deals. testids: command-palette-input, palette-item-<route-with-dashes>.
+
+### "My Tasks" workflow inbox (DONE, self-tested E2E — July 2026)
+- Backend: /app/backend/routes/my_tasks.py (registered in server.py). GET /api/my-tasks aggregates:
+  (1) treasury pending transactions for checker/admin/product_admin roles (→ /approvals),
+  (2) EPBCS approval workflow items where user must act — under_review & user is matched assignment
+  reviewer or admin ("Review & approve"), awaiting_clarification & user is clarification_assignee,
+  draft/first_pass & user is owner ("Submit for review") (→ /planning/financials/approvals),
+  (3) pending AI proposals raised by the user in epbcs_ai_proposals + cam_ai_proposals.
+  Returns {tasks:[{source, source_label, title, detail, action_label, link, at, kind}], count}.
+  Assignment wildcard-match logic replicated standalone (POV keys entity/division/scenario/version).
+- Frontend: /app/frontend/src/pages/MyTasksPage.jsx (/my-tasks route) — grouped cards per source
+  with counts, time-ago, deep-link buttons, "all caught up" empty state. Sidebar: pinned "My Tasks"
+  NavLink under search button with live gold count badge (refetched on route change). Command
+  palette: ungated "Workflow" group entry.
+- Tested: curl (13 tasks: 12 treasury + 1 EPBCS first_pass owned by admin), screenshot (badge=13,
+  2 groups, deep link → /approvals). testids: nav-my-tasks, my-tasks-badge, my-tasks-count,
+  tasks-group-<source>, task-open-<source>-<i>.

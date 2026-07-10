@@ -7,6 +7,7 @@ import AppLayout from "@/components/layout/AppLayout";
 import LoginPage from "@/pages/LoginPage";
 import RegisterPage from "@/pages/RegisterPage";
 import DashboardPage from "@/pages/DashboardPage";
+import MyTasksPage from "@/pages/MyTasksPage";
 import FixedDepositsPage from "@/pages/FixedDepositsPage";
 import LoansPage from "@/pages/LoansPage";
 import TransactionsPage from "@/pages/TransactionsPage";
@@ -80,6 +81,7 @@ export default function App() {
             <Route path="/login" element={<PublicOnly><LoginPage /></PublicOnly>} />
             <Route path="/register" element={<PublicOnly><RegisterPage /></PublicOnly>} />
             <Route path="/dashboard" element={<Protected><DashboardPage /></Protected>} />
+            <Route path="/my-tasks" element={<Protected><MyTasksPage /></Protected>} />
             <Route path="/fixed-deposits" element={<Protected><FixedDepositsPage /></Protected>} />
             <Route path="/loans" element={<Protected><LoansPage /></Protected>} />
             <Route path="/transactions" element={<Protected><TransactionsPage /></Protected>} />

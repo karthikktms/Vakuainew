@@ -2,6 +2,7 @@ import React from "react";
 import { Link, NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { useErp } from "@/context/ErpContext";
+import api from "@/lib/api";
 import {
   ChartLine, Vault, HandCoins, ListBullets, CurrencyCircleDollar,
   Bank, ArrowsClockwise, SignOut, ShieldCheck, PlugsConnected,
@@ -30,6 +31,7 @@ import {
   Files,
   SquaresFour,
   Drop,
+  Tray,
 } from "@phosphor-icons/react";
 import ProfileSetupModal from "@/components/erp/ProfileSetupModal";
 import AgentRunModal from "@/components/erp/AgentRunModal";
@@ -146,6 +148,13 @@ export default function AppLayout({ children }) {
   const [reportingOpen, toggleReporting] = useGroup("reporting");
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [paletteOpen, setPaletteOpen] = React.useState(false);
+  const [taskCount, setTaskCount] = React.useState(0);
+
+  React.useEffect(() => {
+    let alive = true;
+    api.get("/my-tasks").then((r) => { if (alive) setTaskCount(r.data.count || 0); }).catch(() => {});
+    return () => { alive = false; };
+  }, [pathname]);
 
   const closeMobile = () => setMobileOpen(false);
 
@@ -205,7 +214,7 @@ export default function AppLayout({ children }) {
               <X size={20} weight="bold" />
             </button>
           </div>
-          <div className="px-3 pt-3">
+          <div className="px-3 pt-3 space-y-1.5">
             <button
               onClick={() => { closeMobile(); setPaletteOpen(true); }}
               data-testid="command-palette-trigger"
@@ -215,6 +224,17 @@ export default function AppLayout({ children }) {
               <span className="flex-1 text-left">Search…</span>
               <kbd className="text-[9px] font-bold tracking-wider border border-white/20 rounded px-1 py-0.5">Ctrl K</kbd>
             </button>
+            <NavLink to="/my-tasks" data-testid="nav-my-tasks" onClick={closeMobile}
+              className={({ isActive }) =>
+                `flex items-center gap-2 px-3 py-2 rounded-md text-[12px] font-semibold transition-colors ${
+                  isActive ? "bg-[#2563EB] text-white" : "text-gray-300 hover:bg-white/[0.06] hover:text-white"}`}>
+              <Tray size={14} weight="bold" />
+              <span className="flex-1 text-left">My Tasks</span>
+              {taskCount > 0 && (
+                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#C8A24B] text-[#0B1E3F] text-[10px] font-black"
+                  data-testid="my-tasks-badge">{taskCount}</span>
+              )}
+            </NavLink>
           </div>
           <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto">
             {/* 0) Admin Console group — product_admin only */}

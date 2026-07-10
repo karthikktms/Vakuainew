@@ -7,6 +7,9 @@ import {
 import { ArrowBendUpLeft } from "@phosphor-icons/react";
 
 const CATALOG = [
+  { menu: null, group: "Workflow", items: [
+    ["/my-tasks", "My Tasks — Workflow Inbox"],
+  ]},
   { menu: "treasury", group: "Dashboard & Treasury", items: [
     ["/dashboard", "Dashboard"], ["/fixed-deposits", "Fixed Deposits"], ["/loans", "Loans"],
     ["/bank-guarantees", "Bank Guarantees"], ["/letters-of-credit", "Letters of Credit"],
@@ -92,7 +95,7 @@ export default function CommandPalette({ open, setOpen, canSee, isProductAdmin }
     return () => window.removeEventListener("keydown", onKey);
   }, [setOpen]);
 
-  const groups = CATALOG.filter((g) => canSee(g.menu) && (!g.adminOnly || isProductAdmin));
+  const groups = CATALOG.filter((g) => (!g.menu || canSee(g.menu)) && (!g.adminOnly || isProductAdmin));
 
   const go = (to) => {
     setOpen(false);

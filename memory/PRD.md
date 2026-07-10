@@ -677,3 +677,31 @@ User doc: Vaku_Planning and Budgeting_Testing_V2.docx. Executed A→B→C→D→
   "Update existing members" checkbox (update-mode-checkbox-masters), "N updated" badge
   (updated-count-masters). Verified: export 53 rows → offline rename → upsert re-upload 53 updated,
   rename applied, attrs intact; create mode on same file → 53 rejected as duplicates.
+
+### Commodity Asset Management module (DONE, fully tested — July 2026)
+RightAngle-inspired CTRM for crude, refined products & biofuels. User confirmed full scope.
+- Backend: /app/backend/routes/commodity.py (registered in server.py as "cam"). Endpoints /api/cam/*:
+  masters (commodity/location/counterparty/transport_mode CRUD w/ duplicate-code rejection),
+  deals (buy/sell, fixed/formula price, full validation, delete blocked if movements exist),
+  movements (nominated vs actual, pipeline/vessel/rail/truck), tickets, reconciliation
+  (ticketed vs actual, 0.5% tolerance → matched/exception/missing_ticket + orphans), inventory
+  (opening + receipts − deliveries = closing, valued at market), dashboard (net positions,
+  inventory value, recon stats), seed-demo (idempotent), AI agent (/cam/ai/chat|history|confirm|
+  dismiss — reuses epbcs_ai.run_agent with CAM_PROMPT, proposal cards: deal_create/deal_update/
+  movement_update). Collections: cam_masters, cam_deals, cam_movements, cam_tickets, cam_stocks,
+  cam_ai_proposals, cam_ai_messages. Tenant = co:<company>.
+- Frontend: /app/frontend/src/pages/commodity/ — CommodityPage.jsx (/commodity/:section),
+  CamDashboard, CamDeals, CamMovements, CamInventory, CamReconciliation, CamMasters, camCommon.jsx
+  (re-exports epbcs/common + Badge/KPI/Th/useMasters). Sidebar group "Commodity Asset Mgmt"
+  (canSee("commodity"), menu key added to MENU_CATALOG + server.py backfill).
+- AiAssistant.jsx (epbcs) parametrized: base/title/fabLabel/storageKey/placeholder/hint props;
+  EPBCS uses defaults, CAM passes base="/cam/ai". EPBCS regression verified.
+- Testing: iteration_20.json — 16/16 backend pytest PASS (/app/backend/tests/test_cam.py),
+  100% frontend flows. Known: D-2026-0003 now 'scheduled' (AI confirm test).
+- Dev-only note: visual-editor tooling emits <span>-in-<option> hydration warning on selects
+  (not app code, absent in prod build).
+
+## Remaining backlog
+- P1: Global command palette (Ctrl+K) across modules
+- P2: "My Tasks" workflow inbox
+- Refactor (when stable): split routes/commodity.py (~700 lines) into cam/ submodules

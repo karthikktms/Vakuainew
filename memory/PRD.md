@@ -757,3 +757,21 @@ RightAngle-inspired CTRM for crude, refined products & biofuels. User confirmed 
   AI and Commodity AI (shared component). testids: ai-mic-btn, ai-listen-<idx>.
 - Tested: TTS 200 (98KB mp3, 1.6s), STT round-trip transcribes TTS output verbatim (0.6s),
   external URL 200 both endpoints, UI Listen click → /voice/tts 200 via ingress.
+
+### Voice picker & cloning in LLM Settings (DONE, self-tested E2E — July 2026)
+- Key rotated twice: FINAL working key is unrestricted (in backend/.env). Restricted keys fail
+  with missing_permissions (voices_read / voices_write / text_to_speech per scope).
+- Backend routes/voice.py extended (register now takes db; server.py updated):
+  GET /api/voice/voices (admin; library + selected), POST /api/voice/select (admin; persists to
+  db.voice_settings {key:"tts_voice"}, cache invalidated), POST /api/voice/preview (admin; short
+  TTS sample with any voice), POST /api/voice/clone (admin; multipart name+files →
+  client.voices.ivc.create). _voice_id(): db → env → Rachel default. Upstream errors now
+  HTTPException(500) not 502 (ingress/Cloudflare replaces 502 bodies with HTML).
+- Frontend: /app/frontend/src/pages/admin/VoiceSettings.jsx mounted at bottom of LlmSettingsPage.
+  Voice library list (preview play/stop, Use button, Active badge + "Active:" label since default
+  Rachel may not be in account library), clone panel (name + multi audio upload).
+- Tested E2E via curl: 21 voices listed, preview 200 (59KB), select persists (survives re-fetch),
+  TTS uses newly selected voice, clone created voice KlPEaGhJHL4B6T7qTZB9 from a 360KB TTS-made
+  sample (then deleted via direct API; selection restored to Rachel). Screenshot: section renders.
+- testids: voice-settings-section, voice-row-<id>, voice-preview-<id>, voice-select-<id>,
+  voice-active-badge, voice-active-label, clone-name-input, clone-files-input, clone-create-btn.

@@ -95,8 +95,13 @@ export const VoiceSettings = () => {
       {data && (
         <div className="grid grid-cols-1 lg:grid-cols-[3fr_2fr]">
           <div className="p-6 lg:border-r border-gray-200">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-gray-600 mb-2">
-              Voice library <span className="font-normal normal-case text-gray-400">({data.voices.length} voices)</span>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-gray-600 mb-2 flex items-center justify-between">
+              <span>Voice library <span className="font-normal normal-case text-gray-400">({data.voices.length} voices)</span></span>
+              <span className="font-normal normal-case text-gray-500" data-testid="voice-active-label">
+                Active: <b className="text-emerald-700">
+                  {data.voices.find((v) => v.voice_id === data.selected)?.name || "Rachel (default)"}
+                </b>
+              </span>
             </div>
             <div className="max-h-[340px] overflow-y-auto border border-gray-200 divide-y divide-gray-100" data-testid="voice-list">
               {data.voices.map((v) => {

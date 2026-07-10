@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import api from "@/lib/api";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { VoiceSettings } from "@/pages/admin/VoiceSettings";
 import {
   Brain, CheckCircle, Sparkle, Lightbulb, Lightning, ChatCircleText,
   Lock, ArrowCounterClockwise, X,
@@ -285,6 +286,9 @@ export default function LlmSettingsPage() {
             </tbody>
           </table>
         </section>
+
+        {/* ─── Assistant voice ─── */}
+        <VoiceSettings />
       </div>
       {editTenant && (
         <TenantDrawer

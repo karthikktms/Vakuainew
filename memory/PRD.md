@@ -731,3 +731,13 @@ RightAngle-inspired CTRM for crude, refined products & biofuels. User confirmed 
 - Tested: curl (13 tasks: 12 treasury + 1 EPBCS first_pass owned by admin), screenshot (badge=13,
   2 groups, deep link → /approvals). testids: nav-my-tasks, my-tasks-badge, my-tasks-count,
   tasks-group-<source>, task-open-<source>-<i>.
+
+### Refactor: routes/commodity.py split into package (DONE, regression-tested — July 2026)
+- Deleted 694-line routes/commodity.py; new package routes/commodity/ with identical API surface:
+  __init__.py (register orchestrator, same signature — server.py unchanged), helpers.py (tid_of,
+  now_iso, constants, codes, next_no, validate_deal, upsert_deal, upsert_movement, inventory,
+  reconciliation, dashboard — all take db as first arg), masters.py, deals.py, movements.py,
+  backoffice.py (tickets + /cam/reconciliation), inventory.py (+/cam/stocks, /cam/dashboard),
+  demo.py (seed data), ai.py (CAM_PROMPT, validators, tool exec, chat/history/confirm/dismiss).
+- AI confirm now calls helpers.upsert_deal/upsert_movement directly (was route-fn call).
+- Verified: 16/16 pytest regression (tests/test_cam.py) incl. AI proposal→confirm E2E.

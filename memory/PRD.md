@@ -775,3 +775,18 @@ RightAngle-inspired CTRM for crude, refined products & biofuels. User confirmed 
   sample (then deleted via direct API; selection restored to Rachel). Screenshot: section renders.
 - testids: voice-settings-section, voice-row-<id>, voice-preview-<id>, voice-select-<id>,
   voice-active-badge, voice-active-label, clone-name-input, clone-files-input, clone-create-btn.
+
+### ALLaM (SDAIA Arabic LLM) via IBM watsonx.ai (DONE, self-tested — Aug 2026)
+- ALLaM 13B added to LLM_CATALOG as provider "watsonx" (id: allam-1-13b-instruct → sdaia/allam-1-13b-instruct);
+  selectable for parse/suggest/insights at product + tenant level, whitelist-aware.
+- New /app/backend/watsonx_llm.py: IAM token exchange (cached) + /ml/v1/text/chat call; system msg merged
+  into user turn (ALLaM template safety). New endpoints: PUT /api/erp-agents/llm-settings/watsonx (shared
+  encrypted key + project_id + region url, product_admin), POST .../watsonx/test (live connection check,
+  errors returned as 400 — Cloudflare hijacks 502s).
+- Key resolution: tenant BYOK (byok_provider=watsonx + byok_api_key + byok_project_id) > shared config in
+  db.llm_settings _id:"watsonx". Emergent key NOT used for watsonx.
+- _llm_send() helper in erp_agents.py branches watsonx vs emergentintegrations LlmChat for all 3 call sites.
+- UI: WatsonxCard in LlmSettingsPage (key status badge, API key/Project ID/Region inputs, Save + Test
+  connection); TenantDrawer BYOK now offers IBM watsonx (ALLaM) with Project ID field.
+- NOTE: User has NO IBM key yet — credentials slots are empty; user will paste key in admin UI and hit
+  Test connection. IBM lists allam-1-13b-instruct as deprecated in some regions; verify availability.

@@ -32,7 +32,7 @@ from erp_agents_models import (  # noqa: F401
     ErpAgentIn, OracleDefaultsIn, UserOracleProfileIn, TestConnectionIn,
     TenantAgentConfigIn, CustomAgentIn, UserAgentOverrideIn,
     UserMenusIn, UserRoleIn, UserPasswordIn, InviteUserIn,
-    LlmChoiceIn, LlmProductSettingsIn, LlmTenantSettingsIn, ScheduleIn,
+    LlmChoiceIn, LlmProductSettingsIn, LlmTenantSettingsIn, WatsonxConfigIn, ScheduleIn,
 )
 from erp_agents_helpers import _next_run, _defaults_text  # noqa: F401
 
@@ -162,14 +162,24 @@ def register(api: APIRouter, db, get_current_user, *,
         rows.reverse()  # chronological oldest → newest for the LLM
         return "\n".join(f"- [{(r.get('created_at') or '')[:10]}] {r['summary']}" for r in rows)
 
+    async def _llm_send(choice: dict, system_message: str, user_text: str, session_id: str) -> str:
+        """Send a single prompt to the chosen model, branching for IBM watsonx (ALLaM)."""
+        if choice.get("provider") == "watsonx":
+            from watsonx_llm import watsonx_chat
+            return await watsonx_chat(
+                api_key=choice.get("api_key", ""), project_id=choice.get("project_id", ""),
+                url=choice.get("url", ""), model_id=choice.get("model_id", choice.get("id", "")),
+                system_message=system_message, user_text=user_text)
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        chat = LlmChat(api_key=choice["api_key"], session_id=session_id,
+                       system_message=system_message).with_model(choice["provider"], choice["id"])
+        return await chat.send_message(UserMessage(text=user_text))
+
     async def llm_parse(cfg: dict, prompt: str, defaults: dict, rag_text: str, tid: str = "") -> dict:
-        if not emergent_key:
-            return {"error": "LLM key not configured"}
         choice = await _resolve_llm_choice(tid, "parse")
         if not choice.get("api_key"):
             return {"error": "LLM key not configured"}
         try:
-            from emergentintegrations.llm.chat import LlmChat, UserMessage
             agent_name = cfg["name"]
             required = cfg.get("required", "")
             agent_key = cfg["agent_key"]
@@ -193,9 +203,7 @@ def register(api: APIRouter, db, get_current_user, *,
                 "4. Dates MUST be ISO YYYY-MM-DD. Amounts MUST be numbers, not strings.\n"
                 "5. When prior records exist, increment numbering (e.g. if last InvoiceNumber was INV-0007, use INV-0008)."
             )
-            chat = LlmChat(api_key=choice["api_key"], session_id=f"erp-{agent_key}-{new_id()}",
-                            system_message=sys_msg).with_model(choice["provider"], choice["id"])
-            reply = await chat.send_message(UserMessage(text=prompt))
+            reply = await _llm_send(choice, sys_msg, prompt, f"erp-{agent_key}-{new_id()}")
             m = _re.search(r"\{.*\}", reply, _re.S)
             return _json.loads(m.group(0)) if m else {"raw": reply}
         except Exception as e:
@@ -231,9 +239,7 @@ def register(api: APIRouter, db, get_current_user, *,
                 f"USER REQUEST:\n{prompt}\n\n"
                 f"ORACLE RESPONSE (JSON, may be truncated):\n{data_text}"
             )
-            chat = LlmChat(api_key=choice["api_key"], session_id=f"erp-ins-{agent_key}-{new_id()}",
-                           system_message=sys_msg).with_model(choice["provider"], choice["id"])
-            reply = await chat.send_message(UserMessage(text=user_text))
+            reply = await _llm_send(choice, sys_msg, user_text, f"erp-ins-{agent_key}-{new_id()}")
             m = _re.search(r"\{.*\}", reply, _re.S)
             if not m:
                 return {"skipped": "LLM returned non-JSON", "raw": reply[:500]}
@@ -792,6 +798,7 @@ def register(api: APIRouter, db, get_current_user, *,
         """
         _require_product_admin(user)
         product = await db.llm_settings.find_one({"_id": "product"}) or {}
+        wx = await db.llm_settings.find_one({"_id": "watsonx"}) or {}
         tenants = []
         async for t in db.llm_settings.find({"_id": {"$regex": "^tenant:"}}):
             tenants.append({
@@ -800,6 +807,7 @@ def register(api: APIRouter, db, get_current_user, *,
                 "suggest":  t.get("suggest"),
                 "insights": t.get("insights"),
                 "byok_provider": t.get("byok_provider", ""),
+                "byok_project_id": t.get("byok_project_id", ""),
                 "byok_set":      bool(t.get("byok_api_key")),
                 "updated_at":    t.get("updated_at"),
             })
@@ -813,7 +821,46 @@ def register(api: APIRouter, db, get_current_user, *,
                 "whitelist": product.get("whitelist") or [],
             },
             "tenants": tenants,
+            "watsonx": {
+                "key_set": bool(wx.get("api_key")),
+                "project_id": wx.get("project_id", ""),
+                "url": wx.get("url", ""),
+            },
         }
+
+    @api.put("/erp-agents/llm-settings/watsonx")
+    async def set_watsonx_config(body: WatsonxConfigIn, user: dict = Depends(get_current_user)):
+        """Shared Vakuai-level IBM watsonx credentials for ALLaM. product_admin only."""
+        _require_product_admin(user)
+        update: dict = {"updated_at": iso(now_utc()), "updated_by": user.get("email", "")}
+        if body.api_key:
+            update["api_key"] = enc_secret(body.api_key.strip())
+        if body.project_id is not None:
+            update["project_id"] = body.project_id.strip()
+        if body.url is not None:
+            update["url"] = body.url.strip()
+        await db.llm_settings.update_one({"_id": "watsonx"}, {"$set": update}, upsert=True)
+        return {"ok": True}
+
+    @api.post("/erp-agents/llm-settings/watsonx/test")
+    async def test_watsonx_config(user: dict = Depends(get_current_user)):
+        """Fires a tiny prompt at ALLaM to validate the shared watsonx credentials."""
+        _require_product_admin(user)
+        shared = await db.llm_settings.find_one({"_id": "watsonx"}) or {}
+        api_key = dec_secret(shared.get("api_key", ""))
+        project_id = shared.get("project_id", "")
+        if not api_key or not project_id:
+            raise HTTPException(400, "Set the IBM API key and Project ID first")
+        from watsonx_llm import watsonx_chat
+        try:
+            reply = await watsonx_chat(api_key=api_key, project_id=project_id,
+                                       url=shared.get("url", ""),
+                                       model_id="sdaia/allam-1-13b-instruct",
+                                       system_message="", user_text="Reply with exactly: OK",
+                                       max_tokens=10)
+            return {"ok": True, "reply": (reply or "").strip()[:120]}
+        except Exception as e:
+            raise HTTPException(400, str(e)[:400])
 
     @api.put("/erp-agents/llm-settings/product")
     async def set_product_llm(body: LlmProductSettingsIn,
@@ -853,6 +900,8 @@ def register(api: APIRouter, db, get_current_user, *,
                 update[purpose] = {"provider": c.provider, "id": c.id}
         if body.byok_provider is not None:
             update["byok_provider"] = body.byok_provider
+        if body.byok_project_id is not None:
+            update["byok_project_id"] = body.byok_project_id.strip()
         if body.byok_api_key:
             # Encrypt at rest (reuse the Oracle Fernet helper)
             update["byok_api_key"] = enc_secret(body.byok_api_key)
@@ -1081,32 +1130,28 @@ def register(api: APIRouter, db, get_current_user, *,
             return {"suggestions": [], "message": ""}
 
         # Build a compact "schema hint" for the LLM
-        if not emergent_key:
-            return {"suggestions": [], "message": ""}
         choice = await _resolve_llm_choice(tid, "suggest")
         if not choice.get("api_key"):
             return {"suggestions": [], "message": ""}
 
-        from emergentintegrations.llm.chat import LlmChat, UserMessage
         field_list = "\n".join(
             f"- {f['name']} ({f.get('type','text')}{', lookup=' + f['lookup'] if f.get('lookup') else ''}): {f['label']}"
             for f in candidates
         )
         try:
             session_id = f"suggest-{user['id']}-{agent_key}"
-            chat = LlmChat(api_key=choice["api_key"], session_id=session_id,
-                           system_message=(
-                               "You extract structured field values from a user's free-text prompt for an Oracle Fusion ERP wizard. "
-                               "Output ONLY a JSON object: {\"suggestions\": [{\"field\": \"<name>\", \"value\": \"<value>\"}, ...]}. "
-                               "Skip fields you can't confidently extract. Dates MUST be YYYY-MM-DD. Numbers MUST be plain digits. "
-                               "Don't invent values — only extract what the user actually wrote."
-                           )).with_model(choice["provider"], choice["id"])
+            sys_msg = (
+                "You extract structured field values from a user's free-text prompt for an Oracle Fusion ERP wizard. "
+                "Output ONLY a JSON object: {\"suggestions\": [{\"field\": \"<name>\", \"value\": \"<value>\"}, ...]}. "
+                "Skip fields you can't confidently extract. Dates MUST be YYYY-MM-DD. Numbers MUST be plain digits. "
+                "Don't invent values — only extract what the user actually wrote."
+            )
             user_msg = (
                 f"Agent: {cfg['name']}\n"
                 f"Empty fields:\n{field_list}\n\n"
                 f"User prompt:\n{body.prompt}"
             )
-            raw = await chat.send_message(UserMessage(text=user_msg))
+            raw = await _llm_send(choice, sys_msg, user_msg, session_id)
             # Strip markdown code fences if present
             txt = (raw or "").strip()
             if txt.startswith("```"):

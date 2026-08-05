@@ -89,7 +89,7 @@ class InviteUserIn(BaseModel):
 
 
 class LlmChoiceIn(BaseModel):
-    provider: Literal["anthropic", "openai", "google"]
+    provider: Literal["anthropic", "openai", "google", "watsonx"]
     id: str
 
 
@@ -104,8 +104,15 @@ class LlmTenantSettingsIn(BaseModel):
     parse:    Optional[LlmChoiceIn] = None
     suggest:  Optional[LlmChoiceIn] = None
     insights: Optional[LlmChoiceIn] = None
-    byok_provider: Optional[Literal["anthropic", "openai", "google", ""]] = ""
+    byok_provider: Optional[Literal["anthropic", "openai", "google", "watsonx", ""]] = ""
     byok_api_key:  Optional[str] = ""    # Fernet-encrypted at rest
+    byok_project_id: Optional[str] = None  # IBM watsonx project id (BYOK watsonx only)
+
+
+class WatsonxConfigIn(BaseModel):
+    api_key: Optional[str] = ""       # blank ⇒ keep existing
+    project_id: Optional[str] = None
+    url: Optional[str] = None
 
 
 class ScheduleIn(BaseModel):

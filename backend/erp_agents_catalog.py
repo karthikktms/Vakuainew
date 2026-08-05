@@ -128,6 +128,7 @@ LLM_CATALOG: list[dict] = [
     {"provider": "openai",    "id": "gpt-4o-mini",                "label": "GPT-4o-mini",       "tier": "fast"},
     {"provider": "google",    "id": "gemini-3-pro",               "label": "Gemini 3 Pro",      "tier": "premium"},
     {"provider": "google",    "id": "gemini-3-flash",             "label": "Gemini 3 Flash",    "tier": "fast"},
+    {"provider": "watsonx",   "id": "allam-1-13b-instruct",       "label": "ALLaM 13B (Arabic)", "tier": "balanced", "model_id": "sdaia/allam-1-13b-instruct"},
 ]
 LLM_CATALOG_INDEX = {f"{m['provider']}/{m['id']}": m for m in LLM_CATALOG}
 

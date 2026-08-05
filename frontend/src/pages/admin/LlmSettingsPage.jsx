@@ -21,7 +21,15 @@ const TIER_TONE = {
   balanced: "border-blue-300 bg-blue-50 text-[#0020C2]",
   fast:     "border-emerald-300 bg-emerald-50 text-emerald-700",
 };
-const PROVIDER_LABEL = { anthropic: "Anthropic", openai: "OpenAI", google: "Google" };
+const PROVIDER_LABEL = { anthropic: "Anthropic", openai: "OpenAI", google: "Google", watsonx: "IBM watsonx" };
+
+const WATSONX_REGIONS = [
+  { url: "https://us-south.ml.cloud.ibm.com", label: "Dallas (us-south)" },
+  { url: "https://eu-de.ml.cloud.ibm.com",    label: "Frankfurt (eu-de)" },
+  { url: "https://eu-gb.ml.cloud.ibm.com",    label: "London (eu-gb)" },
+  { url: "https://jp-tok.ml.cloud.ibm.com",   label: "Tokyo (jp-tok)" },
+  { url: "https://au-syd.ml.cloud.ibm.com",   label: "Sydney (au-syd)" },
+];
 
 const ChoiceSelect = ({ value, onChange, catalog, whitelist }) => {
   const sel = `${value?.provider}/${value?.id}`;
@@ -51,6 +59,7 @@ const TenantDrawer = ({ tenantId, settings, catalog, onClose, onSaved }) => {
   const [insights, setInsights] = useState(settings?.insights || null);
   const [byokProvider, setByokProvider] = useState(settings?.byok_provider || "");
   const [byokKey, setByokKey] = useState("");  // never pre-fill; encrypted
+  const [byokProjectId, setByokProjectId] = useState(settings?.byok_project_id || "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
@@ -62,6 +71,7 @@ const TenantDrawer = ({ tenantId, settings, catalog, onClose, onSaved }) => {
       if (suggest)  body.suggest = suggest;
       if (insights) body.insights = insights;
       if (byokKey)  body.byok_api_key = byokKey;
+      if (byokProvider === "watsonx") body.byok_project_id = byokProjectId;
       await api.put(`/erp-agents/llm-settings/tenant/${encodeURIComponent(tenantId)}`, body);
       await onSaved();
       onClose();
@@ -106,12 +116,24 @@ const TenantDrawer = ({ tenantId, settings, catalog, onClose, onSaved }) => {
                 <option value="anthropic">Anthropic</option>
                 <option value="openai">OpenAI</option>
                 <option value="google">Google</option>
+                <option value="watsonx">IBM watsonx (ALLaM)</option>
               </select>
               <input type="password" value={byokKey} onChange={(e) => setByokKey(e.target.value)}
                 placeholder={settings?.byok_set ? "•••••••• (encrypted, leave blank to keep)" : "Paste API key (stored encrypted)"}
                 data-testid="byok-api-key"
                 className="border border-gray-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#0020C2]" />
             </div>
+            {byokProvider === "watsonx" && (
+              <div className="mt-2">
+                <input value={byokProjectId} onChange={(e) => setByokProjectId(e.target.value)}
+                  placeholder="IBM watsonx Project ID (required for ALLaM)"
+                  data-testid="byok-project-id"
+                  className="w-full border border-gray-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#0020C2]" />
+                <div className="text-[10px] text-gray-400 mt-1">
+                  Found in watsonx.ai → your project → Manage → General → Details.
+                </div>
+              </div>
+            )}
           </div>
           {err && <div className="text-xs text-[#DC2626] border border-[#DC2626] bg-red-50 px-3 py-2">{err}</div>}
           <div className="flex gap-2 pt-2">
@@ -126,6 +148,98 @@ const TenantDrawer = ({ tenantId, settings, catalog, onClose, onSaved }) => {
         </div>
       </div>
     </div>
+  );
+};
+
+const WatsonxCard = ({ cfg, onSaved }) => {
+  const [apiKey, setApiKey] = useState("");
+  const [projectId, setProjectId] = useState(cfg?.project_id || "");
+  const [url, setUrl] = useState(cfg?.url || WATSONX_REGIONS[0].url);
+  const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [msg, setMsg] = useState(null);   // {ok, text}
+
+  const save = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const body = { project_id: projectId, url };
+      if (apiKey) body.api_key = apiKey;
+      await api.put("/erp-agents/llm-settings/watsonx", body);
+      setApiKey("");
+      setMsg({ ok: true, text: "Saved. Use “Test connection” to verify the key against ALLaM." });
+      await onSaved();
+    } catch (e) { setMsg({ ok: false, text: e?.response?.data?.detail || e.message }); }
+    finally { setBusy(false); }
+  };
+
+  const test = async () => {
+    setTesting(true); setMsg(null);
+    try {
+      const { data } = await api.post("/erp-agents/llm-settings/watsonx/test");
+      setMsg({ ok: true, text: `ALLaM responded: “${data.reply}” — connection OK.` });
+    } catch (e) { setMsg({ ok: false, text: e?.response?.data?.detail || e.message }); }
+    finally { setTesting(false); }
+  };
+
+  return (
+    <section className="border border-gray-200 bg-white" data-testid="watsonx-config-section">
+      <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+        <div>
+          <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">ALLaM · Arabic LLM</div>
+          <h3 className="text-xl font-black tracking-tight mt-0.5">IBM watsonx shared credentials</h3>
+        </div>
+        <span className={`inline-flex items-center gap-1.5 text-[11px] px-2 py-1 border font-bold ${
+          cfg?.key_set ? "border-emerald-300 bg-emerald-50 text-emerald-700" : "border-gray-300 bg-gray-50 text-gray-500"
+        }`} data-testid="watsonx-key-status">
+          {cfg?.key_set ? <><CheckCircle size={11} weight="fill" /> Key configured</> : "Key not set"}
+        </span>
+      </div>
+      <div className="p-6 space-y-4">
+        <div className="text-[11px] text-gray-500 leading-snug">
+          Powers the <span className="font-bold">ALLaM 13B (Arabic)</span> model from SDAIA, hosted on IBM watsonx.ai.
+          These shared credentials are used for every tenant unless a tenant sets its own watsonx BYOK key.
+          Get an API key from IBM Cloud → Manage → Access (IAM) → API keys, and the Project ID from your watsonx.ai project settings.
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label className="text-[11px] font-bold uppercase tracking-wider text-gray-600 block mb-1.5">IBM Cloud API Key</label>
+            <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)}
+              placeholder={cfg?.key_set ? "•••••••• (leave blank to keep)" : "Paste IBM Cloud API key"}
+              data-testid="watsonx-api-key"
+              className="w-full border border-gray-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#0020C2]" />
+          </div>
+          <div>
+            <label className="text-[11px] font-bold uppercase tracking-wider text-gray-600 block mb-1.5">watsonx Project ID</label>
+            <input value={projectId} onChange={(e) => setProjectId(e.target.value)}
+              placeholder="e.g. 3f8c1a2b-…" data-testid="watsonx-project-id"
+              className="w-full border border-gray-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#0020C2]" />
+          </div>
+          <div>
+            <label className="text-[11px] font-bold uppercase tracking-wider text-gray-600 block mb-1.5">Region</label>
+            <select value={url} onChange={(e) => setUrl(e.target.value)} data-testid="watsonx-region"
+              className="w-full border border-gray-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0020C2]">
+              {WATSONX_REGIONS.map((r) => <option key={r.url} value={r.url}>{r.label}</option>)}
+            </select>
+          </div>
+        </div>
+        {msg && (
+          <div data-testid="watsonx-config-msg"
+            className={`text-xs px-3 py-2 border ${msg.ok ? "text-emerald-700 border-emerald-300 bg-emerald-50" : "text-[#DC2626] border-[#DC2626] bg-red-50"}`}>
+            {msg.text}
+          </div>
+        )}
+        <div className="flex gap-2">
+          <button onClick={save} disabled={busy} data-testid="watsonx-save"
+            className="bg-[#0020C2] text-white px-4 py-2.5 text-xs font-bold uppercase tracking-wider hover:bg-[#001AA3] disabled:opacity-50">
+            {busy ? "Saving…" : "Save watsonx credentials"}
+          </button>
+          <button onClick={test} disabled={testing || !cfg?.key_set} data-testid="watsonx-test"
+            className="border border-[#0020C2] text-[#0020C2] px-4 py-2.5 text-xs font-bold uppercase tracking-wider hover:bg-[#0020C2] hover:text-white disabled:opacity-40 inline-flex items-center gap-1.5">
+            <Lightning size={12} weight="fill" /> {testing ? "Testing…" : "Test connection"}
+          </button>
+        </div>
+      </div>
+    </section>
   );
 };
 
@@ -229,6 +343,9 @@ export default function LlmSettingsPage() {
             </div>
           </div>
         </section>
+
+        {/* ─── ALLaM / IBM watsonx shared credentials ─── */}
+        <WatsonxCard cfg={data.watsonx} onSaved={load} />
 
         {/* ─── Tenant overrides ─── */}
         <section className="border border-gray-200 bg-white" data-testid="tenant-llm-section">

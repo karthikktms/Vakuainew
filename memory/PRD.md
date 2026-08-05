@@ -790,3 +790,19 @@ RightAngle-inspired CTRM for crude, refined products & biofuels. User confirmed 
   connection); TenantDrawer BYOK now offers IBM watsonx (ALLaM) with Project ID field.
 - NOTE: User has NO IBM key yet — credentials slots are empty; user will paste key in admin UI and hit
   Test connection. IBM lists allam-1-13b-instruct as deprecated in some regions; verify availability.
+
+### Arabic mode for AI Assistant (DONE, self-tested E2E — Aug 2026)
+- AiAssistant.jsx: EN/ع toggle in panel header (persisted localStorage vaku_ai_lang), full RTL (dir=rtl),
+  Arabic strings dict STR for all chat chrome (empty state, placeholder, listen/stop, proposal card
+  confirm/dismiss labels, toasts, thinking indicator). Applies to both Planning (/planning) and
+  Commodity AI assistants since component is shared.
+- Backend: run_agent(lang) in epbcs_ai.py appends ARABIC_ADDON (final replies in MSA Arabic, codes/tool
+  JSON stay English). Both /api/epbcs/ai/chat and /api/cam/ai/chat accept body.lang.
+- ALLaM pairing: when lang=ar AND shared watsonx creds configured, allam_arabic_polish() in
+  watsonx_llm.py re-renders the reply via ALLaM (silent fallback to Claude's Arabic on any failure).
+  Response + stored message carry engine:"allam"; frontend shows small ALLaM badge on those messages.
+- BUGFIX: _extract_json in epbcs_ai.py now parses the FIRST balanced JSON object via raw_decode
+  (previous greedy regex broke when model emitted multiple JSON objects in one turn — raw JSON leaked
+  to user).
+- NOTE: environment inotify watch limit keeps breaking hot reload — restart frontend/backend via
+  supervisorctl after edits to be safe.

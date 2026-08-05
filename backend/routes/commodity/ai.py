@@ -155,6 +155,7 @@ def register(api: APIRouter, db, get_current_user, new_id, emergent_key: str) ->
         if not message:
             raise HTTPException(400, "message required")
         sid = (body.get("session_id") or "").strip() or new_id()
+        lang = (body.get("lang") or "en").strip().lower()
         tid = h.tid_of(user)
         history = await db.cam_ai_messages.find(
             {"tenant_id": tid, "session_id": sid}, {"_id": 0}).sort("at", 1).to_list(50)
@@ -163,13 +164,20 @@ def register(api: APIRouter, db, get_current_user, new_id, emergent_key: str) ->
         async def _exec(name, targs):
             return await _tool(tid, user, name, targs, proposals)
 
-        out = await run_agent(emergent_key, history, message, _exec, system_prompt=CAM_PROMPT)
+        out = await run_agent(emergent_key, history, message, _exec, system_prompt=CAM_PROMPT, lang=lang)
+        engine = ""
+        if lang == "ar" and out.get("reply"):
+            from watsonx_llm import allam_arabic_polish
+            ar = await allam_arabic_polish(db, message, out["reply"])
+            if ar:
+                out["reply"], engine = ar, "allam"
         await db.cam_ai_messages.insert_many([
             {"tenant_id": tid, "session_id": sid, "role": "user", "text": message,
              "by": user.get("email", ""), "at": h.now_iso()},
             {"tenant_id": tid, "session_id": sid, "role": "assistant", "text": out["reply"],
+             "engine": engine,
              "proposal_ids": [p["id"] for p in proposals], "at": h.now_iso()}])
-        return {"session_id": sid, "reply": out["reply"],
+        return {"session_id": sid, "reply": out["reply"], "engine": engine,
                 "proposals": [{k: p[k] for k in ("id", "kind", "summary", "reason", "status")}
                               for p in proposals]}
 

@@ -56,3 +56,33 @@ async def watsonx_chat(*, api_key: str, project_id: str, url: str, model_id: str
     if isinstance(content, list):
         return "".join(x.get("text", "") for x in content if isinstance(x, dict))
     return str(content)
+
+
+async def allam_arabic_polish(db, user_message: str, reply: str) -> str | None:
+    """Re-render an assistant reply in fluent Arabic via the shared ALLaM credentials.
+
+    Returns None when watsonx is not configured or the call fails (caller keeps original reply)."""
+    import base64
+    import hashlib
+    import os
+
+    from cryptography.fernet import Fernet
+
+    shared = await db.llm_settings.find_one({"_id": "watsonx"}) or {}
+    if not shared.get("api_key") or not shared.get("project_id"):
+        return None
+    try:
+        f = Fernet(base64.urlsafe_b64encode(hashlib.sha256(os.environ["JWT_SECRET"].encode()).digest()))
+        api_key = f.decrypt(shared["api_key"].encode()).decode()
+        out = await watsonx_chat(
+            api_key=api_key, project_id=shared["project_id"], url=shared.get("url", ""),
+            model_id="sdaia/allam-1-13b-instruct",
+            system_message=("أعد صياغة إجابة المساعد التالية باللغة العربية الفصحى بأسلوب واضح ومهني، "
+                            "دون إضافة أي معلومات جديدة أو حذف أي أرقام. حافظ على الأرقام والرموز "
+                            "والأكواد كما هي، وعلى تنسيق **الغامق** والقوائم التي تبدأ بـ '-'. "
+                            "أخرج النص المعاد صياغته فقط دون أي مقدمات."),
+            user_text=f"سؤال المستخدم: {user_message}\n\nإجابة المساعد:\n{reply}",
+            max_tokens=900)
+        return (out or "").strip() or None
+    except Exception:
+        return None

@@ -12,6 +12,14 @@ import uuid
 MODEL = ("anthropic", "claude-sonnet-4-6")
 MAX_TURNS = 10
 
+ARABIC_ADDON = (
+    "\n\nLANGUAGE: The user has switched the interface to Arabic. Write every final 'reply' in "
+    "Modern Standard Arabic (الفصحى), keeping numbers in Western digits with thousands separators "
+    "and keeping member codes, form codes and POV keys (e.g. E100, 40100, Working) exactly as-is. "
+    "Tool calls, tool names and the JSON structure stay in English. You may still use **bold** and "
+    "'-' bullet lists."
+)
+
 SYSTEM_PROMPT = """You are the Vaku Planning & Budgeting AI Assistant, embedded in an EPBCS \
 (enterprise planning) module. You answer questions about setup masters, the budget cycle, role \
 matrix, budget data (revenue, opex, balance sheet), contracts, CapEx projects & assets, workforce \
@@ -85,13 +93,17 @@ awaiting their confirmation — do not claim the change is applied.
 
 
 def _extract_json(reply: str) -> dict:
-    m = re.search(r"\{.*\}", reply or "", re.S)
-    if not m:
-        return {}
-    try:
-        return json.loads(m.group(0))
-    except json.JSONDecodeError:
-        return {}
+    s = reply or ""
+    i = s.find("{")
+    while i != -1:
+        try:
+            obj, _ = json.JSONDecoder().raw_decode(s[i:])
+            if isinstance(obj, dict):
+                return obj
+        except json.JSONDecodeError:
+            pass
+        i = s.find("{", i + 1)
+    return {}
 
 
 def _history_text(history: list[dict]) -> str:
@@ -100,10 +112,12 @@ def _history_text(history: list[dict]) -> str:
 
 
 async def run_agent(api_key: str, history: list[dict], message: str, tool_executor,
-                    system_prompt: str | None = None) -> dict:
+                    system_prompt: str | None = None, lang: str = "en") -> dict:
     """tool_executor: async (name, args) -> dict. Returns {reply}."""
     from emergentintegrations.llm.chat import LlmChat, UserMessage
-    sys_msg = (system_prompt or SYSTEM_PROMPT) + "\n\nCONVERSATION SO FAR:\n" + _history_text(history)
+    sys_msg = ((system_prompt or SYSTEM_PROMPT)
+               + (ARABIC_ADDON if lang == "ar" else "")
+               + "\n\nCONVERSATION SO FAR:\n" + _history_text(history))
     chat = LlmChat(api_key=api_key, session_id=f"epbcs-ai-{uuid.uuid4()}",
                    system_message=sys_msg).with_model(*MODEL)
     out_msg = message

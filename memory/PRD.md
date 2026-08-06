@@ -841,3 +841,10 @@ RightAngle-inspired CTRM for crude, refined products & biofuels. User confirmed 
   `sudo supervisorctl restart backend/frontend` after edits and verify with ast.parse.
 - NOTE: product@ my-profile oracle_username/data_access were cleared (had TEST_ pollution from testing
   agent). admin@ oracle password still needs re-entry by user.
+
+### Access Denied banner in agent result panel (DONE, UI-tested — Aug 2026)
+- AgentResultPanel.jsx: when result.status === "access_denied", renders amber warning card
+  (data-testid=agent-access-denied) with per-violation rows (access-violation-{i}): offending value,
+  category, field path, allowed-value chips, and "ask your administrator" hint. Generic message line
+  suppressed for this status. Verified via Playwright with mocked /run response (real response shape
+  verified by curl in the enforcement task).

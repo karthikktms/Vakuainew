@@ -13,7 +13,46 @@ export default function AgentResultPanel({ result }) {
         Status: {result.status}{result.http_status ? ` · HTTP ${result.http_status}` : ""}
         {result.replayed && <span className="ml-2 text-amber-600">· Replayed from saved query</span>}
       </div>
-      {result.message && <div className="text-sm mt-2 text-gray-700">{result.message}</div>}
+      {result.message && result.status !== "access_denied" && (
+        <div className="text-sm mt-2 text-gray-700">{result.message}</div>
+      )}
+
+      {result.status === "access_denied" && (
+        <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 shadow-sm"
+          data-testid="agent-access-denied">
+          <div className="flex items-center gap-1.5 text-[10px] tracking-[0.2em] uppercase font-bold text-amber-700">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1L0 15h16L8 1zm0 4.5c.4 0 .75.34.7.74l-.3 4.01a.4.4 0 01-.8 0l-.3-4.01c-.05-.4.3-.74.7-.74zM8 13a.9.9 0 110-1.8.9.9 0 010 1.8z"/></svg>
+            Outside your data access
+          </div>
+          <div className="text-sm text-amber-900 mt-1.5">
+            This run was blocked before reaching Oracle — one or more values fall outside the
+            data access assigned to your account.
+          </div>
+          {(result.violations || []).length > 0 && (
+            <ul className="mt-2 space-y-1.5">
+              {result.violations.map((v, i) => (
+                <li key={i} className="text-xs bg-white border border-amber-200 rounded-md px-2.5 py-2"
+                  data-testid={`access-violation-${i}`}>
+                  <div>
+                    <span className="font-mono font-bold text-amber-900">{v.value}</span>
+                    <span className="text-amber-800"> is not in your allowed {String(v.category || "").replace(/_/g, " ")}s</span>
+                    <span className="text-amber-600 font-mono text-[10px] ml-1.5">({v.field})</span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-1">
+                    <span className="text-[10px] uppercase tracking-wider font-bold text-amber-700">Allowed:</span>
+                    {(v.allowed || []).map((a) => (
+                      <span key={a} className="text-[11px] font-mono bg-amber-100 border border-amber-200 text-amber-900 px-1.5 py-0.5 rounded">{a}</span>
+                    ))}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-2 text-[11px] text-amber-700">
+            Need wider access? Ask your administrator to update your Data Access rows in Users &amp; Access.
+          </div>
+        </div>
+      )}
 
       {result.insights && result.insights.headline && (
         <div className="mt-3 rounded-lg border-l-4 border-[#0020C2] bg-white p-3 shadow-sm" data-testid="agent-insights">

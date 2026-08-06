@@ -20,6 +20,14 @@ class OracleDefaultsIn(BaseModel):
     business_unit: Optional[str] = ""
 
 
+class DataAccessRowIn(BaseModel):
+    business_unit: Optional[str] = ""
+    ledger: Optional[str] = ""
+    inventory_org: Optional[str] = ""
+    subinventory: Optional[str] = ""
+    asset_book: Optional[str] = ""
+
+
 class UserOracleProfileIn(BaseModel):
     oracle_username: Optional[str] = ""
     oracle_password: Optional[str] = ""
@@ -30,6 +38,7 @@ class UserOracleProfileIn(BaseModel):
     ledger_name: Optional[str] = ""
     default_currency: Optional[str] = "USD"
     default_country: Optional[str] = "US"
+    data_access: Optional[list[DataAccessRowIn]] = None  # None ⇒ leave stored rows untouched
 
 
 class TestConnectionIn(BaseModel):

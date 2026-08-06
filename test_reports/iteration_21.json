@@ -1,0 +1,22 @@
+{
+  "summary": "Tested the new admin Oracle Identity & Data Access feature in the Users & Access Manage drawer. Backend: 13/13 pytest cases pass covering admin GET/POST oracle-profile (product_admin only, 403 for role=admin, 404 unknown user), multi-row save + empty-row filtering, blank-password preservation (has_password stays true), my-profile no-wipe regression when data_access key omitted, and structured lookup responses for inventory_orgs / subinventories / business_units / ledgers / asset_books (all return {rows,status} without 500). Frontend: Product-admin logged in, /admin/users -> Manage drawer opens with data-testid=user-oracle-section, oracle-identity-panel and oracle-access-table populated from API. Add-row appends new row, free-text typing in all 5 cell testids works, Save persists (verified by closing and reopening drawer -> TEST_INV_UI value preserved), delete-row works, Test button hits /api/erp-agents/test-connection and shows a clear result line ('Authentication failed — check your Oracle username and password.') via oracle-test-result. Main Menu Access and Per-Agent Overrides sections render below the Oracle section as expected.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_oracle_admin_profile.py",
+    "/app/test_reports/pytest/oracle_admin_profile.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "erp_agents.py is 1841 lines — consider splitting into per-domain sub-modules (oracle profile, lookups, wizard/run, admin CRUD) for maintainability.",
+    "_profile_out returns data_access rows straight from Mongo without shape normalisation; if legacy docs ever stored extra keys, they leak to the client. Consider projecting only _DA_KEYS.",
+    "OracleIdentityPanel: password field placeholder 'leave blank to keep' is not exposed via a testid; minor — non-blocking."
+  ],
+  "updated_files": ["/app/backend/tests/test_oracle_admin_profile.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "product@digitrans.partners / Karthikk2026$ (product_admin), admin@digitrans.partners / admin123 (admin used to verify 403).",
+  "seed_data_creation": "Modified admin@digitrans.partners user oracle profile during tests; left with 1 saved data_access row (Barari Natural Resources LLC / BNR Ledger / BNR01 / MAIN / BNR CORP BOOK). oracle_username set to TEST_oracle_user, oracle_password set to TEST_secret_pw_123 (encrypted). Product admin's own my-profile has TEST_ prefixed values from no-wipe regression test.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Regression file at /app/backend/tests/test_oracle_admin_profile.py can be reused. Note that Oracle sandbox https://erse-dev3.fa.em8.oraclecloud.com currently returns 401 (auth error) — this is handled gracefully by the backend (status='auth_error', no 500) and by the UI (clear error text in oracle-test-result). If future tests need the admin user's actual credentials, they've been overwritten with TEST_ values; reset via the admin's own ProfileSetupModal or directly through admin_save_oracle_profile."
+}

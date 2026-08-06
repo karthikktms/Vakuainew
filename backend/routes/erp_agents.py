@@ -376,22 +376,20 @@ def register(api: APIRouter, db, get_current_user, *,
         await db.oracle_settings.update_one({"_id": "default"}, {"$set": doc}, upsert=True)
         return {"ok": True, "defaults": doc}
 
-    @api.get("/erp-agents/my-profile")
-    async def get_my_profile(user: dict = Depends(get_current_user)):
-        p = await db.user_oracle_profile.find_one({"user_id": user["id"]}, {"_id": 0}) or {}
-        has_password = bool(p.get("oracle_password"))
+    _DA_KEYS = ("business_unit", "ledger", "inventory_org", "subinventory", "asset_book")
+
+    def _profile_out(p: dict) -> dict:
         out = {k: p.get(k, "") for k in DEFAULT_KEYS}
         out["oracle_username"] = p.get("oracle_username", "")
         out["oracle_base_url"] = p.get("oracle_base_url", "")
-        # Effective URL = user override or server-wide env fallback (so users see what's live)
         out["effective_base_url"] = p.get("oracle_base_url") or oracle_base
-        out["has_password"] = has_password
+        out["has_password"] = bool(p.get("oracle_password"))
+        out["data_access"] = p.get("data_access", [])
         out["configured"] = bool(p.get("oracle_username") and (p.get("procurement_bu") or p.get("ledger_name") or p.get("business_unit")))
         return out
 
-    @api.post("/erp-agents/my-profile")
-    async def save_my_profile(body: UserOracleProfileIn, user: dict = Depends(get_current_user)):
-        existing = await db.user_oracle_profile.find_one({"user_id": user["id"]}) or {}
+    async def _save_oracle_profile(target_user_id: str, body: UserOracleProfileIn) -> dict:
+        existing = await db.user_oracle_profile.find_one({"user_id": target_user_id}) or {}
         doc = {k: getattr(body, k) or "" for k in DEFAULT_KEYS}
         doc["oracle_username"] = body.oracle_username or ""
         # Normalise base URL: trim, strip trailing slash, allow blank → fall back to env
@@ -403,12 +401,45 @@ def register(api: APIRouter, db, get_current_user, *,
             doc["oracle_password"] = existing["oracle_password"]
         else:
             doc["oracle_password"] = ""
-        doc["user_id"] = user["id"]
+        if body.data_access is not None:
+            doc["data_access"] = [
+                {k: (getattr(r, k) or "").strip() for k in _DA_KEYS}
+                for r in body.data_access
+                if any((getattr(r, k) or "").strip() for k in _DA_KEYS)
+            ]
+        doc["user_id"] = target_user_id
         doc["updated_at"] = iso(now_utc())
-        await db.user_oracle_profile.update_one({"user_id": user["id"]}, {"$set": doc}, upsert=True)
+        await db.user_oracle_profile.update_one({"user_id": target_user_id}, {"$set": doc}, upsert=True)
         return {"ok": True,
                 "configured": bool(doc["oracle_username"] and (doc["procurement_bu"] or doc["ledger_name"] or doc["business_unit"])),
                 "effective_base_url": url or oracle_base}
+
+    @api.get("/erp-agents/my-profile")
+    async def get_my_profile(user: dict = Depends(get_current_user)):
+        p = await db.user_oracle_profile.find_one({"user_id": user["id"]}, {"_id": 0}) or {}
+        return _profile_out(p)
+
+    @api.post("/erp-agents/my-profile")
+    async def save_my_profile(body: UserOracleProfileIn, user: dict = Depends(get_current_user)):
+        return await _save_oracle_profile(user["id"], body)
+
+    @api.get("/erp-agents/admin/users/{user_id}/oracle-profile")
+    async def admin_get_oracle_profile(user_id: str, user: dict = Depends(get_current_user)):
+        """Read any user's Oracle identity + data access. product_admin only."""
+        _require_product_admin(user)
+        if not await db.users.find_one({"id": user_id}, {"_id": 1}):
+            raise HTTPException(404, "User not found")
+        p = await db.user_oracle_profile.find_one({"user_id": user_id}, {"_id": 0}) or {}
+        return _profile_out(p)
+
+    @api.post("/erp-agents/admin/users/{user_id}/oracle-profile")
+    async def admin_save_oracle_profile(user_id: str, body: UserOracleProfileIn,
+                                        user: dict = Depends(get_current_user)):
+        """Save any user's Oracle identity + data access rows. product_admin only."""
+        _require_product_admin(user)
+        if not await db.users.find_one({"id": user_id}, {"_id": 1}):
+            raise HTTPException(404, "User not found")
+        return await _save_oracle_profile(user_id, body)
 
     @api.post("/erp-agents/test-connection")
     async def test_connection(body: TestConnectionIn, user: dict = Depends(get_current_user)):

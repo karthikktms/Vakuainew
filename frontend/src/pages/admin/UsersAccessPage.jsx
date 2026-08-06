@@ -3,8 +3,9 @@ import api from "@/lib/api";
 import { PageHeader } from "@/components/layout/PageHeader";
 import {
   CheckCircle, Prohibit, ShieldCheck, X, ArrowCounterClockwise,
-  SquaresFour, UserPlus, Trash, MagnifyingGlass, Key, Copy,
+  SquaresFour, UserPlus, Trash, MagnifyingGlass, Key, Copy, Database,
 } from "@phosphor-icons/react";
+import { OracleIdentityPanel } from "@/components/erp/OracleIdentityPanel";
 
 const ROLE_COLOR = {
   product_admin: "border-[#0020C2] bg-blue-50 text-[#0020C2]",
@@ -282,7 +283,7 @@ const UserOverrideDrawer = ({ user, catalog, menuCatalog, onClose, onSaved }) =>
 
   return (
     <div className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-6" onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} className="bg-white text-gray-900 max-w-3xl w-full max-h-[90vh] overflow-y-auto border border-gray-300"
+      <div onClick={(e) => e.stopPropagation()} className="bg-white text-gray-900 max-w-4xl w-full max-h-[90vh] overflow-y-auto border border-gray-300"
         data-testid="user-overrides-drawer">
         <div className="p-6 border-b border-gray-200 flex items-start justify-between">
           <div>
@@ -296,6 +297,15 @@ const UserOverrideDrawer = ({ user, catalog, menuCatalog, onClose, onSaved }) =>
         </div>
 
         <div className="p-6 space-y-6">
+          <div data-testid="user-oracle-section">
+            <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 mb-2 flex items-center gap-1.5">
+              <Database size={12} weight="fill" /> Oracle Identity &amp; Data Access
+            </div>
+            <div className="border border-gray-200 p-4">
+              <OracleIdentityPanel userId={user.id} onSaved={onSaved} />
+            </div>
+          </div>
+
           <div data-testid="user-menus-section">
             <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500 mb-2 flex items-center gap-1.5">
               <SquaresFour size={12} weight="fill" /> Main Menu Access

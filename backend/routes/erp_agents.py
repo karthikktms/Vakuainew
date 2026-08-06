@@ -175,7 +175,8 @@ def register(api: APIRouter, db, get_current_user, *,
                        system_message=system_message).with_model(choice["provider"], choice["id"])
         return await chat.send_message(UserMessage(text=user_text))
 
-    async def llm_parse(cfg: dict, prompt: str, defaults: dict, rag_text: str, tid: str = "") -> dict:
+    async def llm_parse(cfg: dict, prompt: str, defaults: dict, rag_text: str, tid: str = "",
+                        access_sets: dict | None = None) -> dict:
         choice = await _resolve_llm_choice(tid, "parse")
         if not choice.get("api_key"):
             return {"error": "LLM key not configured"}
@@ -203,6 +204,15 @@ def register(api: APIRouter, db, get_current_user, *,
                 "4. Dates MUST be ISO YYYY-MM-DD. Amounts MUST be numbers, not strings.\n"
                 "5. When prior records exist, increment numbering (e.g. if last InvoiceNumber was INV-0007, use INV-0008)."
             )
+            if access_sets:
+                acc_lines = "\n".join(
+                    f"- {c.replace('_', ' ').title()}: {', '.join(sorted(vs))}"
+                    for c, vs in access_sets.items())
+                sys_msg += (
+                    "\n\nUSER DATA ACCESS (STRICT): this user is only authorised for the values below. "
+                    "For any Business Unit / Ledger / Inventory Org / Subinventory / Asset Book field, "
+                    "you MUST use one of these values — never any other:\n" + acc_lines
+                )
             reply = await _llm_send(choice, sys_msg, prompt, f"erp-{agent_key}-{new_id()}")
             m = _re.search(r"\{.*\}", reply, _re.S)
             return _json.loads(m.group(0)) if m else {"raw": reply}
@@ -1348,7 +1358,20 @@ def register(api: APIRouter, db, get_current_user, *,
         if not o_base or not o_user:
             return {"rows": [], "source": "unconfigured", "status": "unconfigured",
                     "message": "Set up your Oracle profile to enable live lookups."}
-        return await _lookup_values(lookup_key, q.strip(), min(limit, 50), tid, o_user, o_pass, o_base)
+        result = await _lookup_values(lookup_key, q.strip(), min(limit, 50), tid, o_user, o_pass, o_base)
+        # Restrict dropdown values to the user's assigned data access rows (if any)
+        cat = {"business_units": "business_unit", "procurement_bus": "business_unit",
+               "ledgers": "ledger", "inventory_orgs": "inventory_org",
+               "subinventories": "subinventory", "asset_books": "asset_book"}.get(lookup_key)
+        if cat:
+            allowed = _access_sets(profile).get(cat)
+            if allowed:
+                low = {a.lower() for a in allowed}
+                result["rows"] = [r for r in result.get("rows", [])
+                                  if str(r.get("value", "")).lower() in low
+                                  or str(r.get("label", "")).lower() in low]
+                result["restricted"] = True
+        return result
 
     @api.get("/erp-agents/recent-values/{field_name}")
     async def get_recent_values(field_name: str, user: dict = Depends(get_current_user)):
@@ -1356,6 +1379,50 @@ def register(api: APIRouter, db, get_current_user, *,
             {"user_id": user["id"], "field_name": field_name}, {"_id": 0},
         )
         return {"items": (doc or {}).get("items", [])[:5]}
+
+    # ---------------- Data access enforcement ----------------
+    _ACCESS_CATEGORIES = ("business_unit", "ledger", "inventory_org", "subinventory", "asset_book")
+
+    def _access_sets(profile: dict) -> dict:
+        """{"business_unit": {...allowed values...}, ...} from the user's data_access rows.
+        A category with no values in any row means: no restriction for that category."""
+        rows = profile.get("data_access") or []
+        out: dict = {}
+        for cat in _ACCESS_CATEGORIES:
+            vals = {str(r.get(cat, "")).strip() for r in rows if str(r.get(cat, "")).strip()}
+            if vals:
+                out[cat] = vals
+        return out
+
+    def _access_category_for_key(key: str) -> Optional[str]:
+        k = key.lower().replace("_", "").replace(" ", "")
+        if "subinventory" in k:
+            return "subinventory"
+        if "businessunit" in k or k in ("buname", "bu") or "procurementbu" in k or "requisitioningbu" in k:
+            return "business_unit"
+        if "ledger" in k:
+            return "ledger"
+        if "booktypecode" in k or "assetbook" in k:
+            return "asset_book"
+        if "organizationcode" in k or "inventoryorganization" in k:
+            return "inventory_org"
+        return None
+
+    def _find_access_violations(payload, sets: dict, path: str = "") -> list:
+        v: list = []
+        if isinstance(payload, dict):
+            for key, val in payload.items():
+                if isinstance(val, (dict, list)):
+                    v.extend(_find_access_violations(val, sets, f"{path}{key}."))
+                elif isinstance(val, str) and val.strip():
+                    cat = _access_category_for_key(key)
+                    if cat and cat in sets and val.strip().lower() not in {a.lower() for a in sets[cat]}:
+                        v.append({"field": f"{path}{key}", "value": val.strip(), "category": cat,
+                                  "allowed": sorted(sets[cat])})
+        elif isinstance(payload, list):
+            for i, item in enumerate(payload):
+                v.extend(_find_access_violations(item, sets, f"{path}[{i}]."))
+        return v
 
     @api.post("/erp-agents/{agent_key}/run")
     async def run_agent(agent_key: str, body: ErpAgentIn, user: dict = Depends(get_current_user)):
@@ -1415,7 +1482,8 @@ def register(api: APIRouter, db, get_current_user, *,
                 merged_prompt = (merged_prompt + "\n\nStructured field values:\n" + extra).strip()
 
         rag_text = await _rag_context(tid, agent_key)
-        parsed = await llm_parse(cfg, merged_prompt, defaults, rag_text, tid=tid)
+        parsed = await llm_parse(cfg, merged_prompt, defaults, rag_text, tid=tid,
+                                 access_sets=_access_sets(profile))
         if "error" in parsed:
             return {"status": "llm_error", "message": parsed["error"], "parsed": parsed}
         # Pass any uploaded attachments through to the Oracle child-attachment step.
@@ -1486,6 +1554,26 @@ def register(api: APIRouter, db, get_current_user, *,
         ``o_base`` is the effective Fusion base URL (per-user override or env fallback).
         """
         base_url = o_base or oracle_base
+        # ---- Data access enforcement: block writes outside the user's assigned rows ----
+        if cfg["method"] != "GET":
+            prof = await db.user_oracle_profile.find_one({"user_id": user.get("id", "")}) or {}
+            sets = _access_sets(prof)
+            violations = _find_access_violations(parsed, sets) if sets else []
+            if violations:
+                first = violations[0]
+                msg = (f"Access denied — '{first['value']}' is outside your assigned "
+                       f"{first['category'].replace('_', ' ')} access. "
+                       f"Allowed: {', '.join(first['allowed'])}.")
+                await db.erp_records.insert_one({
+                    "id": new_id(), "tenant_id": tid, "agent_key": agent_key,
+                    "agent_name": cfg["name"], "method": cfg["method"], "prompt": prompt,
+                    "parsed_payload": parsed, "oracle_status": 0, "oracle_record_id": "",
+                    "oracle_response_preview": "", "summary": f"Blocked by data access: {msg}",
+                    "source": source, "status": "access_denied",
+                    "created_at": iso(now_utc()), "created_by": user.get("email", ""),
+                })
+                return {"status": "access_denied", "message": msg,
+                        "violations": violations, "parsed": parsed}
         url = f"{base_url}{cfg['path']}"
         auth = (o_user, o_pass)
         headers = {"Content-Type": "application/vnd.oracle.adf.resourceitem+json", "Accept": "application/json"}

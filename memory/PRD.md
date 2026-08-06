@@ -821,3 +821,23 @@ RightAngle-inspired CTRM for crude, refined products & biofuels. User confirmed 
 - Test file: /app/backend/tests/test_oracle_admin_profile.py (13 cases). Report iteration_21.json.
 - NOTE: testing agent overwrote admin@digitrans.partners oracle password with TEST value; username and
   defaults restored, but the Oracle password must be re-entered by the user if needed.
+
+### Agent data-access enforcement (DONE, self-tested E2E — Aug 2026)
+- ERP agents now respect user's data_access rows (users with NO rows = unrestricted):
+  1. Hard block in _execute_with_payload (erp_agents.py ~1545): non-GET payloads scanned recursively;
+     BU/ledger/inventory-org/subinventory/asset-book fields matched by key heuristics
+     (_access_category_for_key). Violations → {"status":"access_denied", message with allowed values},
+     blocked BEFORE Oracle call, logged to erp_records with status access_denied. Covers prompt runs,
+     saved-query replays, and schedules (all go through _execute_with_payload).
+  2. LLM steering: llm_parse(access_sets=...) appends "USER DATA ACCESS (STRICT)" section to system prompt.
+  3. Lookup filtering: /api/erp-agents/lookups/{business_units|procurement_bus|ledgers|inventory_orgs|
+     subinventories|asset_books} rows filtered to allowed values; response gains restricted:true.
+- Frontend needs no change: AgentResultPanel renders status + message generically.
+- Verified: forbidden BU run → access_denied; allowed BU run → passes to Oracle; user without rows →
+  unrestricted; lookups restricted flag.
+- GOTCHA (recurring): file-edit tail corruption appeared twice in routes/erp_agents.py (duplicated
+  fragments after final `return _run_due_schedules_impl`). If backend fails with SyntaxError near EOF,
+  truncate after that return. Also inotify watch limit keeps breaking hot reload — always
+  `sudo supervisorctl restart backend/frontend` after edits and verify with ast.parse.
+- NOTE: product@ my-profile oracle_username/data_access were cleared (had TEST_ pollution from testing
+  agent). admin@ oracle password still needs re-entry by user.

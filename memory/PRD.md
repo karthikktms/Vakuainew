@@ -806,3 +806,18 @@ RightAngle-inspired CTRM for crude, refined products & biofuels. User confirmed 
   to user).
 - NOTE: environment inotify watch limit keeps breaking hot reload — restart frontend/backend via
   supervisorctl after edits to be safe.
+
+### Oracle Identity & Data Access in Users & Access (DONE, testing agent 100% — Aug 2026)
+- Manage drawer (/admin/users) now has "Oracle Identity & Data Access" section per user: all identity
+  fields (pod URL + Test, username, password keep-if-blank, procurement BU, BU, legal employer, ledger,
+  currency, country) + multi-row Data Access table (columns: BU | Ledger | Inventory Org | Subinventory
+  | Asset Book), add/remove rows, live Oracle lookup dropdowns with free-text fallback.
+- Backend: user_oracle_profile.data_access list; UserOracleProfileIn.data_access (None ⇒ untouched, so
+  self-service ProfileSetupModal POSTs never wipe rows). New endpoints (product_admin only):
+  GET/POST /api/erp-agents/admin/users/{user_id}/oracle-profile. Helpers _profile_out/_save_oracle_profile.
+- New LOOKUP_CATALOG entries: inventory_orgs (inventoryOrganizations), subinventories (subinventories).
+- New component /app/frontend/src/components/erp/OracleIdentityPanel.jsx (exports OracleIdentityPanel,
+  LookupInput — reusable typeahead).
+- Test file: /app/backend/tests/test_oracle_admin_profile.py (13 cases). Report iteration_21.json.
+- NOTE: testing agent overwrote admin@digitrans.partners oracle password with TEST value; username and
+  defaults restored, but the Oracle password must be re-entered by the user if needed.

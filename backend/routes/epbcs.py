@@ -2516,8 +2516,10 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         async def _exec(name, targs):
             return await _ai_tool(tid, user, name, targs, proposals)
 
-        out = await _ai_run(emergent_key, history, message, _exec, lang=lang)
-        engine = ""
+        from qwen_llm import resolve_qwen_config
+        out = await _ai_run(emergent_key, history, message, _exec, lang=lang,
+                            qwen=await resolve_qwen_config(db))
+        engine = out.get("engine", "")
         if lang == "ar" and out.get("reply"):
             from watsonx_llm import allam_arabic_polish
             ar = await allam_arabic_polish(db, message, out["reply"])

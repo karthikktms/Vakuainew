@@ -848,3 +848,18 @@ RightAngle-inspired CTRM for crude, refined products & biofuels. User confirmed 
   category, field path, allowed-value chips, and "ask your administrator" hint. Generic message line
   suppressed for this status. Verified via Playwright with mocked /run response (real response shape
   verified by curl in the enforcement task).
+
+### Qwen (Alibaba DashScope) for Planning & Budgeting chat (DONE, self-tested E2E — Aug 2026)
+- /app/backend/qwen_llm.py: resolve_qwen_config(db) (decrypts db.llm_settings _id:"qwen" via JWT_SECRET
+  fernet) + qwen_chat_messages (OpenAI-compatible POST {base}/chat/completions, default
+  https://dashscope-intl.aliyuncs.com/compatible-mode/v1, model qwen-turbo).
+- epbcs_ai.run_agent(qwen=cfg): when cfg present, full tool-loop runs on Qwen with local messages array;
+  else falls back to Claude Sonnet 4.6 via emergentintegrations. Returns {reply, engine}. Only the EPBCS
+  chat passes qwen (routes/epbcs.py ai_chat); CAM chat unchanged.
+- Admin endpoints: PUT /api/erp-agents/llm-settings/qwen {api_key?, base_url?, model?} + POST .../qwen/test.
+  GET llm-settings response gains "qwen" status block. UI: QwenCard in LlmSettingsPage under WatsonxCard.
+- Chat messages carry engine:"qwen"; AiAssistant badge generalized (shows ALLaM/Qwen).
+- Verified: no key → Claude fallback (engine ''); fake key → routed to DashScope (proper invalid_api_key
+  401 from Alibaba = endpoint/auth format correct); test endpoint clean 400. Fake key cleared after test.
+- USER ACTION PENDING: paste real DashScope key in LLM Settings → "Planning & Budgeting Chat · Alibaba
+  Qwen" card, then Test connection.

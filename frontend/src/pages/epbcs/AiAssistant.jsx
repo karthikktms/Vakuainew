@@ -120,10 +120,10 @@ const Message = ({ m, idx, base, onDecide, onListen, speech, t }) => (
             {speech.idx === idx && speech.state === "playing" ? t.stop
               : speech.idx === idx && speech.state === "loading" ? t.preparing : t.listen}
           </button>
-          {m.engine === "allam" && (
+          {m.engine && (
             <span data-testid={`ai-engine-badge-${idx}`}
               className="mt-1.5 text-[9px] font-bold uppercase tracking-wider text-[#8a6d2b] border border-[#C8A24B]/50 bg-amber-50 px-1.5 py-0.5 rounded-sm">
-              ALLaM
+              {m.engine === "allam" ? "ALLaM" : m.engine === "qwen" ? "Qwen" : m.engine}
             </span>
           )}
         </div>

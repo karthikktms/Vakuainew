@@ -124,6 +124,12 @@ class WatsonxConfigIn(BaseModel):
     url: Optional[str] = None
 
 
+class QwenConfigIn(BaseModel):
+    api_key: Optional[str] = ""       # blank ⇒ keep existing
+    base_url: Optional[str] = None
+    model: Optional[str] = None
+
+
 class ScheduleIn(BaseModel):
     saved_query_id: str
     cadence: Literal["daily", "weekly", "monthly"]

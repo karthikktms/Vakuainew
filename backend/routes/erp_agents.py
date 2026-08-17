@@ -32,7 +32,7 @@ from erp_agents_models import (  # noqa: F401
     ErpAgentIn, OracleDefaultsIn, UserOracleProfileIn, TestConnectionIn,
     TenantAgentConfigIn, CustomAgentIn, UserAgentOverrideIn,
     UserMenusIn, UserRoleIn, UserPasswordIn, InviteUserIn,
-    LlmChoiceIn, LlmProductSettingsIn, LlmTenantSettingsIn, WatsonxConfigIn, ScheduleIn,
+    LlmChoiceIn, LlmProductSettingsIn, LlmTenantSettingsIn, WatsonxConfigIn, QwenConfigIn, ScheduleIn,
 )
 from erp_agents_helpers import _next_run, _defaults_text  # noqa: F401
 
@@ -840,6 +840,7 @@ def register(api: APIRouter, db, get_current_user, *,
         _require_product_admin(user)
         product = await db.llm_settings.find_one({"_id": "product"}) or {}
         wx = await db.llm_settings.find_one({"_id": "watsonx"}) or {}
+        qw = await db.llm_settings.find_one({"_id": "qwen"}) or {}
         tenants = []
         async for t in db.llm_settings.find({"_id": {"$regex": "^tenant:"}}):
             tenants.append({
@@ -867,7 +868,39 @@ def register(api: APIRouter, db, get_current_user, *,
                 "project_id": wx.get("project_id", ""),
                 "url": wx.get("url", ""),
             },
+            "qwen": {
+                "key_set": bool(qw.get("api_key")),
+                "base_url": qw.get("base_url", ""),
+                "model": qw.get("model", ""),
+            },
         }
+
+    @api.put("/erp-agents/llm-settings/qwen")
+    async def set_qwen_config(body: QwenConfigIn, user: dict = Depends(get_current_user)):
+        """Alibaba Qwen (DashScope) credentials — powers the Planning & Budgeting AI chat."""
+        _require_product_admin(user)
+        update: dict = {"updated_at": iso(now_utc()), "updated_by": user.get("email", "")}
+        if body.api_key:
+            update["api_key"] = enc_secret(body.api_key.strip())
+        if body.base_url is not None:
+            update["base_url"] = body.base_url.strip()
+        if body.model is not None:
+            update["model"] = body.model.strip()
+        await db.llm_settings.update_one({"_id": "qwen"}, {"$set": update}, upsert=True)
+        return {"ok": True}
+
+    @api.post("/erp-agents/llm-settings/qwen/test")
+    async def test_qwen_config(user: dict = Depends(get_current_user)):
+        _require_product_admin(user)
+        from qwen_llm import resolve_qwen_config, qwen_chat_messages
+        cfg = await resolve_qwen_config(db)
+        if not cfg:
+            raise HTTPException(400, "Set the DashScope API key first")
+        try:
+            reply = await qwen_chat_messages(cfg, [{"role": "user", "content": "Reply with exactly: OK"}])
+            return {"ok": True, "reply": (reply or "").strip()[:120], "model": cfg["model"]}
+        except Exception as e:
+            raise HTTPException(400, str(e)[:400])
 
     @api.put("/erp-agents/llm-settings/watsonx")
     async def set_watsonx_config(body: WatsonxConfigIn, user: dict = Depends(get_current_user)):

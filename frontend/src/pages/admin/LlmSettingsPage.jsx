@@ -243,6 +243,97 @@ const WatsonxCard = ({ cfg, onSaved }) => {
   );
 };
 
+const QwenCard = ({ cfg, onSaved }) => {
+  const [apiKey, setApiKey] = useState("");
+  const [baseUrl, setBaseUrl] = useState(cfg?.base_url || "https://dashscope-intl.aliyuncs.com/compatible-mode/v1");
+  const [model, setModel] = useState(cfg?.model || "qwen-turbo");
+  const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [msg, setMsg] = useState(null);
+
+  const save = async () => {
+    setBusy(true); setMsg(null);
+    try {
+      const body = { base_url: baseUrl, model };
+      if (apiKey) body.api_key = apiKey;
+      await api.put("/erp-agents/llm-settings/qwen", body);
+      setApiKey("");
+      setMsg({ ok: true, text: "Saved. Use “Test connection” to verify the key." });
+      await onSaved();
+    } catch (e) { setMsg({ ok: false, text: e?.response?.data?.detail || e.message }); }
+    finally { setBusy(false); }
+  };
+
+  const test = async () => {
+    setTesting(true); setMsg(null);
+    try {
+      const { data } = await api.post("/erp-agents/llm-settings/qwen/test");
+      setMsg({ ok: true, text: `Qwen (${data.model}) responded: “${data.reply}” — connection OK.` });
+    } catch (e) { setMsg({ ok: false, text: e?.response?.data?.detail || e.message }); }
+    finally { setTesting(false); }
+  };
+
+  return (
+    <section className="border border-gray-200 bg-white" data-testid="qwen-config-section">
+      <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+        <div>
+          <div className="text-[10px] tracking-[0.2em] uppercase font-bold text-gray-500">Planning &amp; Budgeting Chat · Alibaba Qwen</div>
+          <h3 className="text-xl font-black tracking-tight mt-0.5">DashScope credentials</h3>
+        </div>
+        <span className={`inline-flex items-center gap-1.5 text-[11px] px-2 py-1 border font-bold ${
+          cfg?.key_set ? "border-emerald-300 bg-emerald-50 text-emerald-700" : "border-gray-300 bg-gray-50 text-gray-500"
+        }`} data-testid="qwen-key-status">
+          {cfg?.key_set ? <><CheckCircle size={11} weight="fill" /> Key configured</> : "Key not set"}
+        </span>
+      </div>
+      <div className="p-6 space-y-4">
+        <div className="text-[11px] text-gray-500 leading-snug">
+          The Planning &amp; Budgeting AI chat runs on <span className="font-bold">Qwen</span> when this key is set
+          (it falls back to the built-in model until then). Get an API key from Alibaba Cloud Model Studio →
+          modelstudio.console.alibabacloud.com → API Keys (Singapore region recommended).
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div>
+            <label className="text-[11px] font-bold uppercase tracking-wider text-gray-600 block mb-1.5">DashScope API Key</label>
+            <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)}
+              placeholder={cfg?.key_set ? "•••••••• (leave blank to keep)" : "sk-…"}
+              data-testid="qwen-api-key"
+              className="w-full border border-gray-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#0020C2]" />
+          </div>
+          <div>
+            <label className="text-[11px] font-bold uppercase tracking-wider text-gray-600 block mb-1.5">Base URL</label>
+            <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)}
+              data-testid="qwen-base-url"
+              className="w-full border border-gray-300 px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-[#0020C2]" />
+          </div>
+          <div>
+            <label className="text-[11px] font-bold uppercase tracking-wider text-gray-600 block mb-1.5">Model</label>
+            <input value={model} onChange={(e) => setModel(e.target.value)}
+              placeholder="qwen-turbo" data-testid="qwen-model"
+              className="w-full border border-gray-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#0020C2]" />
+          </div>
+        </div>
+        {msg && (
+          <div data-testid="qwen-config-msg"
+            className={`text-xs px-3 py-2 border ${msg.ok ? "text-emerald-700 border-emerald-300 bg-emerald-50" : "text-[#DC2626] border-[#DC2626] bg-red-50"}`}>
+            {msg.text}
+          </div>
+        )}
+        <div className="flex gap-2">
+          <button onClick={save} disabled={busy} data-testid="qwen-save"
+            className="bg-[#0020C2] text-white px-4 py-2.5 text-xs font-bold uppercase tracking-wider hover:bg-[#001AA3] disabled:opacity-50">
+            {busy ? "Saving…" : "Save Qwen credentials"}
+          </button>
+          <button onClick={test} disabled={testing || !cfg?.key_set} data-testid="qwen-test"
+            className="border border-[#0020C2] text-[#0020C2] px-4 py-2.5 text-xs font-bold uppercase tracking-wider hover:bg-[#0020C2] hover:text-white disabled:opacity-40 inline-flex items-center gap-1.5">
+            <Lightning size={12} weight="fill" /> {testing ? "Testing…" : "Test connection"}
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+};
+
 export default function LlmSettingsPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -346,6 +437,9 @@ export default function LlmSettingsPage() {
 
         {/* ─── ALLaM / IBM watsonx shared credentials ─── */}
         <WatsonxCard cfg={data.watsonx} onSaved={load} />
+
+        {/* ─── Qwen / DashScope credentials (P&B chat) ─── */}
+        <QwenCard cfg={data.qwen} onSaved={load} />
 
         {/* ─── Tenant overrides ─── */}
         <section className="border border-gray-200 bg-white" data-testid="tenant-llm-section">

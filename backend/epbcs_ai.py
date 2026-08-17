@@ -112,21 +112,41 @@ def _history_text(history: list[dict]) -> str:
 
 
 async def run_agent(api_key: str, history: list[dict], message: str, tool_executor,
-                    system_prompt: str | None = None, lang: str = "en") -> dict:
-    """tool_executor: async (name, args) -> dict. Returns {reply}."""
-    from emergentintegrations.llm.chat import LlmChat, UserMessage
+                    system_prompt: str | None = None, lang: str = "en",
+                    qwen: dict | None = None) -> dict:
+    """tool_executor: async (name, args) -> dict. Returns {reply, engine}."""
     sys_msg = ((system_prompt or SYSTEM_PROMPT)
                + (ARABIC_ADDON if lang == "ar" else "")
                + "\n\nCONVERSATION SO FAR:\n" + _history_text(history))
-    chat = LlmChat(api_key=api_key, session_id=f"epbcs-ai-{uuid.uuid4()}",
-                   system_message=sys_msg).with_model(*MODEL)
+    if qwen and qwen.get("api_key"):
+        from qwen_llm import qwen_chat_messages
+        messages = [{"role": "system", "content": sys_msg}]
+
+        async def _send(text: str) -> str:
+            messages.append({"role": "user", "content": text})
+            reply = await qwen_chat_messages(qwen, messages)
+            messages.append({"role": "assistant", "content": reply})
+            return reply
+        engine = "qwen"
+    else:
+        from emergentintegrations.llm.chat import LlmChat, UserMessage
+        chat = LlmChat(api_key=api_key, session_id=f"epbcs-ai-{uuid.uuid4()}",
+                       system_message=sys_msg).with_model(*MODEL)
+
+        async def _send(text: str) -> str:
+            return str(await chat.send_message(UserMessage(text=text)))
+        engine = ""
+
     out_msg = message
     for _ in range(MAX_TURNS):
-        reply = await chat.send_message(UserMessage(text=out_msg))
-        data = _extract_json(str(reply))
+        try:
+            reply = await _send(out_msg)
+        except Exception as e:
+            return {"reply": f"The AI model request failed: {e}"[:500], "engine": engine}
+        data = _extract_json(reply)
         action = data.get("action")
         if action == "final":
-            return {"reply": str(data.get("reply", "")).strip()[:4000] or "Done."}
+            return {"reply": str(data.get("reply", "")).strip()[:4000] or "Done.", "engine": engine}
         if action == "tool":
             name, args = str(data.get("tool", "")), data.get("args") or {}
             try:
@@ -137,6 +157,8 @@ async def run_agent(api_key: str, history: list[dict], message: str, tool_execut
                        + json.dumps(result, default=str)[:14000]
                        + "\n\nContinue. Respond with ONLY one JSON object.")
             continue
-        text = str(reply).strip()
-        return {"reply": text[:4000] if text else "Sorry — I could not process that. Please rephrase."}
-    return {"reply": "I reached my tool-call limit for this question. Please ask something more specific."}
+        text = reply.strip()
+        return {"reply": text[:4000] if text else "Sorry — I could not process that. Please rephrase.",
+                "engine": engine}
+    return {"reply": "I reached my tool-call limit for this question. Please ask something more specific.",
+            "engine": engine}

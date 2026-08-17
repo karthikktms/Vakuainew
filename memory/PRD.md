@@ -863,3 +863,5 @@ RightAngle-inspired CTRM for crude, refined products & biofuels. User confirmed 
   401 from Alibaba = endpoint/auth format correct); test endpoint clean 400. Fake key cleared after test.
 - USER ACTION PENDING: paste real DashScope key in LLM Settings → "Planning & Budgeting Chat · Alibaba
   Qwen" card, then Test connection.
+- UPDATE Aug 2026: user supplied real DashScope key (saved encrypted in db.llm_settings _id:"qwen").
+  Test connection OK; live P&B chat verified on Qwen incl. multi-turn session memory (engine:"qwen").

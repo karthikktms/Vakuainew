@@ -31,6 +31,7 @@ DIM_SHEETS = {
                                             "CIP Cost Account": "cip_cost_account"}),
     "grade":          ("Grades",           {}),
     "position":       ("Positions",        {}),
+    "product":        ("Products",         {}),
 }
 SHEET_TO_DIM = {name.lower(): dt for dt, (name, _) in DIM_SHEETS.items()}
 
@@ -46,6 +47,7 @@ _SAMPLES = {
     "asset_category": ["VEH", "Vehicles", 60, "70100", "15100", "15900", "15500"],
     "grade":          ["G9", "New Grade"],
     "position":       ["P9", "New Position"],
+    "product":        ["PROD99", "New Product"],
 }
 
 

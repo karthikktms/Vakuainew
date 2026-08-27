@@ -384,7 +384,8 @@ export default function AppLayout({ children }) {
                       ["masters", "Dimension Masters"], ["cycle", "Budget Cycle"],
                       ["matrix", "Role Matrix"], ["users", "User Access"], ["import", "Data Import"]]],
                     ["revenue", "Revenue Budgeting", TrendUp, [
-                      ["other", "Other Revenue"], ["driver", "Driver Based"], ["contract", "Contract Based"]]],
+                      ["other", "Other Revenue"], ["driver", "Driver Based"], ["contract", "Contract Based"],
+                      ["product", "Product Based"], ["hosp1", "Hospitality (CY Forecast)"], ["hosp2", "Hospitality (Budget Year)"]]],
                     ["opex", "OpEx Budgeting", Coins, [
                       ["contract", "Contract Based"], ["driver", "Driver Based"], ["other", "Other Expenses"]]],
                     ["capex", "CapEx & Depreciation", BuildingsIcon, [
@@ -394,7 +395,8 @@ export default function AppLayout({ children }) {
                       ["existing", "Existing Employees"], ["hires", "New Hires"],
                       ["scales", "Pay Scales"], ["review", "Review"]]],
                     ["financials", "Budgeted Financials", Files, [
-                      ["income", "Income Statement"], ["balance", "Balance Sheet"], ["approvals", "Approval Workflow"], ["workflow", "Workflow Setup"]]],
+                      ["income", "Income Statement"], ["balance", "Balance Sheet"], ["approvals", "Approval Workflow"],
+                      ["workflow", "Workflow Setup"], ["sla", "SLA & Notifications"]]],
                     ["dashboards", "Dashboards", SquaresFour, []],
                   ].map(([key, label, Icon, subs]) => {
                     const sectionActive = pathname === `/planning/${key}` || pathname.startsWith(`/planning/${key}/`);

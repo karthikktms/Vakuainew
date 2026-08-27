@@ -23,11 +23,12 @@ const TITLES = {
 
 const SUB_TITLES = {
   setup: { masters: "Dimension Masters", cycle: "Budget Cycle", matrix: "Role Matrix", users: "User Access", import: "Data Import" },
-  revenue: { other: "Other Revenue", driver: "Driver Based", contract: "Contract Based" },
+  revenue: { other: "Other Revenue", driver: "Driver Based", contract: "Contract Based",
+             product: "Product Based", hosp1: "Hospitality (CY Forecast)", hosp2: "Hospitality (Budget Year)" },
   opex: { contract: "Contract Based", driver: "Driver Based", other: "Other Expenses" },
   capex: { wbs: "WBS Projects", planning: "Capital Planning", assets: "Non-Project", combos: "Valid Combinations", review: "Review" },
   workforce: { existing: "Existing Employees", hires: "New Hires", scales: "Pay Scales", review: "Review" },
-  financials: { income: "Income Statement", balance: "Balance Sheet", approvals: "Approval Workflow", workflow: "Workflow Setup" },
+  financials: { income: "Income Statement", balance: "Balance Sheet", approvals: "Approval Workflow", workflow: "Workflow Setup", sla: "SLA & Notifications" },
 };
 
 const SUBTITLES = {

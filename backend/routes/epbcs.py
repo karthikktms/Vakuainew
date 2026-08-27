@@ -10,7 +10,7 @@ Collections (all tenant-tagged):
   epbcs_role_matrix  — one doc per tenant: role -> form -> permission
   epbcs_user_roles   — per-user EPBCS role assignment
 """
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import base64
 import io
 import re
@@ -24,6 +24,8 @@ from epbcs_excel import wb_income_statement, wb_grid, wb_capex_review
 from epbcs_calc import (month_range, compute_series, eval_formula,
                         even_spread, demo_actual, depreciation_series,
                         BASELINES, FC_BASELINES)
+from epbcs_hospitality import (ROW_DEFS as HOSP_ROW_DEFS, GROUP_LABELS as HOSP_GROUP_LABELS,
+                               is_hosp_manual, compute_hospitality, demo_seed_hospitality)
 
 
 def _tid(user: dict) -> str:
@@ -37,7 +39,7 @@ def _iso_now() -> str:
 
 DIM_TYPES = [
     "entity", "division", "cost_centre", "account", "currency",
-    "scenario", "version", "driver", "asset_category", "grade", "position",
+    "scenario", "version", "driver", "asset_category", "grade", "position", "product",
 ]
 
 ROLES = ["admin", "preparer", "alt_preparer", "reviewer", "viewer"]
@@ -57,6 +59,9 @@ FORMS = [
     {"key": "revenue_other",           "label": "Other Revenue Budgeting",                 "phase": 2, "section": "revenue",   "kind": "input"},
     {"key": "revenue_driver",          "label": "Driver Based Revenue Budgeting",          "phase": 2, "section": "revenue",   "kind": "input"},
     {"key": "revenue_contract",        "label": "Contract Based Revenue Budgeting",        "phase": 2, "section": "revenue",   "kind": "input"},
+    {"key": "revenue_product",         "label": "Product Based Revenue Budgeting",         "phase": 2, "section": "revenue",   "kind": "input"},
+    {"key": "revenue_hosp_form1",      "label": "Hospitality Revenue — CY Forecast",       "phase": 2, "section": "revenue",   "kind": "input"},
+    {"key": "revenue_hosp_form2",      "label": "Hospitality Revenue — Budget Year",       "phase": 2, "section": "revenue",   "kind": "input"},
     {"key": "opex_contract",           "label": "Contract Based Expenses",                 "phase": 2, "section": "opex",      "kind": "input"},
     {"key": "opex_driver",             "label": "Driver Based Expense Budgeting",          "phase": 2, "section": "opex",      "kind": "input"},
     {"key": "opex_other",              "label": "Other Expenses Budgeting",                "phase": 2, "section": "opex",      "kind": "input"},
@@ -125,6 +130,7 @@ DEMO_DIMENSIONS = [
     {"dim_type": "account", "code": "40100", "name": "Product Sales Revenue", "attrs": {"account_type": "Revenue", "budget_method": "driver", "driver_formula": "DRV01 * DRV02"}},
     {"dim_type": "account", "code": "40200", "name": "Service Fee Income", "attrs": {"account_type": "Revenue", "budget_method": "driver", "driver_formula": "DRV03 * DRV04"}},
     {"dim_type": "account", "code": "40300", "name": "Contract Revenue", "attrs": {"account_type": "Revenue", "budget_method": "contract"}},
+    {"dim_type": "account", "code": "40150", "name": "Product Sales Revenue (SKU)", "attrs": {"account_type": "Revenue", "budget_method": "product"}},
     {"dim_type": "account", "code": "40900", "name": "Other Income", "attrs": {"account_type": "Revenue", "budget_method": "other"}},
     {"dim_type": "account", "code": "50100", "name": "Training Expenses", "attrs": {"account_type": "Expense", "budget_method": "driver", "driver_formula": "DRV05 * DRV06"}},
     {"dim_type": "account", "code": "50200", "name": "ATM Maintenance Cost", "attrs": {"account_type": "Expense", "budget_method": "driver", "driver_formula": "DRV07 * DRV08"}},
@@ -173,6 +179,13 @@ DEMO_DIMENSIONS = [
     {"dim_type": "position", "code": "P01", "name": "Financial Analyst"},
     {"dim_type": "position", "code": "P02", "name": "Relationship Manager"},
     {"dim_type": "position", "code": "P03", "name": "Branch Manager"},
+    # products (SKU-level revenue budgeting)
+    {"dim_type": "product", "code": "PROD01", "name": "Cloud Suite License"},
+    {"dim_type": "product", "code": "PROD02", "name": "Analytics Add-on"},
+    {"dim_type": "product", "code": "PROD03", "name": "Premium Support Plan"},
+    # hospitality demo entity/division
+    {"dim_type": "entity", "code": "E300", "name": "Vaku Hospitality Group", "attrs": {"base_currency": "AED"}},
+    {"dim_type": "division", "code": "D40", "name": "Hospitality"},
 ]
 
 
@@ -273,7 +286,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
     DIM_LABELS = {"entity": "Entities", "division": "Divisions", "cost_centre": "Cost Centres",
                   "account": "Accounts", "currency": "Currencies", "scenario": "Scenarios",
                   "version": "Versions", "driver": "Drivers", "asset_category": "Asset Categories",
-                  "grade": "Grades", "position": "Positions"}
+                  "grade": "Grades", "position": "Positions", "product": "Products"}
 
     async def _dim_referenced(tid: str, dim_type: str, code: str) -> str:
         """Return a human label of where this member is referenced, or ''."""
@@ -452,7 +465,11 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         role = await _get_role(user)
         saved = await db.epbcs_role_matrix.find_one({"tenant_id": _tid(user)})
         matrix = (saved or {}).get("matrix") or _default_matrix()
-        return matrix.get(role, {}).get(form, "none")
+        row = matrix.get(role, {})
+        if form in row:
+            return row[form]
+        # form was added after this tenant's matrix was saved — fall back to the default
+        return _default_matrix().get(role, {}).get(form, "none")
 
     async def _cycle(tid: str) -> dict:
         s = await db.epbcs_settings.find_one({"tenant_id": tid}) or {}
@@ -493,6 +510,13 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
     @api.post("/epbcs/budget-grid")
     async def budget_grid(body: dict = Body(...), user: dict = Depends(get_current_user)):
         form = body.get("form", "")
+        if form == "revenue_product":
+            perm = await _perm(user, form)
+            if perm == "none":
+                raise HTTPException(403, "No access to this form")
+            grid = await _compute_product_grid(_tid(user), body.get("pov") or {})
+            grid["perm"] = perm
+            return grid
         if form not in GRID_FORMS:
             raise HTTPException(400, f"form must be one of {list(GRID_FORMS)}")
         perm = await _perm(user, form)
@@ -501,6 +525,46 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         grid = await _compute_grid(_tid(user), form, body.get("pov") or {})
         grid["perm"] = perm
         return grid
+
+    async def _compute_product_grid(tid: str, pov: dict) -> dict:
+        cyc = await _cycle(tid)
+        products = await db.epbcs_dimensions.find(
+            {"tenant_id": tid, "dim_type": "product"}, {"_id": 0}).to_list(1000)
+        pk = _pov_key(pov)
+        lines = {}
+        async for l in db.epbcs_budget_lines.find({"tenant_id": tid, "form": "revenue_product", "pov_key": pk}):
+            lines[l["code"]] = l
+        codes = []
+        for p in products:
+            codes += [f"{p['code']}_QTY", f"{p['code']}_PRICE"]
+        actuals = await _actuals_map(tid, pov.get("entity", ""), codes)
+        rows = []
+        for p in products:
+            qty_code, price_code, rev_code = f"{p['code']}_QTY", f"{p['code']}_PRICE", f"{p['code']}_REV"
+            qty_line, price_line = lines.get(qty_code, {}), lines.get(price_code, {})
+            qty_series = compute_series(
+                method=qty_line.get("method", "manual"), stored=qty_line.get("values", {}),
+                actuals=actuals.get(qty_code, {}), months=cyc["months"],
+                actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"], **_calc_cfg(qty_line))
+            price_series = compute_series(
+                method=price_line.get("method", "manual"), stored=price_line.get("values", {}),
+                actuals=actuals.get(price_code, {}), months=cyc["months"],
+                actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"], **_calc_cfg(price_line))
+            rev_series = {m: round(qty_series.get(m, 0) * price_series.get(m, 0), 2) for m in cyc["months"]}
+            rows.append({"code": qty_code, "name": f"{p['name']} — Quantity", "row_type": "driver",
+                        "unit": "qty", "derived": False, "method": qty_line.get("method", "manual"),
+                        **_row_cfg(qty_line), "values": qty_series})
+            rows.append({"code": price_code, "name": f"{p['name']} — Unit Price", "row_type": "driver",
+                        "unit": "amount", "derived": False, "method": price_line.get("method", "manual"),
+                        **_row_cfg(price_line), "values": price_series})
+            rows.append({"code": rev_code, "name": f"{p['name']} — Revenue (Qty × Price)", "row_type": "account",
+                        "derived": True, "formula": f"{qty_code} * {price_code}", "method": "calculated",
+                        "baseline_fc": "prior_month", "increment_fc": 0,
+                        "baseline_bud": "prior_month", "increment_bud": 0, "values": rev_series})
+        has_actuals = any(actuals.get(c) for c in codes)
+        return {"months": cyc["months"], "actuals_through": cyc["actuals_through"], "cy_year": cyc["cy_year"],
+               "rows": rows, "has_actuals": has_actuals,
+               "baselines_fc": list(FC_BASELINES), "baselines_bud": list(BASELINES)}
 
     async def _compute_grid(tid: str, form: str, pov: dict) -> dict:
         cyc = await _cycle(tid)
@@ -564,7 +628,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
     @api.post("/epbcs/budget-line")
     async def save_budget_line(body: dict = Body(...), user: dict = Depends(get_current_user)):
         form = body.get("form", "")
-        if form not in GRID_FORMS:
+        if form != "revenue_product" and form not in GRID_FORMS:
             raise HTTPException(400, "invalid form")
         if await _perm(user, form) not in ("input", "full"):
             raise HTTPException(403, "Input permission required for this form")
@@ -583,6 +647,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         code = body.get("code", "")
         if not code:
             raise HTTPException(400, "code required")
+        if form == "revenue_product" and not (code.endswith("_QTY") or code.endswith("_PRICE")):
+            raise HTTPException(400, "This row is calculated (Qty × Price) and cannot be edited directly")
         update = {
             "tenant_id": tid, "form": form, "pov_key": pk, "pov": pov,
             "code": code, "row_type": body.get("row_type", "account"),
@@ -609,6 +675,106 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             {"tenant_id": tid, "form": form, "pov_key": pk, "code": code},
             {"$set": update, "$setOnInsert": {"id": new_id()}}, upsert=True)
         return {"ok": True}
+
+    # ===== Hospitality Revenue Budgeting (Form I: CY Forecast, Form II: Budget Year) ====
+    HOSP_FORMS = ("revenue_hosp_form1", "revenue_hosp_form2")
+    HOSP_POV_KEYS = ("entity", "division", "currency")
+
+    def _hosp_pk(pov: dict) -> str:
+        return "|".join((pov.get(k) or "") for k in HOSP_POV_KEYS)
+
+    async def _hosp_years(tid: str) -> dict:
+        cyc = await _cycle(tid)
+        cy = cyc["cy_year"]
+        return {"py": cy - 1, "cy": cy, "by": cy + 1, "actuals_through": cyc["actuals_through"]}
+
+    async def _compute_hosp_grid(tid: str, form: str, pov: dict) -> dict:
+        yrs = await _hosp_years(tid)
+        py_months = month_range(f"{yrs['py']}-01", f"{yrs['py']}-12")
+        cy_months = month_range(f"{yrs['cy']}-01", f"{yrs['cy']}-12")
+        by_months = month_range(f"{yrs['by']}-01", f"{yrs['by']}-12")
+        all_months = py_months + cy_months + by_months
+        pk = _hosp_pk(pov)
+        stored = {}
+        async for l in db.epbcs_hospitality_lines.find({"tenant_id": tid, "pov_key": pk}):
+            stored.setdefault(l["code"], {})[l["month"]] = l["value"]
+        values = compute_hospitality(stored=stored, months=all_months,
+                                     py_year=yrs["py"], cy_year=yrs["cy"], by_year=yrs["by"],
+                                     actuals_through=yrs["actuals_through"])
+        display_months = cy_months if form == "revenue_hosp_form1" else all_months
+        groups = []
+        for g_key, g_label in HOSP_GROUP_LABELS.items():
+            rows = []
+            for r in HOSP_ROW_DEFS:
+                if r["group"] != g_key:
+                    continue
+                manual_months = [m for m in display_months if is_hosp_manual(r, m, yrs)]
+                rows.append({"code": r["code"], "label": r["label"], "unit": r.get("unit", ""),
+                            "kind": r["kind"], "manual_months": manual_months,
+                            "values": {m: values[r["code"]].get(m, 0) for m in display_months}})
+            groups.append({"key": g_key, "label": g_label, "rows": rows})
+        return {"months": display_months, "actuals_through": yrs["actuals_through"],
+               "py_year": yrs["py"], "cy_year": yrs["cy"], "by_year": yrs["by"], "groups": groups}
+
+    @api.post("/epbcs/hospitality/grid")
+    async def hospitality_grid(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        form = body.get("form", "revenue_hosp_form1")
+        if form not in HOSP_FORMS:
+            raise HTTPException(400, f"form must be one of {HOSP_FORMS}")
+        perm = await _perm(user, form)
+        if perm == "none":
+            raise HTTPException(403, "No access to this form")
+        grid = await _compute_hosp_grid(_tid(user), form, body.get("pov") or {})
+        grid["perm"] = perm
+        return grid
+
+    @api.post("/epbcs/hospitality/line")
+    async def save_hospitality_line(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        form = body.get("form", "revenue_hosp_form1")
+        if form not in HOSP_FORMS:
+            raise HTTPException(400, f"form must be one of {HOSP_FORMS}")
+        if await _perm(user, form) not in ("input", "full"):
+            raise HTTPException(403, "Input permission required for this form")
+        tid = _tid(user)
+        pov = body.get("pov") or {}
+        await _assert_unlocked(tid, "revenue", pov, user)
+        code, month = body.get("code", ""), body.get("month", "")
+        row = next((r for r in HOSP_ROW_DEFS if r["code"] == code), None)
+        if not row or row["kind"] == "derived":
+            raise HTTPException(400, "Invalid or non-editable row code")
+        yrs = await _hosp_years(tid)
+        if not is_hosp_manual(row, month, yrs):
+            raise HTTPException(400, f"{month} is auto-calculated for this row and cannot be edited")
+        try:
+            value = float(body.get("value", 0) or 0)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Value must be a number")
+        if value < 0:
+            raise HTTPException(400, "Value must be a positive number")
+        pk = _hosp_pk(pov)
+        await db.epbcs_hospitality_lines.update_one(
+            {"tenant_id": tid, "pov_key": pk, "code": code, "month": month},
+            {"$set": {"tenant_id": tid, "pov_key": pk, "pov": pov, "code": code, "month": month,
+                      "value": value, "updated_at": _iso_now(), "updated_by": user.get("email", "")},
+             "$setOnInsert": {"id": new_id()}}, upsert=True)
+        return {"ok": True}
+
+    @api.post("/epbcs/hospitality/seed-demo")
+    async def seed_hospitality_demo(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        await _require_admin(user)
+        tid = _tid(user)
+        pov = body.get("pov") or {}
+        yrs = await _hosp_years(tid)
+        pk = _hosp_pk(pov)
+        rows = demo_seed_hospitality(yrs)
+        for code, month, value in rows:
+            await db.epbcs_hospitality_lines.update_one(
+                {"tenant_id": tid, "pov_key": pk, "code": code, "month": month},
+                {"$set": {"tenant_id": tid, "pov_key": pk, "pov": pov, "code": code, "month": month,
+                          "value": value, "updated_at": _iso_now(), "updated_by": user.get("email", "")},
+                 "$setOnInsert": {"id": new_id()}}, upsert=True)
+        return {"ok": True, "seeded": len(rows)}
+
 
     # ---- Excel import (Phase E) ---------------------------------------------
     from epbcs_upload import (build_masters_template, build_budget_template,
@@ -950,6 +1116,24 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             raise HTTPException(403, "Input permission required")
         await db.epbcs_projects.delete_one({"id": pid, "tenant_id": _tid(user)})
         return {"ok": True}
+
+    @api.post("/epbcs/projects/bulk-status")
+    async def bulk_project_status(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        perm = await _perm(user, "capex_wbs")
+        if perm != "full" and await _get_role(user) != "admin":
+            raise HTTPException(403, "Only an EPBCS admin (or full access) can approve / hold projects")
+        status = body.get("status", "")
+        if status not in ("approved", "on_hold"):
+            raise HTTPException(400, "status must be approved or on_hold")
+        ids = body.get("project_ids") or []
+        if not ids:
+            raise HTTPException(400, "project_ids required")
+        tid = _tid(user)
+        result = await db.epbcs_projects.update_many(
+            {"tenant_id": tid, "id": {"$in": ids}},
+            {"$set": {"wbs_status": status, "wbs_status_at": _iso_now(), "wbs_status_by": user.get("email", "")}})
+        return {"ok": True, "updated": result.modified_count, "status": status}
+
 
     @api.post("/epbcs/projects/{pid}/tasks")
     async def upsert_task(pid: str, body: dict = Body(...), user: dict = Depends(get_current_user)):
@@ -1493,6 +1677,27 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
 
     # ===== Phase 5: Financial statements, approvals, dashboards ==============
     APPROVAL_SECTIONS = ["revenue", "opex", "capex", "workforce", "financials"]
+    SLA_STATUSES = ["first_pass", "awaiting_clarification", "under_review"]
+
+    def _add_business_days(start_iso: str, days: int, weekdays_only: bool) -> str:
+        d = date.fromisoformat(start_iso[:10])
+        if not weekdays_only:
+            from datetime import timedelta
+            return (d + timedelta(days=days)).isoformat()
+        from datetime import timedelta
+        added = 0
+        while added < days:
+            d += timedelta(days=1)
+            if d.weekday() < 5:
+                added += 1
+        return d.isoformat()
+
+    async def _due_date_for(tid: str, status: str, from_iso: str) -> str | None:
+        if status not in SLA_STATUSES:
+            return None
+        sla = await db.epbcs_sla_settings.find_one({"tenant_id": tid}) or {}
+        rule = (sla.get("rules") or {}).get(status) or {"sla_days": 3}
+        return _add_business_days(from_iso, int(rule.get("sla_days", 3)), bool(sla.get("weekdays_only", True)))
 
     async def _assert_unlocked(tid: str, section: str, pov: dict, user: dict | None = None):
         pk = _capex_pk(pov)
@@ -1613,6 +1818,30 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                     actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"],
                     **_calc_cfg(l))
                 _add(code, {m: series.get(m, 0) for m in plannable})
+
+        # product-based revenue (SKU-level qty × price) rolled up into account 40150
+        prod_lines = [l async for l in db.epbcs_budget_lines.find({"tenant_id": tid, "form": "revenue_product"})
+                      if _match(l.get("pov", {}))]
+        if prod_lines:
+            prod_groups = {}
+            for l in prod_lines:
+                prod_groups.setdefault(l["pov_key"], []).append(l)
+            for _pk, grp in prod_groups.items():
+                qty_by_prod, price_by_prod = {}, {}
+                for l in grp:
+                    if "_" not in l["code"]:
+                        continue
+                    base_code, suffix = l["code"].rsplit("_", 1)
+                    if suffix not in ("QTY", "PRICE"):
+                        continue
+                    series = compute_series(
+                        method=l.get("method", "manual"), stored=l.get("values", {}),
+                        actuals={}, months=months, actuals_through=cyc["actuals_through"],
+                        cy_year=cyc["cy_year"], **_calc_cfg(l))
+                    (qty_by_prod if suffix == "QTY" else price_by_prod)[base_code] = series
+                for base_code, qty_series in qty_by_prod.items():
+                    price_series = price_by_prod.get(base_code, {})
+                    _add("40150", {m: round(qty_series.get(m, 0) * price_series.get(m, 0), 2) for m in plannable})
 
         # contracts → account allocations
         async for c in db.epbcs_contracts.find(
@@ -1780,6 +2009,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         saved = {a["section"]: a async for a in
                  db.epbcs_approvals.find({"tenant_id": tid, "pov_key": pk}, {"_id": 0})}
         role = await _get_role(user)
+        today = date.today().isoformat()
         out = []
         for s in APPROVAL_SECTIONS:
             a = saved.get(s) or {"section": s, "status": "draft", "owner": "",
@@ -1790,8 +2020,106 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             a["assignment"] = ({"owner": assign.get("owner", ""),
                                 "alt_owner": assign.get("alt_owner", ""),
                                 "reviewer": assign.get("reviewer", "")} if assign else None)
+            a["due_date"] = a.get("due_date")
+            a["overdue"] = bool(a.get("due_date")) and a["due_date"] < today and a["status"] in SLA_STATUSES
             out.append(a)
         return {"role": role, "email": user.get("email", ""), "approvals": out}
+
+    # ---- SLA & Notification setup + Budget Process SLA setup ----------------
+    @api.get("/epbcs/sla-settings")
+    async def get_sla_settings(user: dict = Depends(get_current_user)):
+        doc = await db.epbcs_sla_settings.find_one({"tenant_id": _tid(user)}, {"_id": 0})
+        return doc or {"tenant_id": _tid(user), "weekdays_only": True,
+                       "rules": {s: {"sla_days": 3, "remind_before_days": 1} for s in SLA_STATUSES},
+                       "is_default": True}
+
+    @api.post("/epbcs/sla-settings")
+    async def save_sla_settings(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        await _require_admin(user)
+        rules_in = body.get("rules") or {}
+        clean = {}
+        for s in SLA_STATUSES:
+            r = rules_in.get(s) or {}
+            try:
+                days = max(1, int(r.get("sla_days", 3)))
+                remind = max(0, int(r.get("remind_before_days", 1)))
+            except (TypeError, ValueError):
+                raise HTTPException(400, f"Invalid SLA values for status '{s}'")
+            clean[s] = {"sla_days": days, "remind_before_days": remind}
+        doc = {"tenant_id": _tid(user), "weekdays_only": bool(body.get("weekdays_only", True)),
+               "rules": clean, "updated_at": _iso_now(), "updated_by": user.get("email", "")}
+        await db.epbcs_sla_settings.update_one({"tenant_id": _tid(user)}, {"$set": doc}, upsert=True)
+        return doc
+
+    @api.get("/epbcs/budget-processes")
+    async def list_budget_processes(user: dict = Depends(get_current_user)):
+        return await db.epbcs_budget_processes.find(
+            {"tenant_id": _tid(user)}, {"_id": 0}).sort("start_date", -1).to_list(500)
+
+    @api.post("/epbcs/budget-processes")
+    async def upsert_budget_process(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        await _require_admin(user)
+        name, start_date = (body.get("name") or "").strip(), (body.get("start_date") or "").strip()
+        if not name or not start_date:
+            raise HTTPException(400, "name and start_date are required")
+        tid = _tid(user)
+        doc = {"tenant_id": tid, "id": body.get("id") or new_id(), "name": name, "start_date": start_date,
+               "workflow_ids": body.get("workflow_ids") or [],
+               "updated_at": _iso_now(), "updated_by": user.get("email", "")}
+        await db.epbcs_budget_processes.update_one({"id": doc["id"], "tenant_id": tid}, {"$set": doc}, upsert=True)
+        return doc
+
+    @api.delete("/epbcs/budget-processes/{pid}")
+    async def delete_budget_process(pid: str, user: dict = Depends(get_current_user)):
+        await _require_admin(user)
+        await db.epbcs_budget_processes.delete_one({"id": pid, "tenant_id": _tid(user)})
+        return {"ok": True}
+
+    async def _epbcs_sla_tick_impl():
+        """Reminder (approaching due date) + escalation (overdue) emails. Ticked every 5 min."""
+        if not smtp_configured():
+            return
+        today_iso = date.today().isoformat()
+        async for doc in db.epbcs_approvals.find(
+                {"due_date": {"$nin": [None, ""]}, "status": {"$in": SLA_STATUSES}}):
+            due = doc.get("due_date")
+            tid = doc["tenant_id"]
+            sla = await db.epbcs_sla_settings.find_one({"tenant_id": tid}) or {}
+            rule = (sla.get("rules") or {}).get(doc["status"], {})
+            remind_before = int(rule.get("remind_before_days", 1))
+            days_left = (date.fromisoformat(due) - date.fromisoformat(today_iso)).days
+            if doc["status"] == "awaiting_clarification":
+                recipients = [doc.get("clarification_assignee", "")]
+            elif doc["status"] == "under_review":
+                assign = await _assignment(tid, doc["section"], doc.get("pov", {}))
+                recipients = [assign["reviewer"]] if assign and assign.get("reviewer") else []
+            else:
+                recipients = [doc.get("owner", "")]
+            recipients = sorted({r for r in recipients if r})
+            if not recipients:
+                continue
+            label = SECTION_LABELS.get(doc["section"], doc["section"])
+            pov_str = " · ".join(f"{k.title()}: {v}" for k, v in (doc.get("pov") or {}).items() if v)
+            if days_left < 0 and doc.get("escalated_on") != today_iso:
+                subject = f"[Vaku Planning] OVERDUE — {label}"
+                html = (f"<p>The <b>{label}</b> for POV {pov_str} is now <b>overdue</b> "
+                        f"(was due {due}). Please action it immediately.</p>")
+                for r in recipients:
+                    await send_email(r, subject, html)
+                await db.epbcs_approvals.update_one({"_id": doc["_id"]}, {"$set": {"escalated_on": today_iso}})
+            elif 0 <= days_left <= remind_before and doc.get("reminded_on") != today_iso:
+                subject = f"[Vaku Planning] Reminder — {label} due {due}"
+                html = (f"<p>The <b>{label}</b> for POV {pov_str} is due on <b>{due}</b> "
+                        f"({days_left} day(s) left).</p>")
+                for r in recipients:
+                    await send_email(r, subject, html)
+                await db.epbcs_approvals.update_one({"_id": doc["_id"]}, {"$set": {"reminded_on": today_iso}})
+
+    @api.post("/epbcs/sla-tick-now")
+    async def sla_tick_now(user: dict = Depends(get_current_user)):
+        await _require_admin(user)
+        await _epbcs_sla_tick_impl()
+        return {"ok": True}
 
     SECTION_LABELS = {"revenue": "Revenue Budget", "opex": "OpEx Budget",
                       "capex": "CapEx Budget", "workforce": "Workforce Budget",
@@ -2038,6 +2366,12 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         else:
             raise HTTPException(400, "action must be one of take_ownership, clarify, reassign, "
                                      "promote, approve, reject, reopen, comment")
+
+        if "status" in sets:
+            sets["due_date"] = await _due_date_for(tid, sets["status"], entry["at"])
+            if sets["status"] not in SLA_STATUSES:
+                sets["reminded_on"] = None
+                sets["escalated_on"] = None
 
         await db.epbcs_approvals.update_one(
             {"tenant_id": tid, "pov_key": pk, "section": section},
@@ -2632,3 +2966,5 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             if res.upserted_id:
                 created += 1
         return {"ok": True, "created": created, "total": len(DEMO_DIMENSIONS)}
+
+    return _epbcs_sla_tick_impl

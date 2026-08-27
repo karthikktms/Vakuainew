@@ -865,3 +865,80 @@ RightAngle-inspired CTRM for crude, refined products & biofuels. User confirmed 
   Qwen" card, then Test connection.
 - UPDATE Aug 2026: user supplied real DashScope key (saved encrypted in db.llm_settings _id:"qwen").
   Test connection OK; live P&B chat verified on Qwen incl. multi-turn session memory (engine:"qwen").
+
+## Session 2026-08-27 — Planning & Budgeting updates per
+`Vaku_Planning&Budgeting_MHI_Part 1.docx`, built in this user-confirmed order:
+
+### 1. Product-Based Revenue Budgeting — DONE, tested
+- New `product` dimension type (Setup & Masters → Products tab). Demo members
+  PROD01/02/03 seeded via "Seed demo masters".
+- New form key `revenue_product`. Grid = 3 rows per product (Quantity manual,
+  Unit Price manual, Revenue = Qty × Price derived) — reuses existing
+  `BudgetGrid.jsx` unmodified (backend shapes rows identically to other forms).
+- Backend: `_compute_product_grid()`, wired into `/epbcs/budget-grid` and
+  `/epbcs/budget-line` (rejects direct edits to `_REV` codes).
+- Account `40150` (Product Sales Revenue SKU) rolls qty×price into the Income
+  Statement automatically.
+
+### 2. Hospitality Revenue Budgeting — DONE, tested
+- New demo entity `E300` "Vaku Hospitality Group" / division `D40`
+  "Hospitality" (AED), seeded from scratch per user's choice.
+- New file `backend/epbcs_hospitality.py`: ~35-row catalog (Room & F&B drivers,
+  Rooms/F&B/Heritage Village/Health Club/Other revenue) with a generalised
+  "prior-month ratio" calc engine (CY forecast) and "same-month / avg / max
+  PY-CY ratio" engine (Budget Year). `room_nights` & `avg_room_rate` are the
+  only always-manual ("flat") planning assumptions, incl. across Budget Year —
+  intentional simplification (a hotel plans its own room count/rate directly).
+- Two forms: `revenue_hosp_form1` (CY Forecast, 12 months) and
+  `revenue_hosp_form2` (Budget Year, 36 months PY+CY+BY). New frontend
+  component `HospitalityGrid.jsx`. "Seed demo data" button populates realistic
+  numbers; idempotent upsert.
+- Endpoints: `/epbcs/hospitality/grid`, `/line`, `/seed-demo`.
+
+### 3. SLA & Notification Setup + Budget Process SLA Setup — DONE, tested
+- New `SlaSettingsTab.jsx` under Financials → "SLA & Notifications".
+- SLA rules per status (first_pass / awaiting_clarification / under_review):
+  sla_days + remind_before_days, plus a weekdays-only toggle.
+  `GET/POST /epbcs/sla-settings`.
+- Budget Process SLA Setup: Name + Start Date + linked approval workflows
+  (chips from existing `epbcs_workflow_assignments`).
+  `GET/POST/DELETE /epbcs/budget-processes`.
+- `approval_action` now computes and stores a `due_date` (business-day aware)
+  whenever a section enters first_pass / awaiting_clarification / under_review;
+  shown as a "Due <date>" / "Overdue" badge on the Approvals tab.
+- Background scheduler in `server.py` (5-min tick) sends real reminder emails
+  (remind_before_days window) and overdue-escalation emails via existing SMTP
+  helper (`email_helper.send_email`). Manual trigger:
+  `POST /epbcs/sla-tick-now` (admin, for testing without waiting).
+
+### 4. Approval relabeling + WBS bulk approve/hold — DONE, tested
+- Confirmed existing approval engine wording already matches the doc
+  (First Pass / Assigned for Clarification / Under Review / Approved /
+  Rejected) — no engine change needed, per user's explicit choice.
+- WBS Projects: checkbox per project (visible only to perm `full`/admin) +
+  "Approve selected" / "On hold" bulk toolbar →
+  `POST /epbcs/projects/bulk-status`, sets `wbs_status` + badge on the card.
+
+### Bug fix (this session)
+`_perm()` fallback: previously a saved tenant role-matrix missing a brand-new
+form key resolved to `"none"` (locking everyone out of newly added forms).
+Now falls back to the default matrix for that role/form when the key is
+simply absent (does not override explicitly-saved "none" grants).
+
+### Testing
+- Backend: `backend/tests/test_epbcs_hosp_product_sla.py` — 40 passed / 1
+  skipped (non-admin negative test skipped, no dedicated non-admin EPBCS user
+  exists in the demo tenant).
+- Frontend: manual Playwright pass — product grid cell edit → save → REV
+  auto-computes (verified 25 × 400 = 10,000 on POV E200/D20); hospitality
+  form1/form2 render with real seeded numbers across all months incl. Budget
+  Year; SLA tab loads/saves. One apparent "save didn't work" was actually a
+  pre-existing revenue-approval lock on POV E100/D10 from earlier sessions
+  (423), not a regression — confirmed by testing on an unlocked POV.
+
+## P1/P2 backlog (carried over, not started)
+- Auto-speak replies toggle in AI chat panel (voice-submitted → auto TTS reply).
+- Mark-to-market P&L on Commodity Dashboard.
+- Email digests for "My Tasks" inbox.
+- Chat model badge (show which LLM is powering the panel).
+

@@ -56,12 +56,13 @@ const WbsTab = () => {
   const [error, setError] = useState(null);
   const [draft, setDraft] = useState(null);
   const [combos, setCombos] = useState([]);
+  const [selected, setSelected] = useState([]);
   const commentCounts = useCommentCounts("capex", pov);
   const load = () => {
     if (!pov) return;
     setError(null);
     api.post("/epbcs/projects/list", { pov })
-      .then((r) => setData(r.data))
+      .then((r) => { setData(r.data); setSelected([]); })
       .catch((e) => { setData(null); setError(e?.response?.data?.detail || e.message); });
   };
   useEffect(load, [pov]); // eslint-disable-line
@@ -70,6 +71,7 @@ const WbsTab = () => {
   if (!dims || !pov) return <p className="text-sm text-slate-400">Loading masters…</p>;
   if (error) return <p className="text-sm text-red-600" data-testid="wbs-error">{error}</p>;
   const canEdit = data && (data.perm === "input" || data.perm === "full");
+  const canApprove = data && data.perm === "full";
 
   const createProject = async () => {
     try {
@@ -81,17 +83,44 @@ const WbsTab = () => {
     }
   };
 
+  const toggleSelect = (id) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+
+  const bulkStatus = async (status) => {
+    try {
+      await api.post("/epbcs/projects/bulk-status", { project_ids: selected, status });
+      toast.success(status === "approved" ? "Selected projects approved" : "Selected projects put on hold");
+      load();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Could not update projects");
+    }
+  };
+
   return (
     <div className="space-y-4" data-testid="capex-wbs-tab">
       <PovBar testid="pov-capex_wbs" pov={pov} setPov={setPov} fields={capexPovFields(dims)}
         extra={<ActionButton section="capex" pov={pov} onChanged={load} />} />
-      {canEdit && !draft && (
-        <button onClick={() => setDraft({ project_name: "", cost_centre: dims.cost_centre?.[0]?.code || "", description: "" })}
-          data-testid="new-project-btn"
-          className="inline-flex items-center gap-1.5 bg-[#0B1E3F] text-white px-3 py-2 text-[11px] font-bold uppercase tracking-wider rounded">
-          <Plus size={13} weight="bold" /> New project
-        </button>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {canEdit && !draft && (
+          <button onClick={() => setDraft({ project_name: "", cost_centre: dims.cost_centre?.[0]?.code || "", description: "" })}
+            data-testid="new-project-btn"
+            className="inline-flex items-center gap-1.5 bg-[#0B1E3F] text-white px-3 py-2 text-[11px] font-bold uppercase tracking-wider rounded">
+            <Plus size={13} weight="bold" /> New project
+          </button>
+        )}
+        {canApprove && selected.length > 0 && (
+          <div className="flex items-center gap-2 ml-auto" data-testid="wbs-bulk-toolbar">
+            <span className="text-[11px] font-semibold text-slate-500">{selected.length} selected</span>
+            <button onClick={() => bulkStatus("approved")} data-testid="wbs-bulk-approve"
+              className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">
+              <CheckIcon /> Approve selected
+            </button>
+            <button onClick={() => bulkStatus("on_hold")} data-testid="wbs-bulk-hold"
+              className="inline-flex items-center gap-1.5 border border-amber-400 text-amber-700 bg-amber-50 hover:bg-amber-100 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">
+              On hold
+            </button>
+          </div>
+        )}
+      </div>
       {draft && (
         <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid="project-draft">
           <h4 className="font-bold text-sm mb-3">New project <span className="text-[11px] font-normal text-slate-500">(code auto-generated: CostCentre_Year_Seq)</span></h4>
@@ -119,13 +148,22 @@ const WbsTab = () => {
         </p>
       ) : data.projects.map((p) => (
         <ProjectCard key={p.id} project={p} months={data.months} dims={dims} canEdit={canEdit}
+          canApprove={canApprove} selected={selected.includes(p.id)} onToggleSelect={() => toggleSelect(p.id)}
           combos={combos} onChanged={load} pov={pov} commentCounts={commentCounts} />
       ))}
     </div>
   );
 };
 
-const ProjectCard = ({ project, months, dims, canEdit, combos, onChanged, pov, commentCounts }) => {
+const CheckIcon = () => <span aria-hidden="true">✓</span>;
+
+const WBS_STATUS_STYLE = {
+  approved: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  on_hold: "bg-amber-50 text-amber-700 border-amber-200",
+};
+const WBS_STATUS_LABEL = { approved: "Approved", on_hold: "On Hold" };
+
+const ProjectCard = ({ project, months, dims, canEdit, canApprove, selected, onToggleSelect, combos, onChanged, pov, commentCounts }) => {
   const [open, setOpen] = useState(true);
   const [taskDraft, setTaskDraft] = useState(null);
   const [projEdit, setProjEdit] = useState(null);
@@ -167,10 +205,20 @@ const ProjectCard = ({ project, months, dims, canEdit, combos, onChanged, pov, c
   return (
     <div className="rounded-sm border border-slate-200 bg-white shadow-sm" data-testid={`project-card-${project.project_code}`}>
       <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-100 cursor-pointer" onClick={() => setOpen(!open)}>
+        {canApprove && (
+          <input type="checkbox" checked={selected} onClick={(e) => e.stopPropagation()}
+            onChange={onToggleSelect} data-testid={`wbs-select-${project.project_code}`} className="accent-[#0B1E3F]" />
+        )}
         <CaretDown size={14} weight="bold" className={`transition-transform ${open ? "" : "-rotate-90"}`} />
         <span className="font-mono font-bold text-[#0B1E3F]" data-testid={`project-code-${project.project_code}`}>{project.project_code}</span>
         <span className="font-semibold">{project.project_name}</span>
         <span className="text-[11px] text-slate-500">CC: {project.cost_centre} · {project.tasks.length} task(s)</span>
+        {project.wbs_status && (
+          <span data-testid={`wbs-status-${project.project_code}`}
+            className={`px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded border ${WBS_STATUS_STYLE[project.wbs_status] || ""}`}>
+            {WBS_STATUS_LABEL[project.wbs_status] || project.wbs_status}
+          </span>
+        )}
         <span className="ml-auto font-bold text-sm">{fmtNum(total)}</span>
         <ItemComments section="capex" pov={pov} itemType="project"
           itemKey={project.project_code} itemLabel={`${project.project_code} — ${project.project_name}`}

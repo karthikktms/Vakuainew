@@ -458,6 +458,27 @@ async def _start_erp_scheduler():
     log.info("ERP scheduler started (60s tick)")
 
 
+@app.on_event("startup")
+async def _start_epbcs_sla_scheduler():
+    """EPBCS approval SLA reminder/escalation emails — ticks every 5 minutes."""
+    import asyncio
+    if not _epbcs_tick_fn:
+        log.warning("EPBCS SLA scheduler not started (epbcs module didn't load)")
+        return
+
+    async def _loop():
+        await asyncio.sleep(30)
+        while True:
+            try:
+                await _epbcs_tick_fn()
+            except Exception as e:
+                log.error("EPBCS SLA tick failed: %s", e)
+            await asyncio.sleep(300)
+
+    asyncio.create_task(_loop())
+    log.info("EPBCS SLA scheduler started (5min tick)")
+
+
 @api.get("/health/modules")
 async def health_modules():
     """Lightweight introspection: list which route modules loaded successfully."""
@@ -512,7 +533,7 @@ _safe_register("epm", register_epm, api, db, get_current_user, new_id=new_id,
                oracle_base=os.environ.get("ORACLE_FUSION_BASE_URL", "").rstrip("/"),
                oracle_user=os.environ.get("ORACLE_FUSION_USERNAME", ""),
                oracle_pass=os.environ.get("ORACLE_FUSION_PASSWORD", ""))
-_safe_register("epbcs", register_epbcs, api, db, get_current_user, new_id=new_id,
+_epbcs_tick_fn = _safe_register("epbcs", register_epbcs, api, db, get_current_user, new_id=new_id,
                emergent_key=os.environ.get("EMERGENT_LLM_KEY", ""))
 from routes import commodity as register_cam_mod  # noqa: E402
 _safe_register("cam", register_cam_mod.register, api, db, get_current_user, new_id=new_id,

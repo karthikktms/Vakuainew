@@ -10,15 +10,17 @@ import { PovBar, useDims, fmtMonth, fmtNum, ExportButton } from "./povUtils";
 import { useCapexPov, capexPovFields } from "./CapexSection";
 import { ActionButton } from "./WorkflowActions";
 import WorkflowSetupTab from "./WorkflowSetupTab";
+import SlaSettingsTab from "./SlaSettingsTab";
 
 export default function FinancialsSection({ sub }) {
-  const tab = ["income", "balance", "approvals", "workflow"].includes(sub) ? sub : "income";
+  const tab = ["income", "balance", "approvals", "workflow", "sla"].includes(sub) ? sub : "income";
   return (
     <div data-testid="epbcs-financials-section">
       {tab === "income" && <IncomeStatementTab />}
       {tab === "balance" && <BudgetGrid form="fin_balance_sheet" exportReport="balance_sheet" />}
       {tab === "approvals" && <ApprovalsTab />}
       {tab === "workflow" && <WorkflowSetupTab />}
+      {tab === "sla" && <SlaSettingsTab />}
     </div>
   );
 }
@@ -176,6 +178,12 @@ const ApprovalsTab = () => {
                   {STATUS_LABEL[a.status]}
                 </span>
                 {a.owner && <span className="text-[11px] text-slate-400">owner: <b>{a.owner}</b></span>}
+                {a.due_date && ["first_pass", "awaiting_clarification", "under_review"].includes(a.status) && (
+                  <span data-testid={`approval-due-${a.section}`}
+                    className={`text-[11px] font-semibold px-1.5 py-0.5 rounded ${a.overdue ? "bg-red-50 text-red-700 border border-red-200" : "text-slate-500"}`}>
+                    {a.overdue ? "Overdue — was due" : "Due"} {a.due_date}
+                  </span>
+                )}
                 {a.clarification_assignee && a.status === "awaiting_clarification" && (
                   <span className="text-[11px] text-blue-700">clarification: <b>{a.clarification_assignee}</b></span>
                 )}

@@ -942,3 +942,49 @@ simply absent (does not override explicitly-saved "none" grants).
 - Email digests for "My Tasks" inbox.
 - Chat model badge (show which LLM is powering the panel).
 
+
+## Session 2026-08-28 — Self-service password management + prod investigation
+
+### Self-service password management — DONE, tested (19/19 backend, 12/12 frontend)
+- `POST /api/auth/change-password` (authenticated) — verifies current password,
+  min 6 chars, updates hash.
+- `POST /api/auth/forgot-password` — generic response regardless of whether
+  the email exists (no enumeration); creates a 1-hour token in new
+  `db.password_reset_tokens` collection (unique index on `token`); emails a
+  reset link via existing SMTP helper (fire-and-forget, non-blocking).
+- `POST /api/auth/reset-password` — consumes a valid unexpired token once.
+- New `FRONTEND_URL` env var (backend/.env) used to build the reset link —
+  **NOTE**: this is preview's URL; production needs its own `FRONTEND_URL`
+  (`https://vakuai.com`) set in its own environment for reset links to work
+  there once redeployed.
+- Frontend: `ChangePasswordModal.jsx` (sidebar footer button), `/forgot-password`
+  and `/reset-password?token=...` pages, `/login`'s "Forgot password?" link now
+  wired (was previously a dead `#forgot` anchor).
+- Bug fix found & fixed while building this: `routes/epbcs.py`'s SLA reminder
+  tick was calling `await send_email(...)` on a non-async function (would
+  raise TypeError after the sync call ran) — now uses `run_in_executor` like
+  the rest of the codebase (leads.py/marketing.py convention).
+- Backlog (not implemented, optional hardening flagged by testing agent):
+  invalidate existing JWT sessions on password change, invalidate sibling
+  reset tokens after a successful reset, rate-limit `/auth/forgot-password`,
+  login brute-force lockout (pre-existing gap), tighten CORS `allow_origins`
+  from `*` (pre-existing gap).
+
+### Production investigation (vakuai.com) — UNRESOLVED, escalated to Support
+- User reported `product@digitrans.partners` login failing on production even
+  after a redeploy. Root cause found: production's "Vakuai Database" browser
+  shows a **stale/legacy database** (`finvault-corp-treasury`, with old
+  Treasury Admin/Maker/Checker roles that don't exist in the current
+  codebase) — meaning production has never actually run the current
+  `server.py` seed logic that creates `admin@digitrans.partners` /
+  `product@digitrans.partners`.
+- Escalated to Emergent Support (via support_agent) for infra-level
+  investigation of production's actual Mongo connection / deployed build
+  version, since this is outside what's accessible from preview/agent tools.
+  **Follow up with user on Support's findings next session.**
+
+### Password reference (see test_credentials.md for full detail)
+- `admin@digitrans.partners` / `Karthik2030$`
+- `product@digitrans.partners` / `Karthik2030$`
+- `karthikk@digitrans.partners` / `Karthik2000$`
+

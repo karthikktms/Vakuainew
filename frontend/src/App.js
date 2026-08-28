@@ -5,6 +5,8 @@ import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { ErpProvider } from "@/context/ErpContext";
 import AppLayout from "@/components/layout/AppLayout";
 import LoginPage from "@/pages/LoginPage";
+import ForgotPasswordPage from "@/pages/ForgotPasswordPage";
+import ResetPasswordPage from "@/pages/ResetPasswordPage";
 import RegisterPage from "@/pages/RegisterPage";
 import DashboardPage from "@/pages/DashboardPage";
 import MyTasksPage from "@/pages/MyTasksPage";
@@ -79,6 +81,8 @@ export default function App() {
             <Route path="/tour" element={<ProductTourPage />} />
             <Route path="/partners" element={<Marketing><PartnersPage /></Marketing>} />
             <Route path="/login" element={<PublicOnly><LoginPage /></PublicOnly>} />
+            <Route path="/forgot-password" element={<PublicOnly><ForgotPasswordPage /></PublicOnly>} />
+            <Route path="/reset-password" element={<PublicOnly><ResetPasswordPage /></PublicOnly>} />
             <Route path="/register" element={<PublicOnly><RegisterPage /></PublicOnly>} />
             <Route path="/dashboard" element={<Protected><DashboardPage /></Protected>} />
             <Route path="/my-tasks" element={<Protected><MyTasksPage /></Protected>} />

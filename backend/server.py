@@ -21,6 +21,7 @@ import os
 import io
 import csv
 import uuid
+import secrets
 import asyncio
 import hashlib
 import base64
@@ -37,6 +38,7 @@ from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field, EmailStr
 
 from erp_agents_catalog import default_menus_for_role
+from email_helper import send_email
 
 # ---------- Config ----------
 MONGO_URL = os.environ["MONGO_URL"]
@@ -45,6 +47,7 @@ JWT_SECRET = os.environ["JWT_SECRET"]
 JWT_ALGO = "HS256"
 ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "admin@digitrans.partners")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "admin123")
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:3000")
 FX_API_KEY = os.environ.get("FX_API_KEY", "")
 LEAN_APP_TOKEN = os.environ.get("LEAN_APP_TOKEN", "")
 LEAN_CUSTOMER_ID = os.environ.get("LEAN_CUSTOMER_ID", "")
@@ -130,6 +133,17 @@ class LoginIn(BaseModel):
     email: EmailStr
     password: str
 
+class ChangePasswordIn(BaseModel):
+    current_password: str
+    new_password: str
+
+class ForgotPasswordIn(BaseModel):
+    email: EmailStr
+
+class ResetPasswordIn(BaseModel):
+    token: str
+    new_password: str
+
 # ---------- Auth Endpoints ----------
 @api.post("/auth/register")
 async def register(body: RegisterIn, response: Response):
@@ -173,6 +187,50 @@ async def logout(response: Response):
 @api.get("/auth/me")
 async def me(user: dict = Depends(get_current_user)):
     return user
+
+@api.post("/auth/change-password")
+async def change_password(body: ChangePasswordIn, user: dict = Depends(get_current_user)):
+    full = await db.users.find_one({"id": user["id"]})
+    if not full or not verify_password(body.current_password, full["password_hash"]):
+        raise HTTPException(401, "Current password is incorrect")
+    if len(body.new_password) < 6:
+        raise HTTPException(400, "New password must be at least 6 characters")
+    await db.users.update_one({"id": user["id"]}, {"$set": {"password_hash": hash_password(body.new_password)}})
+    return {"ok": True}
+
+@api.post("/auth/forgot-password")
+async def forgot_password(body: ForgotPasswordIn):
+    email = body.email.lower()
+    user = await db.users.find_one({"email": email})
+    # Always return the same generic response so callers can't enumerate emails.
+    if user:
+        token = secrets.token_urlsafe(32)
+        await db.password_reset_tokens.insert_one({
+            "token": token,
+            "user_id": user["id"],
+            "email": email,
+            "expires_at": iso(now_utc() + timedelta(hours=1)),
+            "used": False,
+            "created_at": iso(now_utc()),
+        })
+        link = f"{FRONTEND_URL}/reset-password?token={token}"
+        html = (f"<p>We received a request to reset your Vakuai password.</p>"
+                f'<p><a href="{link}">Click here to reset your password</a> — this link expires in 1 hour.</p>'
+                f"<p>If you didn't request this, you can ignore this email.</p>")
+        asyncio.get_event_loop().run_in_executor(
+            None, lambda: send_email(email, "[Vakuai] Reset your password", html))
+    return {"ok": True, "message": "If that email exists, a reset link has been sent."}
+
+@api.post("/auth/reset-password")
+async def reset_password(body: ResetPasswordIn):
+    if len(body.new_password) < 6:
+        raise HTTPException(400, "New password must be at least 6 characters")
+    rec = await db.password_reset_tokens.find_one({"token": body.token})
+    if not rec or rec.get("used") or rec["expires_at"] < iso(now_utc()):
+        raise HTTPException(400, "This reset link is invalid or has expired")
+    await db.users.update_one({"id": rec["user_id"]}, {"$set": {"password_hash": hash_password(body.new_password)}})
+    await db.password_reset_tokens.update_one({"token": body.token}, {"$set": {"used": True}})
+    return {"ok": True}
 
 # ---------- Currencies ----------
 DEFAULT_CURRENCIES = [
@@ -272,6 +330,7 @@ async def _init_db():
         (db.erp_schedules, [("enabled", 1), ("next_run_at", 1)], {}),
         (db.erp_schedules, [("tenant_id", 1), ("saved_query_id", 1)], {}),
         (db.erp_schedules, "id", {"unique": True}),
+        (db.password_reset_tokens, "token", {"unique": True}),
     ]
     for coll, keys, opts in index_specs:
         try:

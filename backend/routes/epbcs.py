@@ -11,6 +11,7 @@ Collections (all tenant-tagged):
   epbcs_user_roles   — per-user EPBCS role assignment
 """
 from datetime import date, datetime, timezone
+import asyncio
 import base64
 import io
 import re
@@ -2105,14 +2106,14 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                 html = (f"<p>The <b>{label}</b> for POV {pov_str} is now <b>overdue</b> "
                         f"(was due {due}). Please action it immediately.</p>")
                 for r in recipients:
-                    await send_email(r, subject, html)
+                    asyncio.get_event_loop().run_in_executor(None, lambda r=r: send_email(r, subject, html))
                 await db.epbcs_approvals.update_one({"_id": doc["_id"]}, {"$set": {"escalated_on": today_iso}})
             elif 0 <= days_left <= remind_before and doc.get("reminded_on") != today_iso:
                 subject = f"[Vaku Planning] Reminder — {label} due {due}"
                 html = (f"<p>The <b>{label}</b> for POV {pov_str} is due on <b>{due}</b> "
                         f"({days_left} day(s) left).</p>")
                 for r in recipients:
-                    await send_email(r, subject, html)
+                    asyncio.get_event_loop().run_in_executor(None, lambda r=r: send_email(r, subject, html))
                 await db.epbcs_approvals.update_one({"_id": doc["_id"]}, {"$set": {"reminded_on": today_iso}})
 
     @api.post("/epbcs/sla-tick-now")

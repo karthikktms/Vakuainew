@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import {
   ChatCircleText, LinkSimple, ShieldCheck, Globe,
@@ -202,7 +202,7 @@ export default function LoginPage() {
               />
             </div>
             <div className="text-right text-[12px] -mt-2" style={{ color: "#888" }}>
-              <a href="#forgot" data-testid="login-forgot" className="hover:underline">Forgot password?</a>
+              <Link to="/forgot-password" data-testid="login-forgot" className="hover:underline">Forgot password?</Link>
             </div>
 
             {err && <div className="text-[12px] font-semibold text-[#DC2626]" data-testid="login-error">{err}</div>}

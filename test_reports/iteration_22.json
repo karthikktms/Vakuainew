@@ -1,0 +1,37 @@
+{
+  "summary": "Tested the new self-service password features end-to-end. Backend: created /app/backend/tests/test_self_service_password.py (19 pytest cases, 19 passed) covering POST /api/auth/change-password (auth required, wrong current -> 401 with hash unchanged, <6 chars -> 400, success + old password invalid), POST /api/auth/forgot-password (token created in db.password_reset_tokens with ~1h expiry, identical generic 200 body for existing vs non-existent email, no token row for unknown email, case-insensitive email, 422 on malformed email), POST /api/auth/reset-password (valid token resets password + marks used=true, reuse -> 400 'invalid or expired', bogus token -> 400, expired token -> 400, short password -> 400 and token NOT consumed), plus regression on /auth/login (httpOnly cookie set, no password_hash/_id leaked), /auth/me (200 + 401 unauthenticated), /auth/logout and login for admin@ / product@ accounts. bcrypt hash verified as $2b$. Frontend Playwright pass: login-forgot -> /forgot-password, generic 'Check your inbox' state for both unknown and registered email, /reset-password with no token -> no-token state, valid token -> form, mismatch -> client error, matching -> success + 'Go to sign in', login with reset password works, ChangePasswordModal wrong-current -> API error, mismatch and <6 chars -> client-side errors with ZERO API calls, correct change -> success state, logout + re-login with restored password all work. SMTP send fails with 535 auth error (known sandbox limitation, request still returns 200 immediately - confirmed non-blocking).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/auth/change-password", "issue": "Existing JWTs/sessions are not invalidated after a password change or reset; a previously issued access_token stays valid for its full 24h TTL. Consider a token version / password_changed_at claim check."},
+      {"endpoint": "/api/auth/reset-password", "issue": "Other outstanding (unused) reset tokens for the same user are not invalidated after a successful reset - only the consumed one is marked used."},
+      {"endpoint": "/api/auth/forgot-password", "issue": "No rate limiting - the same email can be submitted repeatedly (verified), allowing unbounded token rows + email-bombing of a real user."},
+      {"endpoint": "/api/auth/login", "issue": "Pre-existing: no brute-force lockout. 7 consecutive wrong-password attempts all returned plain 401 and the account remained usable (playbook expects lockout after 5 fails)."},
+      {"endpoint": "CORS", "issue": "Pre-existing: allow_origins=['*'] combined with allow_credentials=True (server.py:461). Playbook requires explicit origin allow-list for cookie auth."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_self_service_password.py",
+    "/app/test_reports/pytest/self_service_password.xml"
+  ],
+  "action_items": [
+    "Optional hardening only: invalidate existing sessions on password change/reset, invalidate sibling reset tokens, add rate limiting to /auth/forgot-password, add login lockout, tighten CORS allow_origins. No functional defects found in this feature."
+  ],
+  "critical_code_review_comments": [
+    "reset-password compares ISO string timestamps (rec['expires_at'] < iso(now_utc())) - works today only because all tokens are written with the same tz-aware isoformat; storing a real datetime (or epoch) would be safer.",
+    "change_password validates the 6-char minimum AFTER verifying the current password; harmless but consider Pydantic Field(min_length=6) on ChangePasswordIn/ResetPasswordIn so validation is uniform (frontend already enforces 6)."
+  ],
+  "updated_files": ["/app/backend/tests/test_self_service_password.py"],
+  "success_rate": {"backend": "100% (19/19)", "frontend": "100% (all 12 UI steps passed)"},
+  "seed_data_creation": "Temporary password_reset_tokens rows for karthikk@digitrans.partners - all deleted after the run. No other data created.",
+  "should_call_test_agent_after_fix": false,
+  "should_main_agent_self_test": true,
+  "test_credentials": "All credentials verified UNCHANGED / restored: karthikk@digitrans.partners / Karthik2000$ (confirmed working after the run), admin@digitrans.partners / Karthik2030$, product@digitrans.partners / Karthik2030$. No update needed to test_credentials.md.",
+  "context_for_next_testing_agent": "New regression suite: /app/backend/tests/test_self_service_password.py. It self-heals the karthikk password (tries Karthik2000$, TESTpw123$, TESTpw456$) and restores Karthik2000$ in a module teardown, so it is safe to re-run. Reset tokens are read directly from mongo db.password_reset_tokens (unique index on 'token' confirmed). SMTP 535 auth failures in backend.err.log are an expected sandbox limitation.",
+  "rca_of_the_issue": "N/A - no defects reproduced. The one apparent mismatch (forgot-password success text differs between emails) is by design: the page echoes the submitted address inside the same generic 'If an account exists for X, we've sent a password reset link' wording, and the backend response body is byte-identical for existing vs non-existent emails, so there is no user enumeration."
+}

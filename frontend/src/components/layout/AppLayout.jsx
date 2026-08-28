@@ -32,8 +32,10 @@ import {
   SquaresFour,
   Drop,
   Tray,
+  LockKey,
 } from "@phosphor-icons/react";
 import ProfileSetupModal from "@/components/erp/ProfileSetupModal";
+import ChangePasswordModal from "@/components/erp/ChangePasswordModal";
 import AgentRunModal from "@/components/erp/AgentRunModal";
 import CommandPalette from "@/components/layout/CommandPalette";
 
@@ -147,6 +149,7 @@ export default function AppLayout({ children }) {
   const [camOpen, toggleCam] = useGroup("cam");
   const [reportingOpen, toggleReporting] = useGroup("reporting");
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [pwOpen, setPwOpen] = React.useState(false);
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [taskCount, setTaskCount] = React.useState(0);
 
@@ -651,6 +654,13 @@ export default function AppLayout({ children }) {
             </button>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <button
+                data-testid="open-change-password-btn"
+                onClick={() => { closeMobile(); setPwOpen(true); }}
+                className="col-span-2 flex items-center justify-center gap-2 border border-white/20 text-gray-200 px-2 py-2 text-[11px] font-semibold uppercase tracking-wider rounded-md hover:bg-white/[0.06]"
+              >
+                <LockKey size={13} weight="bold" /> Change password
+              </button>
+              <button
                 data-testid="theme-toggle-btn"
                 onClick={toggleTheme}
                 title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
@@ -679,6 +689,7 @@ export default function AppLayout({ children }) {
 
       {/* ERP modals (global) */}
       <ProfileSetupModal />
+      <ChangePasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />
       <AgentRunModal />
       <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} canSee={canSee} isProductAdmin={isProductAdmin} />
     </div>

@@ -31,10 +31,11 @@ export const capexPovFields = (dims) => CAPEX_POV_KEYS.map((k) => ({
 }));
 
 export default function CapexSection({ sub }) {
-  const tab = ["wbs", "planning", "assets", "combos", "review"].includes(sub) ? sub : "wbs";
+  const tab = ["wbs_new", "wbs_existing", "planning", "assets", "combos", "review"].includes(sub) ? sub : "wbs_new";
   return (
     <div data-testid="epbcs-capex-section">
-      {tab === "wbs" && <WbsTab />}
+      {tab === "wbs_new" && <WbsTab mode="new" />}
+      {tab === "wbs_existing" && <WbsTab mode="existing" />}
       {tab === "planning" && <PlanningTab />}
       {tab === "assets" && <AssetsTab />}
       {tab === "combos" && <CombosTab />}
@@ -49,7 +50,8 @@ const EMPTY_TASK = {
   asset_category: "", currency: "", spread_method: "even", total_budget: "",
 };
 
-const WbsTab = () => {
+const WbsTab = ({ mode }) => {
+  const isNew = mode === "new";
   const dims = useDims();
   const [pov, setPov] = useCapexPov(dims);
   const [data, setData] = useState(null);
@@ -72,6 +74,7 @@ const WbsTab = () => {
   if (error) return <p className="text-sm text-red-600" data-testid="wbs-error">{error}</p>;
   const canEdit = data && (data.perm === "input" || data.perm === "full");
   const canApprove = data && data.perm === "full";
+  const visibleProjects = (data?.projects || []).filter((p) => Boolean(p.is_existing) !== isNew);
 
   const createProject = async () => {
     try {
@@ -96,11 +99,16 @@ const WbsTab = () => {
   };
 
   return (
-    <div className="space-y-4" data-testid="capex-wbs-tab">
-      <PovBar testid="pov-capex_wbs" pov={pov} setPov={setPov} fields={capexPovFields(dims)}
+    <div className="space-y-4" data-testid={`capex-wbs-tab-${mode}`}>
+      <p className="text-[11px] text-slate-500 -mb-1">
+        {isNew
+          ? "Brand-new projects — nothing has started yet (no task has an actual/past start date)."
+          : "Projects that have already commenced — project name & code are locked; add, edit or budget their tasks below."}
+      </p>
+      <PovBar testid={`pov-capex_wbs_${mode}`} pov={pov} setPov={setPov} fields={capexPovFields(dims)}
         extra={<ActionButton section="capex" pov={pov} onChanged={load} />} />
       <div className="flex flex-wrap items-center gap-2">
-        {canEdit && !draft && (
+        {isNew && canEdit && !draft && (
           <button onClick={() => setDraft({ project_name: "", cost_centre: dims.cost_centre?.[0]?.code || "", description: "" })}
             data-testid="new-project-btn"
             className="inline-flex items-center gap-1.5 bg-[#0B1E3F] text-white px-3 py-2 text-[11px] font-bold uppercase tracking-wider rounded">
@@ -121,7 +129,7 @@ const WbsTab = () => {
           </div>
         )}
       </div>
-      {draft && (
+      {isNew && draft && (
         <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid="project-draft">
           <h4 className="font-bold text-sm mb-3">New project <span className="text-[11px] font-normal text-slate-500">(code auto-generated: CostCentre_Year_Seq)</span></h4>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -142,12 +150,13 @@ const WbsTab = () => {
           </div>
         </div>
       )}
-      {!data ? <p className="text-sm text-slate-400">Loading…</p> : data.projects.length === 0 ? (
-        <p className="text-sm text-slate-400 rounded-sm border border-slate-200 bg-white p-6 text-center">
-          No projects for this POV yet.{canEdit ? " Create one above." : ""}
+      {!data ? <p className="text-sm text-slate-400">Loading…</p> : visibleProjects.length === 0 ? (
+        <p className="text-sm text-slate-400 rounded-sm border border-slate-200 bg-white p-6 text-center" data-testid="wbs-empty">
+          {isNew ? `No new projects for this POV yet.${canEdit ? " Create one above." : ""}`
+                 : "No existing (already-commenced) projects for this POV yet."}
         </p>
-      ) : data.projects.map((p) => (
-        <ProjectCard key={p.id} project={p} months={data.months} dims={dims} canEdit={canEdit}
+      ) : visibleProjects.map((p) => (
+        <ProjectCard key={p.id} project={p} months={data.months} dims={dims} canEdit={canEdit} readOnlyHeader={!isNew}
           canApprove={canApprove} selected={selected.includes(p.id)} onToggleSelect={() => toggleSelect(p.id)}
           combos={combos} onChanged={load} pov={pov} commentCounts={commentCounts} />
       ))}
@@ -163,7 +172,7 @@ const WBS_STATUS_STYLE = {
 };
 const WBS_STATUS_LABEL = { approved: "Approved", on_hold: "On Hold" };
 
-const ProjectCard = ({ project, months, dims, canEdit, canApprove, selected, onToggleSelect, combos, onChanged, pov, commentCounts }) => {
+const ProjectCard = ({ project, months, dims, canEdit, canApprove, selected, onToggleSelect, combos, onChanged, pov, commentCounts, readOnlyHeader }) => {
   const [open, setOpen] = useState(true);
   const [taskDraft, setTaskDraft] = useState(null);
   const [projEdit, setProjEdit] = useState(null);
@@ -219,11 +228,17 @@ const ProjectCard = ({ project, months, dims, canEdit, canApprove, selected, onT
             {WBS_STATUS_LABEL[project.wbs_status] || project.wbs_status}
           </span>
         )}
+        {readOnlyHeader && (
+          <span data-testid={`wbs-locked-${project.project_code}`}
+            className="px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded border border-slate-300 bg-slate-100 text-slate-600">
+            Existing — locked
+          </span>
+        )}
         <span className="ml-auto font-bold text-sm">{fmtNum(total)}</span>
         <ItemComments section="capex" pov={pov} itemType="project"
           itemKey={project.project_code} itemLabel={`${project.project_code} — ${project.project_name}`}
           count={commentCounts.counts[project.project_code] || 0} onChanged={commentCounts.refresh} />
-        {canEdit && (
+        {canEdit && !readOnlyHeader && (
           <>
             <button onClick={(e) => { e.stopPropagation(); setProjEdit({ project_name: project.project_name, description: project.description || "" }); }}
               data-testid={`project-edit-${project.project_code}`} title="Edit project"

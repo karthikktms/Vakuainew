@@ -1,0 +1,42 @@
+{
+  "summary": "Tested the CapEx 'WBS Projects' -> 'New Projects' / 'Existing Projects' 2-tab split (backend is_existing computation + frontend WbsTab mode) end-to-end. Backend: created /app/backend/tests/test_epbcs_wbs_split.py (10 pytest cases, 10/10 PASSED) covering GET /epbcs/settings (actuals_through=2026-07), POST /epbcs/projects/list returning a boolean `is_existing` on every project with no _id leakage, seeded 'HQ Fitout Phase 1' (CC100_27_001, task start 2026-03) -> is_existing True, seeded 'Data Centre Refresh' (CC200_27_001, both tasks 2027) -> is_existing False, full dynamic reclassification lifecycle (create project w/o tasks -> False; add task start 2026-01 -> True; edit that task to start 2027-05 -> back to False; delete task -> False), bulk-status on an existing project (on_hold -> approved, verified via re-list, original status restored), unauthenticated /projects/list -> 403, and regression on /epbcs/capital-planning, /epbcs/assets/list, /epbcs/valid-combos, /epbcs/capex-review (all 200). Frontend Playwright (admin login, 1920x1080): sidebar CapEx & Depreciation now shows exactly the 6 sub-items (New Projects, Existing Projects, Capital Planning, Non-Project, Valid Combinations, Review) and the old 'WBS Projects' item is gone; /planning/capex/wbs_new renders capex-wbs-tab-new with the 'New project' button visible and HQ Fitout absent; /planning/capex/wbs_existing renders capex-wbs-tab-existing with NO new-project button, HQ Fitout card visible with the 'EXISTING - LOCKED' badge, 0 project edit/delete icons, but '+ Add task' plus per-task edit/delete icons present. Created TEST_UI_Split_Proj in New tab (code CC100_27_002) -> visible in New, absent from Existing; bulk 'Approve selected' -> Approved badge and 'On hold' -> On Hold badge both worked in the New tab; added a task with start 2026-01-01 -> project disappeared from New tab and appeared in Existing tab with the locked badge; edited the task name on the existing (locked) project (persisted) and deleted the task -> project dropped out of Existing tab; finally deleted the test project from the New tab (full cleanup). POV switch to E100/D30/BUD/V1 shows 'Data Centre Refresh' (CC200_27_001) under New Projects as expected. Planning / Non-Project / Valid Combinations / Review tabs all load with zero console errors and zero error nodes.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /epbcs/projects  &  DELETE /epbcs/projects/{id}", "issue": "The 'existing project is locked' rule is enforced only in the UI. The backend still accepts a rename (verified: renamed a project to TEST_Renamed with 200) and a delete of a project whose tasks have past start dates. If the lock is a business rule, add a server-side guard (reject project_name/code changes and deletes when is_existing is true)."},
+      {"endpoint": "GET /epbcs/valid-combos (pre-existing, not from this change)", "issue": "Only one combo exists (CC100/FURN), so the 'Data Centre Refresh' (CC200) card renders 'No asset categories are assigned to cost centre CC200' and its '+ Add task' button is suppressed even though it already has 2 IT-HW tasks. Demo seed appears to create CC200 tasks without the matching valid combination."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Existing Projects card header", "issues": ["'EXISTING - LOCKED' badge uses text-slate-400 on white with a slate-200 border (~2.6:1 contrast) - below WCAG AA for small bold text; use slate-500/600 or an amber/slate-100 filled chip."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_epbcs_wbs_split.py",
+    "/app/test_reports/pytest/wbs_split.xml"
+  ],
+  "action_items": [
+    "Optional: enforce the existing-project lock server-side (block project rename/delete when is_existing) - currently UI-only.",
+    "Optional: seed a CC200 valid combination (or seed tasks only for valid combos) so 'Data Centre Refresh' can accept new tasks.",
+    "Optional design: darken the 'EXISTING - LOCKED' badge text for contrast."
+  ],
+  "critical_code_review_comments": [
+    "epbcs.py list_projects computes is_existing with (start_date)[:7] <= actuals_through - correct and cheap, but the same expression is duplicated inline; consider a small helper (_is_existing_project) so capital-planning/review can reuse the same definition if the rule ever leaks into other forms.",
+    "CapexSection.jsx filters with Boolean(p.is_existing) !== isNew, so a project missing the field (older API/cached response) silently falls into the New tab - acceptable fallback, worth a comment.",
+    "CapexSection.jsx is 415 lines and fine, but the ProjectCard task table + task draft form is a good candidate to split into its own file as this file grows."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_epbcs_wbs_split.py",
+    "/app/frontend/src/pages/epbcs/CapexSection.jsx (added data-testid=\"wbs-locked-{project_code}\" to the EXISTING - LOCKED badge for testability; no behaviour change)"
+  ],
+  "success_rate": {"backend": "100% (10/10)", "frontend": "100% (all 24 UI assertions passed)"},
+  "seed_data_creation": "Temporary: project TEST_UI_Split_Proj (CC100_27_002) + one task via UI - both deleted at the end of the run; TEST_Split_Proj / TEST_Rename_Me created by pytest - deleted in module teardown. Seeded 'HQ Fitout Phase 1' wbs_status was toggled during bulk-status test and restored to its previous value (approved).",
+  "should_call_test_agent_after_fix": false,
+  "should_main_agent_self_test": true,
+  "test_credentials": "admin@digitrans.partners / Karthik2030$ verified working. No changes to /app/memory/test_credentials.md.",
+  "context_for_next_testing_agent": "New regression suite: /app/backend/tests/test_epbcs_wbs_split.py (self-cleaning, safe to re-run). Key facts: tenant co:vakuai actuals_through=2026-07; default WBS POV is E100/D10/ACT/V1 which holds the only 'existing' project CC100_27_001 (HQ Fitout Phase 1, task start 2026-03); E100/D30/BUD/V1 holds CC200_27_001 (Data Centre Refresh, 2027 tasks) which is 'new'. Only valid combo in the tenant is CC100/FURN, so task creation is only possible on CC100 projects. Locked badge now has data-testid=wbs-locked-{code}. Note test_epbcs_phase3.py still hardcodes the stale password 'Karthikk2026$' and will fail if run.",
+  "rca_of_the_issue": "N/A - no defects reproduced in the new/existing split. The only substantive finding is that the 'locked' semantics are client-side only, so the project rename/delete endpoints remain callable for commenced projects."
+}

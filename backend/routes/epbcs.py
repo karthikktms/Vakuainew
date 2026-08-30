@@ -1069,6 +1069,11 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         cyc = await _cycle(tid)
         return cyc["budget_months"][0][2:4]
 
+    def _project_is_existing(proj: dict, actuals_through: str) -> bool:
+        return any(
+            (t.get("start_date") or "")[:7] and (t.get("start_date") or "")[:7] <= actuals_through
+            for t in proj.get("tasks", []))
+
     # ---- WBS projects ------------------------------------------------------
     @api.post("/epbcs/projects/list")
     async def list_projects(body: dict = Body(...), user: dict = Depends(get_current_user)):
@@ -1079,6 +1084,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         cyc = await _cycle(tid)
         projects = await db.epbcs_projects.find(
             {"tenant_id": tid, "pov_key": _capex_pk(body.get("pov") or {})}, {"_id": 0}).to_list(1000)
+        for p in projects:
+            p["is_existing"] = _project_is_existing(p, cyc["actuals_through"])
         return {"months": cyc["budget_months"], "projects": projects, "perm": perm}
 
     @api.post("/epbcs/projects")
@@ -1089,6 +1096,13 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         pov = body.get("pov") or {}
         await _assert_unlocked(tid, "capex", pov, user)
         if body.get("id"):
+            existing = await db.epbcs_projects.find_one({"id": body["id"], "tenant_id": tid})
+            if not existing:
+                raise HTTPException(404, "Project not found")
+            cyc = await _cycle(tid)
+            if _project_is_existing(existing, cyc["actuals_through"]):
+                raise HTTPException(400, "This project has already commenced — its name & code are locked. "
+                                          "You can still add, edit or delete its tasks.")
             await db.epbcs_projects.update_one(
                 {"id": body["id"], "tenant_id": tid},
                 {"$set": {"project_name": body.get("project_name", ""),
@@ -1115,7 +1129,14 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
     async def delete_project(pid: str, user: dict = Depends(get_current_user)):
         if await _perm(user, "capex_wbs") not in ("input", "full"):
             raise HTTPException(403, "Input permission required")
-        await db.epbcs_projects.delete_one({"id": pid, "tenant_id": _tid(user)})
+        tid = _tid(user)
+        existing = await db.epbcs_projects.find_one({"id": pid, "tenant_id": tid})
+        if existing:
+            cyc = await _cycle(tid)
+            if _project_is_existing(existing, cyc["actuals_through"]):
+                raise HTTPException(400, "This project has already commenced and cannot be deleted — "
+                                          "delete its tasks instead if needed.")
+        await db.epbcs_projects.delete_one({"id": pid, "tenant_id": tid})
         return {"ok": True}
 
     @api.post("/epbcs/projects/bulk-status")

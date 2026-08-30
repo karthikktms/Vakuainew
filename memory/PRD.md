@@ -988,3 +988,27 @@ simply absent (does not override explicitly-saved "none" grants).
 - `product@digitrans.partners` / `Karthik2030$`
 - `karthikk@digitrans.partners` / `Karthik2000$`
 
+
+## Session 2026-08-30 — CapEx: New vs Existing Projects split (per Vaku_Planning&Budgeting_MHI_Capex.docx)
+- Compared the doc against the app: WBS Projects (tasks, even/manual spread),
+  Capital Planning depreciation, Non-Project assets, Valid Combinations,
+  CapEx Review were ALREADY built and matched the doc closely.
+- User explicitly chose: (1) leave project/asset code format as-is (no "FY"
+  prefix change), (2) split the single "WBS Projects" tab into "New Projects"
+  and "Existing Projects" per the doc.
+- Backend: `_project_is_existing(proj, actuals_through)` — a project is
+  "existing" if any task's start_date falls at/before the tenant's
+  actuals_through month. Computed dynamically on every `/epbcs/projects/list`
+  call (not a stored flag) so a project automatically reclassifies once a
+  past-dated task is added. `upsert_project` (rename) and `delete_project`
+  now return 400 if the target project is already "existing" — tasks can
+  still be freely added/edited/deleted on it.
+- Frontend: `WbsTab` now takes a `mode` ('new'|'existing') prop; sidebar has
+  "New Projects" (`wbs_new`) and "Existing Projects" (`wbs_existing`) instead
+  of one "WBS Projects" tab. Existing-project cards show an "EXISTING —
+  LOCKED" badge and hide the project edit/delete icons (task actions and
+  bulk approve/on-hold unaffected).
+- Tested: `backend/tests/test_epbcs_wbs_split.py` (10/10 passed) + testing
+  agent full pass (backend + frontend) — 100% pass, 2 minor polish items
+  (badge contrast, server-side lock) already fixed above.
+

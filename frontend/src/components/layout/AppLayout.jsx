@@ -392,7 +392,8 @@ export default function AppLayout({ children }) {
                     ["opex", "OpEx Budgeting", Coins, [
                       ["contract", "Contract Based"], ["driver", "Driver Based"], ["other", "Other Expenses"]]],
                     ["capex", "CapEx & Depreciation", BuildingsIcon, [
-                      ["wbs", "WBS Projects"], ["planning", "Capital Planning"], ["assets", "Non-Project"],
+                      ["wbs_new", "New Projects"], ["wbs_existing", "Existing Projects"],
+                      ["planning", "Capital Planning"], ["assets", "Non-Project"],
                       ["combos", "Valid Combinations"], ["review", "Review"]]],
                     ["workforce", "Workforce Budgeting", UsersThree, [
                       ["existing", "Existing Employees"], ["hires", "New Hires"],

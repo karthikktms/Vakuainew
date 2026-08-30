@@ -14,15 +14,20 @@ const DIM_CONFIG = {
   cost_centre:    { label: "Cost Centres",      attrs: [] },
   account:        { label: "Accounts",          attrs: [
     { k: "account_type", label: "Account Type", type: "select", options: ["Revenue", "Expense", "Asset", "Liability", "Equity"], required: true },
-    { k: "budget_method", label: "Budget Method", type: "select", options: ["manual", "driver", "contract", "product", "other", "workforce", "capex"] },
+    { k: "budget_method", label: "Budget Method", type: "select", options: ["manual", "driver", "contract", "product", "other", "workforce", "capex", "material", "fuel", "fleet"] },
     { k: "driver_formula", label: "Driver Formula (e.g. DRV01 * DRV02)", type: "text" },
+    { k: "raw_material_code", label: "Raw Material Code (material accounts)", type: "text" },
+    { k: "fuel_type", label: "Fuel Type (fuel accounts)", type: "select", options: ["diesel", "petrol"] },
+    { k: "fleet_expense_type", label: "Fleet Expense Type (fleet accounts)", type: "select", options: ["inspection", "renewal", "maintenance", "gps"] },
   ] },
   currency:       { label: "Currencies",        attrs: [{ k: "symbol", label: "Symbol", type: "text" }] },
   scenario:       { label: "Scenarios",         attrs: [] },
   version:        { label: "Versions",          attrs: [] },
   driver:         { label: "Drivers",           attrs: [
-    { k: "unit", label: "Unit", type: "select", options: ["count", "units", "amount", "percent"] },
+    { k: "unit", label: "Unit", type: "select", options: ["count", "units", "amount", "percent", "kg", "liters"] },
     { k: "formula_hint", label: "Formula Hint", type: "text" },
+    { k: "role", label: "Role", type: "select", options: ["fg", "rm", "vehicle"] },
+    { k: "fuel_type", label: "Fuel Type (vehicles only)", type: "select", options: ["diesel", "petrol"] },
   ] },
   asset_category: { label: "Asset Categories",  attrs: [
     { k: "useful_life_months", label: "Useful Life (Months)", type: "number", integer: true, required: true },

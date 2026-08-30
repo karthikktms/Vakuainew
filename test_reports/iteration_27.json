@@ -1,0 +1,49 @@
+{
+  "summary": "4th pass this session, focused on the NEW OpEx Material Cost / Fuel Cost / Transportation Fleet grids + Material BOM Master, end-to-end through the real UI plus a new pytest suite. Created /app/backend/tests/test_epbcs_material_fuel_fleet.py (19 tests: forms catalog, new demo dims/accounts, BOM CRUD + validation, grid shapes, derived arithmetic, server-side derived-row protection, IS wiring, regression). 18/19 pass. Existing suites (hosp/opex, capex import, workforce) still 54/54. UI verified: sidebar shows all 9 OpEx sub-items; BOM matrix renders FG_BREAD x Sugar/Coffee/Spares with seeded 0.3/0.1/0.05, edit persists (0.4 after reload), setting 0 deletes the link (blank after reload); Material grid row order + formula badges correct, FG=1000 & Sugar price=2.5 => Qty Required 300 and 510001 = 750 live without refresh; derived rows render no input; Fuel: VEH001=500 & Diesel price 3.5 => Total Diesel 500, 520001 = 1,750, petrol rows 0; Fleet: 12 editable (3 vehicles x 4 types) + 4 GL rows, VEH001 Inspection 150 => 530001 = 150, 530002 = 0. Setup masters show new driver Role/Fuel Type and account Budget Method (material/fuel/fleet) + raw_material_code/fuel_type/fleet_expense_type. ONE REAL BUG FOUND: material/fuel/fleet costs never reach the Income Statement for any POV a user can actually produce from the UI.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/epbcs/income-statement (_statement_data, epbcs.py ~L2276)", "issue": "Material/Fuel/Fleet GL accounts are computed by calling _compute_*_grid(tid, pov) with the STATEMENT pov, which only carries entity/division/scenario/version. Those grid fns build _pov_key(pov) over the full POV_KEYS (incl. cost_centre + currency), so they only match budget_lines saved with EMPTY cost_centre/currency. Every line saved from the UI grid (which always sends cost_centre + currency) is therefore invisible in the P&L, and even with a matching POV only ONE cost centre would ever be picked up (normal opex grid lines are aggregated across cost centres via _match/CAPEX_POV). Reproduced in the UI: Material grid at POV E100/D10/CC100/AED/ACT/V1 shows 510001 = 750 for Dec-28 but /planning/financials/income for E100/D10/ACT/V1 has no 'Raw Material — Sugar' row at all. Failing test: TestMaterialGrid::test_income_statement_aggregates_across_cost_centre. Suggested fix: collect the distinct pov docs of forms opex_material/opex_fuel/opex_fleet, filter with _match(pov), and sum each grid fn's account rows per matching sub-POV (same grouping pattern already used for revenue_product/normal grid lines).", "priority": "HIGH"}
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "BomMasterTab", "issue": "Quantity cells are uncontrolled (defaultValue + key=fg.code), so after setQty deletes a link (value 0) the input keeps showing '0' until a full page reload instead of going blank; same staleness applies after any server-side rejection.", "selector": "[data-testid='bom-qty-FG_BREAD-RM_SPARES']", "priority": "MEDIUM"},
+      {"component": "BomMasterTab", "issue": "setQty uses try/finally with no catch — a failed POST/DELETE (e.g. 403/400) is silently swallowed, no toast/error state shown to the user.", "selector": "[data-testid='bom-master-tab']", "priority": "MEDIUM"},
+      {"component": "SetupSection dimension attr selects", "issue": "Role / Fuel Type / Fleet Expense Type dropdowns render two consecutive blank choices ('—' placeholder plus the '' entry from the options array).", "selector": "[data-testid='epbcs-dim-attr-role']", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "Material Cost -> Income Statement", "issue": "Values entered in the Material Cost grid (and by extension Fuel/Fleet) do not appear in Budgeted Financials > Income Statement for the same entity/division/scenario/version, because the statement POV lacks cost_centre/currency (see backend critical issue).", "affected_selectors": ["[data-testid='budget-grid-opex_material']", "/planning/financials/income"]}
+    ],
+    "design_issues": [
+      {"screen": "OpEx grids (material/fuel/fleet)", "issues": ["Grid spans 36+ month columns out to Dec-28 with horizontal scroll; the derived GL account rows are visually identical to driver rows apart from the 'DRIVER FORMULA' label — an account-row emphasis (bold/tinted) would help readability. Cosmetic only, pre-existing generic BudgetGrid behaviour."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_epbcs_material_fuel_fleet.py",
+    "/app/backend/tests/_cleanup_material_fuel_fleet.py",
+    "/app/test_reports/pytest/pytest_material_fuel_fleet.xml"
+  ],
+  "action_items": [
+    "Fix _statement_data so material/fuel/fleet account rows are aggregated over every matching sub-POV (cost_centre/currency) instead of the raw 4-dim statement POV — this is the key P&L wiring requirement and is currently broken for all UI-created data.",
+    "Make BOM master quantity cells controlled (or key them on the loaded row/qty) so a deleted link clears without a reload, and surface save/delete errors with a toast.",
+    "Drop the extra '' entry from the new select option arrays (role, fuel_type, fleet_expense_type) since the component already renders a '—' placeholder."
+  ],
+  "critical_code_review_comments": [
+    "epbcs.py is 3410 lines — well past the 700-line guideline; the new grid/BOM logic is a natural seam to split into routes/epbcs_opex_material.py.",
+    "_compute_material_grid/_compute_fuel_grid/_compute_fleet_grid are structurally near-identical (lines load, compute_series loop, derived total, account row); the shared 'driver rows -> derived total -> account row' loop could be extracted to remove ~80 duplicated lines.",
+    "_statement_data recomputes all three grids on every statement call even when no lines exist for the POV (3 extra dimension + budget_line queries each); short-circuit when no material/fuel/fleet lines match.",
+    "Server-side derived-row protection is correctly implemented (400 'This row is calculated and cannot be edited directly' for *_QTY, TOTAL_*, and any account whose budget_method is material/fuel/fleet) and verified by tests."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_epbcs_material_fuel_fleet.py",
+    "/app/backend/tests/_cleanup_material_fuel_fleet.py"
+  ],
+  "success_rate": {"backend": "95% (18/19 new tests; 54/54 pre-existing regression tests)", "frontend": "88% (all new UI flows pass; Income Statement integration fails)"},
+  "seed_data_creation": "Called POST /api/epbcs/seed-demo (idempotent). All budget_lines created during testing for forms opex_material/opex_fuel/opex_fleet were deleted afterwards via /app/backend/tests/_cleanup_material_fuel_fleet.py; demo BOM rows (E100 FG_BREAD: RM_SUGAR 0.3, RM_COFFEE 0.1, RM_SPARES 0.05) were restored to their seeded values and verified.",
+  "should_call_test_agent_after_fix": true,
+  "should_main_agent_self_test": false,
+  "test_credentials": "admin@digitrans.partners / Karthik2030$ (from /app/memory/test_credentials.md)",
+  "context_for_next_testing_agent": "Run `pytest /app/backend/tests/test_epbcs_material_fuel_fleet.py`. The only failing test is TestMaterialGrid::test_income_statement_aggregates_across_cost_centre — it encodes the Income Statement POV-key bug; it must pass after the fix (it saves FG_BREAD=1000 / RM_SUGAR=2.5 at POV E100/D30/CC100/AED/Budget/Working then asserts 510001=750 in the statement queried with only entity/division/scenario/version). TestMaterialGrid::test_income_statement_wiring (full POV) already passes and must keep passing. After running, execute `python /app/backend/tests/_cleanup_material_fuel_fleet.py` to purge the created budget lines (it preserves the demo BOM rows). UI plannable months run Aug-26..Dec-28; the last column (2028-12) was used for all UI checks. BOM tab testids: bom-entity-select, bom-qty-{FG}-{RM}. Grid testids: cell-{form}-{code}-{YYYY-MM}, grid-row-{form}-{code}, pov-{form}-{dim}.",
+  "rca_of_the_issue": "Root cause: mismatch of POV granularity. Regular grid lines are folded into the Income Statement by scanning epbcs_budget_lines and filtering with _match() over CAPEX_POV (entity/division/scenario/version), so cost_centre/currency are aggregated away. The new material/fuel/fleet block instead invokes the grid compute functions with the statement POV; inside, _pov_key() concatenates all POV_KEYS, producing 'E100|D10||||V1'-style keys with blank cost_centre/currency that never match lines saved from the UI grid. Result: zeros, and _rows() drops all-zero accounts so the row disappears entirely from the P&L. Fix by grouping saved lines of those three forms by pov, filtering with _match, and calling each grid fn once per matching pov, summing account rows."
+}

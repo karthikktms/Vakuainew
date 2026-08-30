@@ -1040,3 +1040,25 @@ simply absent (does not override explicitly-saved "none" grants).
 - Workforce sub-tabs (Increment/Attrition/Existing/Hires/Review) each keep independent POV state instead of sharing one across the section.
 - Hospitality PY-2025 block shows 0 for the 6 new "Loaded" expense lines (window="cy_only" by design, consistent with equivalent pre-existing revenue rows — not a regression).
 - Raw `<input type="date">` used instead of shadcn calendar across ~12 spots in epbcs pages.
+
+
+## Session 2026-08-30 (cont'd 2) — Material Cost / Fuel Cost / Transportation Fleet OpEx (user-selected from backlog)
+
+Built the remaining 3 OpEx sub-modules from Vaku_Planning&Budgeting_MHI_Opex.docx, per user's explicit pick "Material & Fuel Costs: Build the BOM/Vehicle master data forms so Material Cost and Fuel/Transport Fleet expenses can auto-calculate":
+
+- **Material Cost Budgeting** (`opex_material`) + new **Material BOM Master** (`opex_bom_master`, Entity×FG×RM qty matrix, new `epbcs_bom_master` collection). RM Qty = FG Qty × BOM Qty (derived); RM Cost = RM Qty × RM Price (derived, flows to GL accounts 510001-510003).
+- **Fuel Cost Budgeting** (`opex_fuel`): per-vehicle fuel qty rows + Diesel/Petrol price rows → Total Diesel/Petrol (derived) → Diesel/Petrol Expenses accounts (520001-520002).
+- **Transportation Fleet Expense** (`opex_fleet`): per-vehicle × 4 expense-type (inspection/renewal/maintenance/GPS) rows → 4 GL accounts (530001-530004).
+- Finished Goods / Raw Materials / Vehicles are just `driver` dimension members tagged with a new `role` attr (fg/rm/vehicle) + `fuel_type` — reuses the EXISTING generic Dimension Master CRUD, no new master UI needed for these. GL accounts got new `budget_method` values (material/fuel/fleet) + `raw_material_code`/`fuel_type`/`fleet_expense_type` attrs.
+- All 3 grids reuse the EXISTING generic `BudgetGrid.jsx` component (zero new frontend grid code) by having `_compute_material_grid`/`_compute_fuel_grid`/`_compute_fleet_grid` return the same row-shape as the pre-existing `_compute_grid`/`_compute_product_grid`. Only new frontend component: `BomMasterTab` (FG×RM quantity matrix).
+- Server-side blocks direct edits to derived rows (`*_QTY`, `TOTAL_*`, GL account codes) AND validates row codes against the actual FG/RM/vehicle master list (rejects typos/unknown codes with HTTP 400).
+- **Fixed HIGH bug found by testing_agent iteration_27**: `_statement_data` called the grid functions with only the 4-dim statement POV (entity/division/scenario/version), but grids filter `epbcs_budget_lines` by the full 6-dim POV (incl. cost_centre/currency) — real UI-saved lines never matched, so Material/Fuel/Fleet costs silently vanished from the Income Statement. Fixed by grouping matching `epbcs_budget_lines` by `pov_key` (reconstructing each line's own full stored `pov` dict) and calling the relevant grid function once per matching sub-POV per form, summing account rows — mirrors the pre-existing `revenue_product` aggregation pattern. Verified: 2 cost centres' Material Cost correctly sums (750+750=1500) in the Income Statement.
+- Also fixed (iteration_28): BOM Master qty cells now fully controlled (no stale display after clearing to 0), differentiated "BOM link removed" vs "BOM quantity saved" toasts, duplicate blank dropdown option removed from new Setup > Dimension Master attrs, `_statement_data` now only calls the ONE relevant grid function per form (was calling all 3 for every matching sub-POV, wasteful).
+- Tested via testing_agent iterations 27/28: 18 new pytest cases (`test_epbcs_material_fuel_fleet.py`), full regression suite 72/72 passing, full UI flow verified end-to-end including Income Statement wiring.
+- Demo seed data (via idempotent `POST /api/epbcs/seed-demo`): FG_BREAD (fg), RM_SUGAR/RM_COFFEE/RM_SPARES (rm), VEH001/VEH002 (diesel), VEH003 (petrol), 9 new GL accounts, 3 BOM rows for entity E100.
+- **All 3 OpEx sub-modules from the original doc are now built.** Only remaining OpEx backlog item: Contract Based Actual-months Method/Baseline/Increment% enhancement (minor, not yet requested by user).
+
+**Known remaining LOW-priority items (not fixed, cosmetic/code-quality only):**
+- `_compute_material_grid`/`_compute_fuel_grid`/`_compute_fleet_grid` share ~80 lines of near-identical driver→total→account logic (could extract a shared helper).
+- Derived GL account rows in these 3 grids look visually identical to driver rows apart from the formula-badge label (could add bold/tinted styling to distinguish them).
+- `epbcs.py` is now ~3400 lines — still needs eventual modularization (pre-existing note, not addressed this session).

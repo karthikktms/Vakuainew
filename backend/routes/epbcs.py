@@ -68,6 +68,10 @@ FORMS = [
     {"key": "opex_other",              "label": "Other Expenses Budgeting",                "phase": 2, "section": "opex",      "kind": "input"},
     {"key": "opex_hosp_form1",         "label": "Hospitality Expense — CY Forecast",       "phase": 2, "section": "opex",      "kind": "input"},
     {"key": "opex_hosp_form2",         "label": "Hospitality Expense — Budget Year",       "phase": 2, "section": "opex",      "kind": "input"},
+    {"key": "opex_material",          "label": "Material Cost Budgeting",                 "phase": 2, "section": "opex",      "kind": "input"},
+    {"key": "opex_fuel",              "label": "Fuel Cost Budgeting",                     "phase": 2, "section": "opex",      "kind": "input"},
+    {"key": "opex_fleet",             "label": "Transportation Fleet Expense Budgeting",  "phase": 2, "section": "opex",      "kind": "input"},
+    {"key": "opex_bom_master",        "label": "Material BOM Master",                     "phase": 2, "section": "opex",      "kind": "master"},
     # Phase 3 — CapEx & Depreciation
     {"key": "capex_wbs",               "label": "Project CapEx — WBS Budget",              "phase": 3, "section": "capex",     "kind": "input"},
     {"key": "capex_capital_planning",  "label": "Capital Planning & Depreciation Forecast", "phase": 3, "section": "capex",    "kind": "review"},
@@ -141,6 +145,15 @@ DEMO_DIMENSIONS = [
     {"dim_type": "account", "code": "50200", "name": "ATM Maintenance Cost", "attrs": {"account_type": "Expense", "budget_method": "driver", "driver_formula": "DRV07 * DRV08"}},
     {"dim_type": "account", "code": "50300", "name": "Outsourcing Contracts", "attrs": {"account_type": "Expense", "budget_method": "contract"}},
     {"dim_type": "account", "code": "50900", "name": "Other Operating Expenses", "attrs": {"account_type": "Expense", "budget_method": "other"}},
+    {"dim_type": "account", "code": "510001", "name": "Raw Material — Sugar", "attrs": {"account_type": "Expense", "budget_method": "material", "raw_material_code": "RM_SUGAR"}},
+    {"dim_type": "account", "code": "510002", "name": "Raw Material — Coffee Beans", "attrs": {"account_type": "Expense", "budget_method": "material", "raw_material_code": "RM_COFFEE"}},
+    {"dim_type": "account", "code": "510003", "name": "Spares & Tools", "attrs": {"account_type": "Expense", "budget_method": "material", "raw_material_code": "RM_SPARES"}},
+    {"dim_type": "account", "code": "520001", "name": "Diesel Expenses", "attrs": {"account_type": "Expense", "budget_method": "fuel", "fuel_type": "diesel"}},
+    {"dim_type": "account", "code": "520002", "name": "Petrol Expenses", "attrs": {"account_type": "Expense", "budget_method": "fuel", "fuel_type": "petrol"}},
+    {"dim_type": "account", "code": "530001", "name": "Vehicle Inspection Fee", "attrs": {"account_type": "Expense", "budget_method": "fleet", "fleet_expense_type": "inspection"}},
+    {"dim_type": "account", "code": "530002", "name": "Vehicle Renewal Fee", "attrs": {"account_type": "Expense", "budget_method": "fleet", "fleet_expense_type": "renewal"}},
+    {"dim_type": "account", "code": "530003", "name": "Vehicle Maintenance Expense", "attrs": {"account_type": "Expense", "budget_method": "fleet", "fleet_expense_type": "maintenance"}},
+    {"dim_type": "account", "code": "530004", "name": "GPS & Other Fleet Charges", "attrs": {"account_type": "Expense", "budget_method": "fleet", "fleet_expense_type": "gps"}},
     {"dim_type": "account", "code": "60100", "name": "Basic Salary", "attrs": {"account_type": "Expense", "budget_method": "workforce"}},
     {"dim_type": "account", "code": "60200", "name": "Housing Allowance", "attrs": {"account_type": "Expense", "budget_method": "workforce"}},
     {"dim_type": "account", "code": "60300", "name": "Transport Allowance", "attrs": {"account_type": "Expense", "budget_method": "workforce"}},
@@ -173,6 +186,15 @@ DEMO_DIMENSIONS = [
     {"dim_type": "driver", "code": "DRV06", "name": "Training Cost per Employee", "attrs": {"unit": "amount", "formula_hint": "Training = Employees × Cost per Employee"}},
     {"dim_type": "driver", "code": "DRV07", "name": "Number of ATMs", "attrs": {"unit": "count", "formula_hint": "ATM Maint = ATMs × Cost per ATM"}},
     {"dim_type": "driver", "code": "DRV08", "name": "Maintenance Cost per ATM", "attrs": {"unit": "amount", "formula_hint": "ATM Maint = ATMs × Cost per ATM"}},
+    # material cost drivers (finished goods / raw materials)
+    {"dim_type": "driver", "code": "FG_BREAD", "name": "Bread", "attrs": {"unit": "units", "role": "fg"}},
+    {"dim_type": "driver", "code": "RM_SUGAR", "name": "Sugar", "attrs": {"unit": "kg", "role": "rm"}},
+    {"dim_type": "driver", "code": "RM_COFFEE", "name": "Coffee Beans", "attrs": {"unit": "kg", "role": "rm"}},
+    {"dim_type": "driver", "code": "RM_SPARES", "name": "Spares & Tools", "attrs": {"unit": "units", "role": "rm"}},
+    # fuel / transportation fleet drivers (vehicles)
+    {"dim_type": "driver", "code": "VEH001", "name": "Delivery Truck 1", "attrs": {"unit": "liters", "role": "vehicle", "fuel_type": "diesel"}},
+    {"dim_type": "driver", "code": "VEH002", "name": "Delivery Truck 2", "attrs": {"unit": "liters", "role": "vehicle", "fuel_type": "diesel"}},
+    {"dim_type": "driver", "code": "VEH003", "name": "Sales Car 1", "attrs": {"unit": "liters", "role": "vehicle", "fuel_type": "petrol"}},
     # asset categories
     {"dim_type": "asset_category", "code": "IT-HW", "name": "IT Hardware", "attrs": {"useful_life_months": 36, "depreciation_expense_account": "70100", "asset_cost_account": "15100", "accum_deprn_account": "15900", "cip_cost_account": "15500"}},
     {"dim_type": "asset_category", "code": "FURN", "name": "Furniture & Fixtures", "attrs": {"useful_life_months": 60, "depreciation_expense_account": "70100", "asset_cost_account": "15200", "accum_deprn_account": "15900", "cip_cost_account": "15500"}},
@@ -512,14 +534,224 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         return {"baseline_fc": c["baseline_fc"], "increment_fc": c["inc_fc"],
                 "baseline_bud": c["baseline_bud"], "increment_bud": c["inc_bud"]}
 
+    async def _drivers_by_role(tid: str, role: str) -> list:
+        return await db.epbcs_dimensions.find(
+            {"tenant_id": tid, "dim_type": "driver", "attrs.role": role}, {"_id": 0}).to_list(500)
+
+    # ---- Material BOM Master ------------------------------------------------
+    @api.post("/epbcs/bom-master/list")
+    async def list_bom(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        perm = await _perm(user, "opex_bom_master")
+        if perm == "none":
+            raise HTTPException(403, "No access to this form")
+        rows = await db.epbcs_bom_master.find(
+            {"tenant_id": _tid(user), "entity": body.get("entity", "")}, {"_id": 0}).to_list(1000)
+        return {"rows": rows, "perm": perm}
+
+    @api.post("/epbcs/bom-master")
+    async def upsert_bom(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        if await _perm(user, "opex_bom_master") not in ("input", "full"):
+            raise HTTPException(403, "Input permission required")
+        tid = _tid(user)
+        entity, fg, rm = body.get("entity", ""), body.get("finished_good", ""), body.get("raw_material", "")
+        if not (entity and fg and rm):
+            raise HTTPException(400, "Entity, Finished Good and Raw Material are required")
+        try:
+            qty = float(body.get("qty", 0) or 0)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Quantity must be a valid number")
+        if qty <= 0:
+            raise HTTPException(400, "Quantity must be greater than zero")
+        await db.epbcs_bom_master.update_one(
+            {"tenant_id": tid, "entity": entity, "finished_good": fg, "raw_material": rm},
+            {"$set": {"qty": qty, "updated_at": _iso_now(), "updated_by": user.get("email", "")},
+             "$setOnInsert": {"id": new_id(), "tenant_id": tid, "entity": entity,
+                              "finished_good": fg, "raw_material": rm}},
+            upsert=True)
+        return {"ok": True}
+
+    @api.delete("/epbcs/bom-master/{bid}")
+    async def delete_bom(bid: str, user: dict = Depends(get_current_user)):
+        if await _perm(user, "opex_bom_master") not in ("input", "full"):
+            raise HTTPException(403, "Input permission required")
+        await db.epbcs_bom_master.delete_one({"id": bid, "tenant_id": _tid(user)})
+        return {"ok": True}
+
+    # ---- Material Cost / Fuel Cost / Transportation Fleet grids -----------
+    async def _compute_material_grid(tid: str, pov: dict) -> dict:
+        cyc = await _cycle(tid)
+        entity = pov.get("entity", "")
+        fgs = await _drivers_by_role(tid, "fg")
+        rms = await _drivers_by_role(tid, "rm")
+        accounts = await db.epbcs_dimensions.find(
+            {"tenant_id": tid, "dim_type": "account", "attrs.budget_method": "material"}, {"_id": 0}).to_list(200)
+        acct_by_rm = {a.get("attrs", {}).get("raw_material_code"): a for a in accounts
+                     if a.get("attrs", {}).get("raw_material_code")}
+        bom = await db.epbcs_bom_master.find({"tenant_id": tid, "entity": entity}, {"_id": 0}).to_list(1000)
+        codes = [d["code"] for d in fgs + rms]
+        pk = _pov_key(pov)
+        lines = {}
+        async for l in db.epbcs_budget_lines.find({"tenant_id": tid, "form": "opex_material", "pov_key": pk}):
+            lines[l["code"]] = l
+        actuals = await _actuals_map(tid, entity, codes)
+        has_actuals = any(actuals.get(c) for c in codes)
+
+        rows = []
+        fg_series = {}
+        for d in fgs:
+            line = lines.get(d["code"], {})
+            series = compute_series(method=line.get("method", "manual"), stored=line.get("values", {}),
+                                    actuals=actuals.get(d["code"], {}), months=cyc["months"],
+                                    actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"],
+                                    **_calc_cfg(line))
+            fg_series[d["code"]] = series
+            rows.append({"code": d["code"], "name": f"{d['name']} — Production Qty", "row_type": "driver",
+                        "unit": d.get("attrs", {}).get("unit", "units"), "derived": False,
+                        "method": line.get("method", "manual"), **_row_cfg(line), "values": series})
+
+        for d in rms:
+            rm_code = d["code"]
+            unit = d.get("attrs", {}).get("unit", "kg")
+            price_line = lines.get(rm_code, {})
+            price_series = compute_series(method=price_line.get("method", "manual"), stored=price_line.get("values", {}),
+                                          actuals=actuals.get(rm_code, {}), months=cyc["months"],
+                                          actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"],
+                                          **_calc_cfg(price_line))
+            rows.append({"code": rm_code, "name": f"{d['name']} — Price /{unit}", "row_type": "driver",
+                        "unit": "amount", "derived": False,
+                        "method": price_line.get("method", "manual"), **_row_cfg(price_line), "values": price_series})
+            bom_rows = [b for b in bom if b["raw_material"] == rm_code]
+            qty_series = {m: round(sum(fg_series.get(b["finished_good"], {}).get(m, 0) * b["qty"] for b in bom_rows), 2)
+                         for m in cyc["months"]}
+            bom_desc = " + ".join(f"{b['finished_good']}×{b['qty']}" for b in bom_rows) or "no BOM"
+            rows.append({"code": f"{rm_code}_QTY", "name": f"{d['name']} — Qty Required ({unit})", "row_type": "driver",
+                        "unit": unit, "derived": True, "formula": bom_desc, "method": "calculated",
+                        "baseline_fc": "prior_month", "increment_fc": 0,
+                        "baseline_bud": "prior_month", "increment_bud": 0, "values": qty_series})
+            acct = acct_by_rm.get(rm_code)
+            if acct:
+                cost_series = {m: round(qty_series.get(m, 0) * price_series.get(m, 0), 2) for m in cyc["months"]}
+                rows.append({"code": acct["code"], "name": acct["name"], "row_type": "account",
+                            "derived": True, "formula": f"{rm_code}_QTY × {rm_code}", "method": "calculated",
+                            "baseline_fc": "prior_month", "increment_fc": 0,
+                            "baseline_bud": "prior_month", "increment_bud": 0, "values": cost_series})
+        return {"months": cyc["months"], "actuals_through": cyc["actuals_through"], "cy_year": cyc["cy_year"],
+               "rows": rows, "has_actuals": has_actuals,
+               "baselines_fc": list(FC_BASELINES), "baselines_bud": list(BASELINES)}
+
+    async def _compute_fuel_grid(tid: str, pov: dict) -> dict:
+        cyc = await _cycle(tid)
+        vehicles = await _drivers_by_role(tid, "vehicle")
+        accounts = await db.epbcs_dimensions.find(
+            {"tenant_id": tid, "dim_type": "account", "attrs.budget_method": "fuel"}, {"_id": 0}).to_list(50)
+        acct_by_fuel = {a.get("attrs", {}).get("fuel_type"): a for a in accounts if a.get("attrs", {}).get("fuel_type")}
+        codes = [v["code"] for v in vehicles] + ["DIESEL_PRICE", "PETROL_PRICE"]
+        pk = _pov_key(pov)
+        lines = {}
+        async for l in db.epbcs_budget_lines.find({"tenant_id": tid, "form": "opex_fuel", "pov_key": pk}):
+            lines[l["code"]] = l
+        actuals = await _actuals_map(tid, pov.get("entity", ""), codes)
+        has_actuals = any(actuals.get(c) for c in codes)
+
+        rows = []
+        veh_series = {}
+        for v in vehicles:
+            line = lines.get(v["code"], {})
+            series = compute_series(method=line.get("method", "manual"), stored=line.get("values", {}),
+                                    actuals=actuals.get(v["code"], {}), months=cyc["months"],
+                                    actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"],
+                                    **_calc_cfg(line))
+            veh_series[v["code"]] = series
+            fuel = v.get("attrs", {}).get("fuel_type", "")
+            rows.append({"code": v["code"], "name": f"{v['name']} — Fuel Qty (L, {fuel})", "row_type": "driver",
+                        "unit": "liters", "derived": False,
+                        "method": line.get("method", "manual"), **_row_cfg(line), "values": series})
+
+        for fuel, price_code, label in (("diesel", "DIESEL_PRICE", "Diesel"), ("petrol", "PETROL_PRICE", "Petrol")):
+            price_line = lines.get(price_code, {})
+            price_series = compute_series(method=price_line.get("method", "manual"), stored=price_line.get("values", {}),
+                                          actuals=actuals.get(price_code, {}), months=cyc["months"],
+                                          actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"],
+                                          **_calc_cfg(price_line))
+            rows.append({"code": price_code, "name": f"{label} Price /Liter", "row_type": "driver",
+                        "unit": "amount", "derived": False,
+                        "method": price_line.get("method", "manual"), **_row_cfg(price_line), "values": price_series})
+            fuel_vehicles = [v["code"] for v in vehicles if v.get("attrs", {}).get("fuel_type") == fuel]
+            total_series = {m: round(sum(veh_series.get(vc, {}).get(m, 0) for vc in fuel_vehicles), 2)
+                            for m in cyc["months"]}
+            rows.append({"code": f"TOTAL_{fuel.upper()}", "name": f"Total {label} (L)", "row_type": "driver",
+                        "unit": "liters", "derived": True, "formula": " + ".join(fuel_vehicles) or "no vehicles",
+                        "method": "calculated", "baseline_fc": "prior_month", "increment_fc": 0,
+                        "baseline_bud": "prior_month", "increment_bud": 0, "values": total_series})
+            acct = acct_by_fuel.get(fuel)
+            if acct:
+                cost_series = {m: round(total_series.get(m, 0) * price_series.get(m, 0), 2) for m in cyc["months"]}
+                rows.append({"code": acct["code"], "name": acct["name"], "row_type": "account",
+                            "derived": True, "formula": f"{price_code} × TOTAL_{fuel.upper()}", "method": "calculated",
+                            "baseline_fc": "prior_month", "increment_fc": 0,
+                            "baseline_bud": "prior_month", "increment_bud": 0, "values": cost_series})
+        return {"months": cyc["months"], "actuals_through": cyc["actuals_through"], "cy_year": cyc["cy_year"],
+               "rows": rows, "has_actuals": has_actuals,
+               "baselines_fc": list(FC_BASELINES), "baselines_bud": list(BASELINES)}
+
+    FLEET_EXPENSE_TYPES = [("inspection", "Inspection Fee"), ("renewal", "Renewal Fee"),
+                           ("maintenance", "Maintenance Expense"), ("gps", "GPS & Other Charges")]
+
+    async def _compute_fleet_grid(tid: str, pov: dict) -> dict:
+        cyc = await _cycle(tid)
+        vehicles = await _drivers_by_role(tid, "vehicle")
+        accounts = await db.epbcs_dimensions.find(
+            {"tenant_id": tid, "dim_type": "account", "attrs.budget_method": "fleet"}, {"_id": 0}).to_list(50)
+        acct_by_type = {a.get("attrs", {}).get("fleet_expense_type"): a for a in accounts
+                       if a.get("attrs", {}).get("fleet_expense_type")}
+        codes = [f"{v['code']}_{t}" for v in vehicles for t, _ in FLEET_EXPENSE_TYPES]
+        pk = _pov_key(pov)
+        lines = {}
+        async for l in db.epbcs_budget_lines.find({"tenant_id": tid, "form": "opex_fleet", "pov_key": pk}):
+            lines[l["code"]] = l
+        actuals = await _actuals_map(tid, pov.get("entity", ""), codes)
+        has_actuals = any(actuals.get(c) for c in codes)
+
+        rows = []
+        per_type_series = {t: {} for t, _ in FLEET_EXPENSE_TYPES}
+        for v in vehicles:
+            for etype, elabel in FLEET_EXPENSE_TYPES:
+                code = f"{v['code']}_{etype}"
+                line = lines.get(code, {})
+                series = compute_series(method=line.get("method", "manual"), stored=line.get("values", {}),
+                                        actuals=actuals.get(code, {}), months=cyc["months"],
+                                        actuals_through=cyc["actuals_through"], cy_year=cyc["cy_year"],
+                                        **_calc_cfg(line))
+                per_type_series[etype][v["code"]] = series
+                rows.append({"code": code, "name": f"{v['name']} — {elabel}", "row_type": "driver",
+                            "unit": "amount", "derived": False,
+                            "method": line.get("method", "manual"), **_row_cfg(line), "values": series})
+
+        for etype, elabel in FLEET_EXPENSE_TYPES:
+            acct = acct_by_type.get(etype)
+            if acct:
+                total_series = {m: round(sum(s.get(m, 0) for s in per_type_series[etype].values()), 2)
+                               for m in cyc["months"]}
+                rows.append({"code": acct["code"], "name": acct["name"], "row_type": "account",
+                            "derived": True, "formula": f"Σ vehicles' {elabel}", "method": "calculated",
+                            "baseline_fc": "prior_month", "increment_fc": 0,
+                            "baseline_bud": "prior_month", "increment_bud": 0, "values": total_series})
+        return {"months": cyc["months"], "actuals_through": cyc["actuals_through"], "cy_year": cyc["cy_year"],
+               "rows": rows, "has_actuals": has_actuals,
+               "baselines_fc": list(FC_BASELINES), "baselines_bud": list(BASELINES)}
+
+    CUSTOM_GRID_FORMS = ("revenue_product", "opex_material", "opex_fuel", "opex_fleet")
+
     @api.post("/epbcs/budget-grid")
     async def budget_grid(body: dict = Body(...), user: dict = Depends(get_current_user)):
         form = body.get("form", "")
-        if form == "revenue_product":
+        custom_fns = {"revenue_product": _compute_product_grid, "opex_material": _compute_material_grid,
+                     "opex_fuel": _compute_fuel_grid, "opex_fleet": _compute_fleet_grid}
+        if form in custom_fns:
             perm = await _perm(user, form)
             if perm == "none":
                 raise HTTPException(403, "No access to this form")
-            grid = await _compute_product_grid(_tid(user), body.get("pov") or {})
+            grid = await custom_fns[form](_tid(user), body.get("pov") or {})
             grid["perm"] = perm
             return grid
         if form not in GRID_FORMS:
@@ -633,7 +865,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
     @api.post("/epbcs/budget-line")
     async def save_budget_line(body: dict = Body(...), user: dict = Depends(get_current_user)):
         form = body.get("form", "")
-        if form != "revenue_product" and form not in GRID_FORMS:
+        if form not in CUSTOM_GRID_FORMS and form not in GRID_FORMS:
             raise HTTPException(400, "invalid form")
         if await _perm(user, form) not in ("input", "full"):
             raise HTTPException(403, "Input permission required for this form")
@@ -654,6 +886,23 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             raise HTTPException(400, "code required")
         if form == "revenue_product" and not (code.endswith("_QTY") or code.endswith("_PRICE")):
             raise HTTPException(400, "This row is calculated (Qty × Price) and cannot be edited directly")
+        if form in ("opex_material", "opex_fuel", "opex_fleet"):
+            if code.endswith("_QTY") or code.startswith("TOTAL_"):
+                raise HTTPException(400, "This row is calculated and cannot be edited directly")
+            acct = await db.epbcs_dimensions.find_one({"tenant_id": tid, "dim_type": "account", "code": code})
+            if acct and acct.get("attrs", {}).get("budget_method") in ("material", "fuel", "fleet"):
+                raise HTTPException(400, "This row is calculated and cannot be edited directly")
+            if form == "opex_material":
+                valid_codes = {d["code"] for d in await _drivers_by_role(tid, "fg")} | \
+                              {d["code"] for d in await _drivers_by_role(tid, "rm")}
+            elif form == "opex_fuel":
+                valid_codes = {v["code"] for v in await _drivers_by_role(tid, "vehicle")} | \
+                              {"DIESEL_PRICE", "PETROL_PRICE"}
+            else:
+                valid_codes = {f"{v['code']}_{t}" for v in await _drivers_by_role(tid, "vehicle")
+                               for t, _ in FLEET_EXPENSE_TYPES}
+            if code not in valid_codes:
+                raise HTTPException(400, f"Unknown row code '{code}' for {form}")
         update = {
             "tenant_id": tid, "form": form, "pov_key": pk, "pov": pov,
             "code": code, "row_type": body.get("row_type", "account"),
@@ -1948,7 +2197,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         rev_codes = [a["code"] for a in accounts if a.get("attrs", {}).get("account_type") == "Revenue"]
         opex_codes = [a["code"] for a in accounts
                       if a.get("attrs", {}).get("account_type") == "Expense"
-                      and a.get("attrs", {}).get("budget_method") in ("other", "manual", "driver", "contract", "")]
+                      and a.get("attrs", {}).get("budget_method") in
+                      ("other", "manual", "driver", "contract", "material", "fuel", "fleet", "")]
         wf_codes = [a["code"] for a in accounts if a.get("attrs", {}).get("budget_method") == "workforce"]
 
         def _match(p):
@@ -2032,6 +2282,21 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                 {"tenant_id": tid, "form": {"$in": ["revenue_contract", "opex_contract"]}}):
             if _match(c.get("pov", {})):
                 _add(c["pov"].get("account", ""), c.get("allocations", {}))
+
+        # material / fuel / fleet expenses (BOM & vehicle driven) → GL accounts
+        mff_povs_by_form = {"opex_material": {}, "opex_fuel": {}, "opex_fleet": {}}
+        async for l in db.epbcs_budget_lines.find(
+                {"tenant_id": tid, "form": {"$in": list(mff_povs_by_form)}}):
+            if _match(l.get("pov", {})):
+                mff_povs_by_form[l["form"]][l["pov_key"]] = l["pov"]
+        mff_grid_fns = {"opex_material": _compute_material_grid, "opex_fuel": _compute_fuel_grid,
+                        "opex_fleet": _compute_fleet_grid}
+        for form, povs in mff_povs_by_form.items():
+            for sub_pov in povs.values():
+                grid = await mff_grid_fns[form](tid, sub_pov)
+                for r in grid["rows"]:
+                    if r["row_type"] == "account":
+                        _add(r["code"], {m: v for m, v in r["values"].items() if m in plannable})
 
         # actual months once per account (entity level)
         actual_months = [m for m in months if m <= cyc["actuals_through"]]
@@ -3149,6 +3414,15 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                 {"$set": body_set, "$setOnInsert": {"id": doc["id"]}}, upsert=True)
             if res.upserted_id:
                 created += 1
+        for entity, fg, rm, qty in (
+                ("E100", "FG_BREAD", "RM_SUGAR", 0.3), ("E100", "FG_BREAD", "RM_COFFEE", 0.1),
+                ("E100", "FG_BREAD", "RM_SPARES", 0.05)):
+            await db.epbcs_bom_master.update_one(
+                {"tenant_id": tid, "entity": entity, "finished_good": fg, "raw_material": rm},
+                {"$set": {"qty": qty, "updated_at": _iso_now(), "updated_by": user.get("email", "")},
+                 "$setOnInsert": {"id": new_id(), "tenant_id": tid, "entity": entity,
+                                  "finished_good": fg, "raw_material": rm}},
+                upsert=True)
         return {"ok": True, "created": created, "total": len(DEMO_DIMENSIONS)}
 
     return _epbcs_sla_tick_impl

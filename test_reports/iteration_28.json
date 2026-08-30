@@ -1,0 +1,40 @@
+{
+  "summary": "Targeted re-verification of the iteration_27 findings (5th pass). PRIMARY FIX VERIFIED: _statement_data now aggregates material/fuel/fleet grid accounts over every matching sub-POV. Verified via real UI (login -> OpEx > Material Cost at E100/D30/CC100/USD/BUD/V1, FG_BREAD=1000 & RM_SUGAR=2.5 for Dec-28 -> Qty Required 300, 510001 = 750 on-grid; then Financials > Income Statement at E100/D30/BUD/V1 shows row 510001 'Raw Material — Sugar' = 750 for Dec-28) and via API (2 cost centres CC100+CC200 material => 510001 = 1500 i.e. correctly summed; fuel at CC300 => 520001 = 1750; fleet at CC400 => 530001 = 150, all visible in the 4-dim statement). pytest tests/test_epbcs_material_fuel_fleet.py: 18/18 PASS including test_income_statement_aggregates_across_cost_centre. Full regression (material+hosp_opex+capex_import+workforce): 72/72 PASS. ALL 3 SECONDARY UI FIXES VERIFIED: BOM qty cells are controlled (setting RM_SPARES to 0 clears to blank immediately, no reload; restored to 0.05); failed save shows a red toast (simulated 400 via route intercept -> 'Simulated failure' toast, cell reverted from 0.9 back to 0.1); Setup > Dimension Masters Drivers role/fuel_type and Accounts fuel_type/fleet_expense_type selects each show exactly ONE blank placeholder. Light regression: fuel/fleet grid math correct (VEH001 500 x diesel 3.5 = 1,750; inspection 150 -> 530001), server still rejects direct edits to *_QTY and material/fuel/fleet account rows with HTTP 400. All test budget_lines deleted afterwards; demo BOM rows confirmed at seeded 0.3/0.1/0.05.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/epbcs/budget-line", "issue": "Accepts arbitrary/unknown driver codes for the new forms (e.g. FUEL_DIESEL_PRICE, VEH001_INSPECTION with wrong case) with HTTP 200, silently creating orphan budget_lines that never appear in any grid. Consider validating the code against the computed grid row codes for opex_material/opex_fuel/opex_fleet."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "BomMasterTab", "issue": "Cosmetic: deleting a BOM link (value 0/blank) shows the success toast 'BOM quantity saved'; wording should be 'BOM link removed'. Also when the cell was already blank and 0 is entered no request is made but a success toast still appears.", "selector": "[data-testid='bom-qty-FG_BREAD-RM_SPARES']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "OpEx material/fuel/fleet grids", "issues": ["Pre-existing/cosmetic (unchanged from iteration_27): derived GL account rows look identical to driver rows apart from the DRIVER FORMULA label; bold/tinted account rows would improve readability."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_epbcs_material_fuel_fleet.py",
+    "/app/backend/tests/_cleanup_material_fuel_fleet.py",
+    "/app/test_reports/pytest/pytest_iter28.xml"
+  ],
+  "action_items": [
+    "No blocking issues. Optional: validate unknown row codes on POST /api/epbcs/budget-line for the material/fuel/fleet forms to avoid orphan lines.",
+    "Optional cosmetic: differentiate the BOM delete toast wording from the save toast."
+  ],
+  "critical_code_review_comments": [
+    "Fix in _statement_data is correct and mirrors the revenue_product pov_key grouping pattern, but it still calls all THREE grid functions for every matching sub-POV (a sub-POV with only fleet lines triggers 2 wasted material/fuel computations, each hitting dimensions + budget_lines). Group the matching sub-POVs per form and only run the relevant grid_fn.",
+    "epbcs.py remains ~3400 lines — split the material/fuel/fleet/BOM logic into its own routes module.",
+    "_compute_material_grid/_compute_fuel_grid/_compute_fleet_grid still share ~80 lines of near-identical driver->total->account logic; extract a helper."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (72/72 pytest, incl. 18/18 material/fuel/fleet)", "frontend": "100% (primary IS wiring + all 3 secondary UI fixes verified)"},
+  "seed_data_creation": "Reused POST /api/epbcs/seed-demo (idempotent, via pytest fixture). All opex_material/opex_fuel/opex_fleet budget_lines created during this pass were deleted with /app/backend/tests/_cleanup_material_fuel_fleet.py; demo BOM rows verified back at E100/FG_BREAD RM_SUGAR=0.3, RM_COFFEE=0.1, RM_SPARES=0.05.",
+  "should_call_test_agent_after_fix": false,
+  "should_main_agent_self_test": true,
+  "test_credentials": "admin@digitrans.partners / Karthik2030$ (from /app/memory/test_credentials.md)",
+  "context_for_next_testing_agent": "iteration_27's HIGH bug (material/fuel/fleet costs missing from the Income Statement) is FIXED and re-verified end-to-end through the UI; the 3 minor UI issues are all fixed. Useful facts: dims are entity E100/E200/E300, division D10-D40, cost_centre CC100-CC400, currency AED/EUR/USD, scenario ACT/BUD/FCT, version V1/V2/VF; plannable months 2026-08..2028-12 (actuals_through 2026-07). Fuel row codes are VEH001..VEH003, DIESEL_PRICE, TOTAL_DIESEL, 520001, PETROL_PRICE, TOTAL_PETROL, 520002; fleet codes are VEH00n_inspection|renewal|maintenance|gps (lowercase) + accounts 530001-530004. Grid testids cell-{form}-{code}-{YYYY-MM}, grid-row-{form}-{code}, pov-{form}-{dim}; IS POV testids pov-fin_income-{entity|division|scenario|version}, rows is-row-{code}. Always run tests/_cleanup_material_fuel_fleet.py after creating lines.",
+  "rca_of_the_issue": "Original RCA (iteration_27) confirmed: statement POV carried only 4 dims while grid functions keyed lines by all 6 POV dims. Fix groups epbcs_budget_lines of the 3 forms by pov_key, filters with _match(), and sums each grid's account rows per sub-POV — verified to aggregate correctly across multiple cost centres (CC100+CC200 material = 1500) with no double counting."
+}

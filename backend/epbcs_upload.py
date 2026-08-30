@@ -158,6 +158,79 @@ def build_budget_template(months: list[str], forms: list[str],
     return wb
 
 
+CAPEX_WBS_COLS = ["Entity", "Division", "Cost Centre", "Scenario", "Version",
+                  "Project Name", "Project Code (blank = auto)",
+                  "Task Name", "Description", "Supplier", "Start Date (YYYY-MM-DD)",
+                  "End Date (YYYY-MM-DD)", "Asset Category", "Currency",
+                  "Spread Method (even/manual)", "Total Budget"]
+
+
+def build_capex_wbs_template(months: list[str]) -> Workbook:
+    """One row per Task. Repeat Project Name/Code to add several tasks to one project."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Projects & Tasks"
+    _header(ws, CAPEX_WBS_COLS + months)
+    ws2 = wb.create_sheet("Instructions")
+    cell = ws2.cell(row=1, column=1, value=(
+        "One row per Task. Repeat the same Project Name/Code across rows to add multiple "
+        "tasks to the same project. Leave Project Code blank to auto-generate a new project "
+        "on its first row. Spread Method 'even' spreads Total Budget evenly across the task's "
+        "Start-End Date; 'manual' requires the monthly value columns to be filled for months "
+        "within the task period (their sum becomes the Total Budget)."))
+    cell.font = Font(italic=True)
+    ws2.column_dimensions["A"].width = 100
+    sample = ["E100", "D30", "CC200", "BUD", "V1", "New Fibre Rollout", "",
+              "Trenching Phase 1", "Civil works", "Acme Contractors",
+              "2027-01-01", "2027-06-30", "NETW", "AED", "even", 600000]
+    ws3 = ws2
+    ws3.cell(row=3, column=1, value="Example row (for reference only — copy into the Projects & Tasks sheet, do not upload this sheet):").font = Font(bold=True)
+    for c, v in enumerate(sample, 1):
+        ws3.cell(row=4, column=c, value=v)
+    return wb
+
+
+def parse_capex_wbs(data: bytes) -> list[dict]:
+    """Returns one dict per Task row: {row, pov, cost_centre, project_name, project_code, ...}."""
+    ws = load_workbook(io.BytesIO(data), read_only=True, data_only=True).active
+    rows = list(ws.iter_rows(values_only=True))
+    if not rows:
+        return []
+    hdr = [str(h or "").strip() for h in rows[0]]
+    idx = {h: i for i, h in enumerate(hdr)}
+    month_cols = [(h, i) for i, h in enumerate(hdr) if len(h) == 7 and h[4] == "-" and h[:4].isdigit()]
+    out = []
+    for n, row in enumerate(rows[1:], 2):
+        if not any(str(v or "").strip() for v in row):
+            continue
+        allocations = {}
+        for m, i in month_cols:
+            raw = row[i] if i < len(row) else None
+            if raw is None or str(raw).strip() == "":
+                continue
+            allocations[m] = raw
+        out.append({
+            "row": n,
+            "pov": {k: _cell(row, idx.get(lbl, -1)) for k, lbl in
+                    (("entity", "Entity"), ("division", "Division"),
+                     ("scenario", "Scenario"), ("version", "Version"))},
+            "cost_centre": _cell(row, idx.get("Cost Centre", -1)),
+            "project_name": _cell(row, idx.get("Project Name", -1)),
+            "project_code": _cell(row, idx.get("Project Code (blank = auto)", -1)),
+            "task_name": _cell(row, idx.get("Task Name", -1)),
+            "description": _cell(row, idx.get("Description", -1)),
+            "supplier": _cell(row, idx.get("Supplier", -1)),
+            "start_date": _cell(row, idx.get("Start Date (YYYY-MM-DD)", -1)),
+            "end_date": _cell(row, idx.get("End Date (YYYY-MM-DD)", -1)),
+            "asset_category": _cell(row, idx.get("Asset Category", -1)),
+            "currency": _cell(row, idx.get("Currency", -1)),
+            "spread_method": (_cell(row, idx.get("Spread Method (even/manual)", -1)) or "even").lower(),
+            "total_budget": _cell(row, idx.get("Total Budget", -1)),
+            "allocations": allocations,
+        })
+    return out
+
+
 def parse_budget(data: bytes) -> tuple[list[dict], list[str]]:
     """Returns (rows, month_columns). Row = {row, form, pov, code, values}."""
     ws = load_workbook(io.BytesIO(data), read_only=True, data_only=True).active

@@ -76,6 +76,40 @@ ROW_DEFS = [
     {"code": "total_other_revenue", "label": "Total Other Income", "group": "other_rev", "kind": "derived", "unit": "amount"},
 
     {"code": "total_hospitality_revenue", "label": "TOTAL HOSPITALITY REVENUE", "group": "total", "kind": "derived", "unit": "amount"},
+
+    # ---- PART B: Hospitality EXPENSE budgeting (opex_hosp_form1/2) ----
+    {"code": "occupancy_rooms", "label": "Occupancy Rooms", "group": "exp_occ", "kind": "flat",
+     "unit": "count", "domain": "expense"},
+    {"code": "available_rooms", "label": "Available Rooms", "group": "exp_occ", "kind": "flat",
+     "unit": "count", "domain": "expense"},
+    {"code": "occupancy_rate", "label": "Occupancy Rate", "group": "exp_occ", "kind": "derived",
+     "unit": "ratio", "domain": "expense"},
+
+    {"code": "rooms_expense", "label": "Rooms Expense Loaded", "group": "exp_rooms", "kind": "ratio",
+     "base": "guests", "window": "cy_only", "by_mode": "cy_same", "unit": "amount", "domain": "expense"},
+    {"code": "fnb_expense", "label": "F&B Expense Loaded", "group": "exp_fnb", "kind": "ratio",
+     "base": "total_cc", "window": "cy_only", "by_mode": "cy_same", "unit": "amount", "domain": "expense"},
+    {"code": "hv_rooms_expense", "label": "Heritage Village Rooms Expense Loaded", "group": "exp_hv", "kind": "ratio",
+     "base": "guests", "window": "cy_only", "by_mode": "cy_same", "unit": "amount", "domain": "expense"},
+    {"code": "hc_rooms_expense", "label": "Health Club Rooms Expense Loaded", "group": "exp_hc", "kind": "ratio",
+     "base": "guests", "window": "cy_only", "by_mode": "cy_same", "unit": "amount", "domain": "expense"},
+
+    {"code": "admin_general_expense", "label": "Admin & General Expense", "group": "exp_other", "kind": "flat",
+     "unit": "amount", "domain": "expense"},
+    {"code": "security_expense", "label": "Security Expense", "group": "exp_other", "kind": "flat",
+     "unit": "amount", "domain": "expense"},
+    {"code": "sales_marketing_expense", "label": "Sales & Marketing Expense", "group": "exp_other", "kind": "flat",
+     "unit": "amount", "domain": "expense"},
+    {"code": "hr_expense", "label": "Human Resources Expense", "group": "exp_other", "kind": "flat",
+     "unit": "amount", "domain": "expense"},
+
+    {"code": "is_expense", "label": "Information System Expense Loaded", "group": "exp_is_eng", "kind": "ratio",
+     "base": "occupancy_rate", "window": "cy_only", "by_mode": "cy_same", "unit": "amount", "domain": "expense"},
+    {"code": "engineering_expense", "label": "Engineering Expense Loaded", "group": "exp_is_eng", "kind": "ratio",
+     "base": "occupancy_rate", "window": "cy_only", "by_mode": "cy_same", "unit": "amount", "domain": "expense"},
+
+    {"code": "total_hospitality_expense", "label": "TOTAL HOSPITALITY EXPENSE", "group": "exp_total",
+     "kind": "derived", "unit": "amount", "domain": "expense"},
 ]
 ROW_BY_CODE = {r["code"]: r for r in ROW_DEFS}
 GROUP_LABELS = {
@@ -83,10 +117,17 @@ GROUP_LABELS = {
     "room_rev": "A. Rooms Revenue", "fnb_rev": "B. F&B Revenue",
     "hv_rev": "C. Heritage Village Activities Revenue", "hc_rev": "D. Health Club Revenue",
     "other_rev": "E. Rental & Other Income", "total": "Total Hospitality Revenue",
+    "exp_occ": "A. Occupancy Drivers", "exp_rooms": "B. Rooms Expense", "exp_fnb": "C. F&B Expense",
+    "exp_hv": "D. Heritage Village Expense", "exp_hc": "E. Health Club Expense",
+    "exp_other": "F. Admin, Security, Sales & Marketing, HR Expense",
+    "exp_is_eng": "G. IS & Engineering Expense", "exp_total": "Total Hospitality Expense",
 }
 CC_CODES = ["cc_desert_gate", "cc_pool_bar", "cc_room_service", "cc_minibar", "cc_banquet"]
 HC_CODES = ["hc_membership_revenue", "hc_massage_revenue", "hc_recreation_revenue", "hc_retail_revenue"]
 OTHER_CODES = ["other_fx_profit", "other_commission", "other_admin_fees", "other_income", "other_service_charge"]
+EXPENSE_TOTAL_CODES = ["rooms_expense", "fnb_expense", "hv_rooms_expense", "hc_rooms_expense",
+                       "admin_general_expense", "security_expense", "sales_marketing_expense",
+                       "hr_expense", "is_expense", "engineering_expense"]
 
 
 def is_hosp_manual(row: dict, month: str, yrs: dict) -> bool:
@@ -126,6 +167,7 @@ def _compute_derived_month(values: dict, m: str) -> None:
         values["total_rooms_revenue"][m] + values["total_fnb_revenue"][m]
         + values["total_hv_revenue"][m] + values["total_hc_revenue"][m]
         + values["total_other_revenue"][m], 2)
+    values["total_hospitality_expense"][m] = round(sum(g(c) for c in EXPENSE_TOTAL_CODES), 2)
 
 
 def compute_hospitality(*, stored: dict, months: list, py_year: int, cy_year: int,
@@ -138,6 +180,10 @@ def compute_hospitality(*, stored: dict, months: list, py_year: int, cy_year: in
             code = r["code"]
             if code == "total_cc":
                 values[code][m] = round(sum(values[c].get(m, 0) for c in CC_CODES), 2)
+                continue
+            if code == "occupancy_rate":
+                rooms, avail = values["occupancy_rooms"].get(m, 0), values["available_rooms"].get(m, 0)
+                values[code][m] = round(rooms / avail, 4) if avail else 0
                 continue
             if r["kind"] == "derived":
                 continue
@@ -179,6 +225,12 @@ DEMO_BASE = {
     "hc_recreation_revenue": (5000, 4000), "hc_retail_revenue": (4000, 3000),
     "other_fx_profit": (1500, 1200), "other_commission": (1000, 800),
     "other_admin_fees": (800, 600), "other_income": (2500, 2000), "other_service_charge": (500, 400),
+    "occupancy_rooms": (260, 100), "available_rooms": (400, 0),
+    "rooms_expense": (25000, 15000), "fnb_expense": (30000, 20000),
+    "hv_rooms_expense": (6000, 4000), "hc_rooms_expense": (5000, 3000),
+    "admin_general_expense": (18000, 6000), "security_expense": (7000, 2000),
+    "sales_marketing_expense": (12000, 5000), "hr_expense": (9000, 3000),
+    "is_expense": (5000, 2000), "engineering_expense": (8000, 3000),
 }
 
 

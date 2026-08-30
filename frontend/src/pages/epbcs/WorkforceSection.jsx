@@ -14,9 +14,11 @@ import { useCapexPov, capexPovFields } from "./CapexSection";
 const CATEGORIES = ["Permanent", "Temporary", "Contract"];
 
 export default function WorkforceSection({ sub }) {
-  const tab = ["existing", "hires", "scales", "review"].includes(sub) ? sub : "existing";
+  const tab = ["increment", "attrition", "existing", "hires", "scales", "review"].includes(sub) ? sub : "existing";
   return (
     <div data-testid="epbcs-workforce-section">
+      {tab === "increment" && <IncrementTab />}
+      {tab === "attrition" && <AttritionTab />}
       {tab === "existing" && <ExistingTab />}
       {tab === "hires" && <HiresTab />}
       {tab === "scales" && <ScalesTab />}
@@ -25,7 +27,7 @@ export default function WorkforceSection({ sub }) {
   );
 }
 
-const useWfData = (endpoint) => {
+const useWfData = (endpoint, extraBody) => {
   const dims = useDims();
   const [pov, setPov] = useCapexPov(dims);
   const [data, setData] = useState(null);
@@ -35,12 +37,206 @@ const useWfData = (endpoint) => {
   const load = () => {
     if (!pov) return;
     setError(null);
-    api.post(endpoint, { pov })
+    api.post(endpoint, { pov, ...(extraBody || {}) })
       .then((r) => setData(r.data))
       .catch((e) => { setData(null); setError(e?.response?.data?.detail || e.message); });
   };
   useEffect(load, [pov]); // eslint-disable-line
   return { dims, pov, setPov, data, error, load, isAdmin };
+};
+
+// ------------------------------------------------- Increment assumptions ---
+const IncrementTab = () => {
+  const { dims, pov, setPov, data, error, load } = useWfData("/epbcs/employees/list", { form: "wf_increment" });
+  const [edited, setEdited] = useState({});
+  if (!dims || !pov) return <p className="text-sm text-slate-400">Loading masters…</p>;
+  if (error) return <p className="text-sm text-red-600" data-testid="increment-error">{error}</p>;
+  const canEdit = data && (data.perm === "input" || data.perm === "full");
+  const row = (e) => edited[e.id] || { id: e.id, increment_pct: e.increment_pct ?? "",
+    effective_from: e.increment_effective_from || "", comments: e.increment_comments || "" };
+  const setRow = (e, patch) => setEdited({ ...edited, [e.id]: { ...row(e), ...patch } });
+
+  const save = async (e) => {
+    try {
+      await api.post("/epbcs/employees/increment", row(e));
+      toast.success(`Increment saved for ${e.employee_code}`);
+      setEdited((prev) => { const n = { ...prev }; delete n[e.id]; return n; });
+      load();
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || "Could not save increment");
+    }
+  };
+
+  return (
+    <div className="space-y-4" data-testid="wf-increment-tab">
+      <PovBar testid="pov-wf_increment" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
+      <p className="text-[11px] text-slate-500">
+        Increment % is applied to the employee's Current CTC (Monthly Total) from the Effective From month
+        onward — Revised CTC = Current CTC × (1 + Increment %). Reflected in Existing Employee costs and Review.
+      </p>
+      {!data ? <p className="text-sm text-slate-400">Loading…</p> : (
+        <div className="rounded-sm border border-slate-200 bg-white shadow-sm overflow-x-auto">
+          <table className="text-[12px] w-full">
+            <thead>
+              <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200 bg-slate-50">
+                <th className="py-2 px-3">Code</th><th className="py-2 px-2 min-w-[130px]">Name</th>
+                <th className="py-2 px-2">Position</th><th className="py-2 px-2">Grade</th>
+                <th className="py-2 px-2 text-right">Current CTC / mo</th>
+                <th className="py-2 px-2 text-right">Increment %</th>
+                <th className="py-2 px-2">Effective From</th>
+                <th className="py-2 px-2 min-w-[140px]">Comments</th>
+                <th className="py-2 px-2 text-right">Revised CTC / mo</th>
+                {canEdit && <th className="w-8" />}
+              </tr>
+            </thead>
+            <tbody>
+              {data.employees.map((e) => {
+                const r = row(e);
+                const dirty = !!edited[e.id];
+                const revised = r.increment_pct ? e.monthly_total * (1 + (+r.increment_pct || 0) / 100) : e.monthly_total;
+                return (
+                  <tr key={e.id} className="border-b border-slate-100" data-testid={`inc-row-${e.employee_code}`}>
+                    <td className="py-1.5 px-3 font-mono font-semibold">{e.employee_code}</td>
+                    <td className="py-1.5 px-2 whitespace-nowrap">{e.employee_name}</td>
+                    <td className="py-1.5 px-2">{e.position}</td>
+                    <td className="py-1.5 px-2">{e.grade}</td>
+                    <td className="py-1.5 px-2 text-right">{fmtNum(e.monthly_total)}</td>
+                    <td className="py-1 px-1">
+                      <input type="number" min="0" step="0.1" value={r.increment_pct} disabled={!canEdit}
+                        data-testid={`inc-pct-${e.employee_code}`}
+                        onChange={(ev) => setRow(e, { increment_pct: ev.target.value })}
+                        className="w-16 border border-slate-200 px-1 py-0.5 text-[11px] text-right rounded" />
+                    </td>
+                    <td className="py-1 px-1">
+                      <input type="date" value={r.effective_from} disabled={!canEdit}
+                        data-testid={`inc-effective-${e.employee_code}`}
+                        onChange={(ev) => setRow(e, { effective_from: ev.target.value })}
+                        className="border border-slate-200 px-1 py-0.5 text-[11px] rounded" />
+                    </td>
+                    <td className="py-1 px-1">
+                      <input type="text" value={r.comments} disabled={!canEdit}
+                        data-testid={`inc-comments-${e.employee_code}`}
+                        onChange={(ev) => setRow(e, { comments: ev.target.value })}
+                        className="w-full border border-slate-200 px-1.5 py-0.5 text-[11px] rounded" />
+                    </td>
+                    <td className="py-1.5 px-2 text-right font-semibold text-[#0B1E3F]">{fmtNum(revised)}</td>
+                    {canEdit && (
+                      <td className="py-1.5 px-2">
+                        <button onClick={() => save(e)} disabled={!dirty} data-testid={`inc-save-${e.employee_code}`}
+                          className={dirty ? "text-[#0B1E3F]" : "text-slate-300"}><FloppyDisk size={15} weight="bold" /></button>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+              {data.employees.length === 0 && (
+                <tr><td colSpan={9} className="py-6 text-center text-slate-400">No employees for this POV yet.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// -------------------------------------------- Attrition / notice period ----
+const AttritionTab = () => {
+  const { dims, pov, setPov, data, error, load } = useWfData("/epbcs/employees/list", { form: "wf_attrition" });
+  const [edited, setEdited] = useState({});
+  if (!dims || !pov) return <p className="text-sm text-slate-400">Loading masters…</p>;
+  if (error) return <p className="text-sm text-red-600" data-testid="attrition-error">{error}</p>;
+  const canEdit = data && (data.perm === "input" || data.perm === "full");
+  const row = (e) => edited[e.id] || { id: e.id, serving_notice: !!e.serving_notice,
+    last_working_date: e.last_working_date || "", comments: e.attrition_comments || "" };
+  const setRow = (e, patch) => setEdited({ ...edited, [e.id]: { ...row(e), ...patch } });
+
+  const save = async (e) => {
+    const r = row(e);
+    if (r.serving_notice && !r.last_working_date) {
+      toast.error("Expected Last Working Date is required when Serving Notice is Yes");
+      return;
+    }
+    try {
+      await api.post("/epbcs/employees/attrition", r);
+      toast.success(`Attrition status saved for ${e.employee_code}`);
+      setEdited((prev) => { const n = { ...prev }; delete n[e.id]; return n; });
+      load();
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || "Could not save attrition status");
+    }
+  };
+
+  return (
+    <div className="space-y-4" data-testid="wf-attrition-tab">
+      <PovBar testid="pov-wf_attrition" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
+      <p className="text-[11px] text-slate-500">
+        Employees serving notice drop out of Existing Employee costs from the month after their Expected Last Working Date.
+      </p>
+      {!data ? <p className="text-sm text-slate-400">Loading…</p> : (
+        <div className="rounded-sm border border-slate-200 bg-white shadow-sm overflow-x-auto">
+          <table className="text-[12px] w-full">
+            <thead>
+              <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200 bg-slate-50">
+                <th className="py-2 px-3">Code</th><th className="py-2 px-2 min-w-[130px]">Name</th>
+                <th className="py-2 px-2">Position</th><th className="py-2 px-2">Grade</th>
+                <th className="py-2 px-2 text-right">Current CTC / mo</th>
+                <th className="py-2 px-2">Serving Notice?</th>
+                <th className="py-2 px-2">Expected Last Working Date</th>
+                <th className="py-2 px-2 min-w-[140px]">Comments</th>
+                {canEdit && <th className="w-8" />}
+              </tr>
+            </thead>
+            <tbody>
+              {data.employees.map((e) => {
+                const r = row(e);
+                const dirty = !!edited[e.id];
+                return (
+                  <tr key={e.id} className="border-b border-slate-100" data-testid={`att-row-${e.employee_code}`}>
+                    <td className="py-1.5 px-3 font-mono font-semibold">{e.employee_code}</td>
+                    <td className="py-1.5 px-2 whitespace-nowrap">{e.employee_name}</td>
+                    <td className="py-1.5 px-2">{e.position}</td>
+                    <td className="py-1.5 px-2">{e.grade}</td>
+                    <td className="py-1.5 px-2 text-right">{fmtNum(e.monthly_total)}</td>
+                    <td className="py-1 px-1">
+                      <Select value={r.serving_notice ? "Yes" : "No"} disabled={!canEdit}
+                        data-testid={`att-serving-${e.employee_code}`}
+                        onChange={(ev) => setRow(e, { serving_notice: ev.target.value === "Yes",
+                          last_working_date: ev.target.value === "Yes" ? r.last_working_date : "" })}
+                        className="w-24">
+                        <option value="No">No</option><option value="Yes">Yes</option>
+                      </Select>
+                    </td>
+                    <td className="py-1 px-1">
+                      <input type="date" value={r.last_working_date} disabled={!canEdit || !r.serving_notice}
+                        data-testid={`att-lwd-${e.employee_code}`}
+                        onChange={(ev) => setRow(e, { last_working_date: ev.target.value })}
+                        className={`border border-slate-200 px-1 py-0.5 text-[11px] rounded ${!r.serving_notice ? "bg-slate-100 text-slate-400" : ""}`} />
+                    </td>
+                    <td className="py-1 px-1">
+                      <input type="text" value={r.comments} disabled={!canEdit}
+                        data-testid={`att-comments-${e.employee_code}`}
+                        onChange={(ev) => setRow(e, { comments: ev.target.value })}
+                        className="w-full border border-slate-200 px-1.5 py-0.5 text-[11px] rounded" />
+                    </td>
+                    {canEdit && (
+                      <td className="py-1.5 px-2">
+                        <button onClick={() => save(e)} disabled={!dirty} data-testid={`att-save-${e.employee_code}`}
+                          className={dirty ? "text-[#0B1E3F]" : "text-slate-300"}><FloppyDisk size={15} weight="bold" /></button>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+              {data.employees.length === 0 && (
+                <tr><td colSpan={8} className="py-6 text-center text-slate-400">No employees for this POV yet.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
 };
 
 // -------------------------------------------------- Existing employees -----

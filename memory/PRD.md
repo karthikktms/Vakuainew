@@ -1012,3 +1012,31 @@ simply absent (does not override explicitly-saved "none" grants).
   agent full pass (backend + frontend) — 100% pass, 2 minor polish items
   (badge contrast, server-side lock) already fixed above.
 
+
+
+## Session 2026-08-30 (cont'd) — CapEx doc gap-fix, OpEx Hospitality Expense, Workforce Increment/Attrition
+
+**CapEx (Vaku_Planning&Budgeting_MHI_Capex.docx gap review):**
+- Split Non-Project assets into "New Asset Procurement" (`assets_new`) vs "Existing Assets" (`assets_existing`, read-only/locked) — mirrors the WBS Projects split (capitalization_start ≤ actuals_through = existing/locked; server-side blocks edit/delete of existing assets).
+- Added bulk Excel import for CapEx WBS Projects & Tasks: `GET /api/epbcs/upload/template?kind=capex_wbs`, `POST /api/epbcs/upload/capex-wbs` (matches existing project by POV+name+cost_centre to avoid duplicates on re-upload; rolls back orphan projects if all their task rows fail validation). UI: 3rd card on Setup > Data Import.
+- Fixed bugs found by testing_agent iteration_24: app-wide `<Toaster/>` was never mounted (fixed in App.js), orphan-project bug, duplicate-project bug, unsafe delete/download handlers without try/catch.
+
+**OpEx (Vaku_Planning&Budgeting_MHI_Opex.docx — user chose default scope after skipping prioritization):**
+- Built ONLY "Hospitality Expense Budgeting" (`opex_hosp_form1`/`opex_hosp_form2`), reusing the existing Hospitality Revenue ratio/flat/derived engine (`epbcs_hospitality.py`) tagged with `domain="expense"`. New rows: occupancy_rooms/available_rooms/occupancy_rate, rooms/fnb/hv/hc expense (ratio off guests/total_cc), admin/security/S&M/HR (flat), IS/engineering (ratio off occupancy_rate), total_hospitality_expense.
+- BACKLOG (not built, out of scope this session): Material Cost (needs new BOM Master), Fuel Cost + Transportation Fleet (needs new Vehicle Master), Other Driver Based/Animal Feed (needs Animal Master), Contract Based Actual-months Method/Baseline/Increment% enhancement.
+- Fixed HIGH bug found by testing_agent iteration_25: `is_expense`/`engineering_expense` were 0 in every calculated month because their ratio base `occupancy_rate` (a "derived" row) wasn't materialized yet when the ratio pass ran — fixed by special-casing `occupancy_rate` inline in the main loop (same pattern as pre-existing `total_cc`).
+- Also fixed: seedDemo missing toast, ratio-unit rows (occupancy_rate, guests_per_room_night) rendering as "1" instead of decimals, stale CapEx/Revenue/OpEx route slugs in CommandPalette.jsx.
+
+**Workforce (Vaku_Planning&Budgeting_MHI_Workforce.docx — user said "make the change as per workforce"):**
+- Added 2 new forms: "Increment Assumptions" (`wf_increment`) and "Employee Attrition / Notice Period" (`wf_attrition`), both editing fields directly on the `epbcs_employees` doc (`increment_pct`, `increment_effective_from`, `serving_notice`, `last_working_date`) via `POST /api/epbcs/employees/increment` / `/attrition`.
+- `_employee_month_value()` helper wires these into the existing-employee cost aggregation (Review + Financials): Revised CTC = Current CTC × (1+increment%) from effective-from month onward; cost drops to 0 from the month after Last Working Date if serving notice.
+- `list_employees` now takes an optional `form` field to check wf_existing/wf_increment/wf_attrition permissions separately while sharing the same employee data.
+- Fully tested by testing_agent iteration_26: 13 new pytest cases, 54/54 total regression pass, full UI flow verified (step-up at effective month, zeroing after LWD, validation errors, permission gating via code review).
+- Also fixed LOW-priority polish: CommandPalette missing DialogTitle (a11y), sidebar auto-expand on /planning routes, hospitality demo occupancy seed clamped to stay ≤100%, ISO-date regex validation on increment/attrition endpoints.
+- **Budget cycle drift fix**: tenant `co:vakuai` epbcs_settings had drifted to `budget_start=2028-01`/`budget_end=2029-12` (likely from an earlier automated test run) — reset back to `2027-01..2028-12` (`actuals_through=2026-07`) via `POST /api/epbcs/settings`.
+
+**Known remaining LOW-priority items (not fixed, cosmetic only):**
+- `<option>` inside `<span>` DOM-nesting console warning somewhere in epbcs pages — could not pinpoint exact source after 2 investigation attempts.
+- Workforce sub-tabs (Increment/Attrition/Existing/Hires/Review) each keep independent POV state instead of sharing one across the section.
+- Hospitality PY-2025 block shows 0 for the 6 new "Loaded" expense lines (window="cy_only" by design, consistent with equivalent pre-existing revenue rows — not a regression).
+- Raw `<input type="date">` used instead of shadcn calendar across ~12 spots in epbcs pages.

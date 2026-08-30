@@ -159,6 +159,10 @@ export default function AppLayout({ children }) {
     return () => { alive = false; };
   }, [pathname]);
 
+  React.useEffect(() => {
+    if (pathname.startsWith("/planning") && !epbcsOpen) toggleEpbcs();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const closeMobile = () => setMobileOpen(false);
 
   // Dynamic agent catalog (filtered server-side per tenant/user)
@@ -390,12 +394,15 @@ export default function AppLayout({ children }) {
                       ["other", "Other Revenue"], ["driver", "Driver Based"], ["contract", "Contract Based"],
                       ["product", "Product Based"], ["hosp1", "Hospitality (CY Forecast)"], ["hosp2", "Hospitality (Budget Year)"]]],
                     ["opex", "OpEx Budgeting", Coins, [
-                      ["contract", "Contract Based"], ["driver", "Driver Based"], ["other", "Other Expenses"]]],
+                      ["contract", "Contract Based"], ["driver", "Driver Based"], ["other", "Other Expenses"],
+                      ["hosp1", "Hospitality (CY Forecast)"], ["hosp2", "Hospitality (Budget Year)"]]],
                     ["capex", "CapEx & Depreciation", BuildingsIcon, [
                       ["wbs_new", "New Projects"], ["wbs_existing", "Existing Projects"],
-                      ["planning", "Capital Planning"], ["assets", "Non-Project"],
+                      ["planning", "Capital Planning"], ["assets_new", "New Asset Procurement"],
+                      ["assets_existing", "Existing Assets"],
                       ["combos", "Valid Combinations"], ["review", "Review"]]],
                     ["workforce", "Workforce Budgeting", UsersThree, [
+                      ["increment", "Increment Assumptions"], ["attrition", "Attrition / Notice Period"],
                       ["existing", "Existing Employees"], ["hires", "New Hires"],
                       ["scales", "Pay Scales"], ["review", "Review"]]],
                     ["financials", "Budgeted Financials", Files, [

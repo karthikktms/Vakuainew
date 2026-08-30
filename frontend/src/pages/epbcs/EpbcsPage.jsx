@@ -25,9 +25,13 @@ const SUB_TITLES = {
   setup: { masters: "Dimension Masters", cycle: "Budget Cycle", matrix: "Role Matrix", users: "User Access", import: "Data Import" },
   revenue: { other: "Other Revenue", driver: "Driver Based", contract: "Contract Based",
              product: "Product Based", hosp1: "Hospitality (CY Forecast)", hosp2: "Hospitality (Budget Year)" },
-  opex: { contract: "Contract Based", driver: "Driver Based", other: "Other Expenses" },
-  capex: { wbs_new: "New Projects", wbs_existing: "Existing Projects", planning: "Capital Planning", assets: "Non-Project", combos: "Valid Combinations", review: "Review" },
-  workforce: { existing: "Existing Employees", hires: "New Hires", scales: "Pay Scales", review: "Review" },
+  opex: { contract: "Contract Based", driver: "Driver Based", other: "Other Expenses",
+          hosp1: "Hospitality (CY Forecast)", hosp2: "Hospitality (Budget Year)" },
+  capex: { wbs_new: "New Projects", wbs_existing: "Existing Projects", planning: "Capital Planning",
+           assets_new: "New Asset Procurement", assets_existing: "Existing Assets",
+           combos: "Valid Combinations", review: "Review" },
+  workforce: { increment: "Increment Assumptions", attrition: "Attrition / Notice Period",
+               existing: "Existing Employees", hires: "New Hires", scales: "Pay Scales", review: "Review" },
   financials: { income: "Income Statement", balance: "Balance Sheet", approvals: "Approval Workflow", workflow: "Workflow Setup", sla: "SLA & Notifications" },
 };
 

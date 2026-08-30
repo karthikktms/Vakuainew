@@ -85,7 +85,8 @@ const EMPTY_ASSET = {
   units: "", rate: "", currency: "", salvage_value: "",
 };
 
-export const AssetsTab = () => {
+export const AssetsTab = ({ mode }) => {
+  const isNew = mode === "new";
   const { dims, pov, setPov, data, error, load } = useCapexData("/epbcs/assets/list");
   const [draft, setDraft] = useState(null);
   const [combos, setCombos] = useState([]);
@@ -94,6 +95,7 @@ export const AssetsTab = () => {
   if (!dims || !pov) return <p className="text-sm text-slate-400">Loading masters…</p>;
   if (error) return <p className="text-sm text-red-600" data-testid="assets-error">{error}</p>;
   const canEdit = data && (data.perm === "input" || data.perm === "full");
+  const visibleAssets = (data?.assets || []).filter((a) => Boolean(a.is_existing) !== isNew);
   const validCatsFor = (cc) => (dims.asset_category || []).filter((c) =>
     combos.some((v) => v.cost_centre === cc && v.asset_category === c.code));
 
@@ -111,9 +113,14 @@ export const AssetsTab = () => {
   };
 
   return (
-    <div className="space-y-4" data-testid="capex-assets-tab">
-      <PovBar testid="pov-capex_assets" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
-      {canEdit && !draft && (
+    <div className="space-y-4" data-testid={`capex-assets-tab-${mode}`}>
+      <p className="text-[11px] text-slate-500 -mb-1">
+        {isNew
+          ? "New asset purchases — direct procurement outside a WBS project."
+          : "Assets already capitalised — locked from editing; shown read-only with their depreciation schedule."}
+      </p>
+      <PovBar testid={`pov-capex_assets_${mode}`} pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
+      {isNew && canEdit && !draft && (
         <button onClick={() => { const cc = dims.cost_centre?.[0]?.code || "";
           setDraft({ ...EMPTY_ASSET, cost_centre: cc,
             asset_category: validCatsFor(cc)[0]?.code || "",
@@ -123,7 +130,7 @@ export const AssetsTab = () => {
           <Plus size={13} weight="bold" /> New asset purchase
         </button>
       )}
-      {draft && (
+      {isNew && draft && (
         <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid="asset-draft">
           <h4 className="font-bold text-sm mb-3">{draft.id ? "Edit asset" : "New asset"} <span className="text-[11px] font-normal text-slate-500">(code auto-generated: CostCentre_Seq · cost = units × rate · useful life from category)</span></h4>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -176,7 +183,12 @@ export const AssetsTab = () => {
           </div>
         </div>
       )}
-      {!data ? <p className="text-sm text-slate-400">Loading…</p> : (
+      {!data ? <p className="text-sm text-slate-400">Loading…</p> : visibleAssets.length === 0 ? (
+        <p className="text-sm text-slate-400 rounded-sm border border-slate-200 bg-white p-6 text-center" data-testid="assets-empty">
+          {isNew ? `No new asset purchases for this POV yet.${canEdit ? " Create one above." : ""}`
+                 : "No existing (already-capitalised) assets for this POV yet."}
+        </p>
+      ) : (
         <div className="rounded-sm border border-slate-200 bg-white shadow-sm overflow-x-auto">
           <table className="text-[12px] w-full">
             <thead>
@@ -188,16 +200,22 @@ export const AssetsTab = () => {
                 <th className="py-2 px-2 text-right">Rate</th><th className="py-2 px-2 text-right">Salvage</th>
                 <th className="py-2 px-2 text-right">Asset Cost</th>
                 {data.months.map((m) => <th key={m} className="py-2 px-2 text-right min-w-[70px] whitespace-nowrap">{fmtMonth(m)}</th>)}
-                {canEdit && <th className="w-8" />}
+                {canEdit && isNew && <th className="w-8" />}
               </tr>
             </thead>
             <tbody>
-              {data.assets.map((a) => (
+              {visibleAssets.map((a) => (
                 <tr key={a.id} className="border-b border-slate-100" data-testid={`asset-row-${a.asset_code}`}>
                   <td className="py-1.5 px-3 font-mono font-semibold text-[#0B1E3F] whitespace-nowrap">{a.asset_code}
                     <span className="ml-1.5"><ItemComments section="capex" pov={pov} itemType="asset"
                       itemKey={a.asset_code} itemLabel={`Asset ${a.asset_code} — ${a.description || a.asset_category}`}
                       count={commentCounts.counts[a.asset_code] || 0} onChanged={commentCounts.refresh} /></span>
+                    {!isNew && (
+                      <span data-testid={`asset-locked-${a.asset_code}`}
+                        className="ml-2 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded border border-slate-300 bg-slate-100 text-slate-600">
+                        Existing — locked
+                      </span>
+                    )}
                   </td>
                   <td className="py-1.5 px-2 whitespace-nowrap">{a.description}</td>
                   <td className="py-1.5 px-2 whitespace-nowrap">{a.purchase_date}</td>
@@ -214,23 +232,21 @@ export const AssetsTab = () => {
                       {fmtNum(a.depreciation?.[m] || 0)}
                     </td>
                   ))}
-                  {canEdit && (
+                  {canEdit && isNew && (
                     <td className="py-1.5 px-2 whitespace-nowrap">
                       <button onClick={() => setDraft({ ...EMPTY_ASSET, ...a })}
                         data-testid={`asset-edit-${a.asset_code}`} title="Edit asset"
                         className="mr-1.5 text-slate-400 hover:text-[#0B1E3F]"><PencilSimple size={13} /></button>
-                      <button onClick={async () => { await api.delete(`/epbcs/assets/${a.id}`); load(); }}
+                      <button onClick={async () => {
+                        try { await api.delete(`/epbcs/assets/${a.id}`); toast.success("Asset deleted"); load(); }
+                        catch (e) { toast.error(e?.response?.data?.detail || "Could not delete asset"); load(); }
+                      }}
                         data-testid={`asset-delete-${a.asset_code}`}
                         className="text-slate-400 hover:text-red-600"><Trash size={13} /></button>
                     </td>
                   )}
                 </tr>
               ))}
-              {data.assets.length === 0 && (
-                <tr><td colSpan={12 + data.months.length} className="py-6 text-center text-slate-400">
-                  No non-project assets for this POV yet.{canEdit ? " Create one above." : ""}
-                </td></tr>
-              )}
             </tbody>
           </table>
         </div>

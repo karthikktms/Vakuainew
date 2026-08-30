@@ -21,12 +21,14 @@ export function RevenueSection({ sub }) {
 }
 
 export function OpexSection({ sub }) {
-  const tab = ["contract", "driver", "other"].includes(sub) ? sub : "contract";
+  const tab = ["contract", "driver", "other", "hosp1", "hosp2"].includes(sub) ? sub : "contract";
   return (
     <div data-testid="epbcs-opex-section">
       {tab === "contract" && <ContractForm form="opex_contract" />}
       {tab === "driver" && <BudgetGrid form="opex_driver" />}
       {tab === "other" && <BudgetGrid form="opex_other" />}
+      {tab === "hosp1" && <HospitalityGrid form="opex_hosp_form1" />}
+      {tab === "hosp2" && <HospitalityGrid form="opex_hosp_form2" />}
     </div>
   );
 }

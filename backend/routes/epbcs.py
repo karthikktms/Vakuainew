@@ -66,6 +66,8 @@ FORMS = [
     {"key": "opex_contract",           "label": "Contract Based Expenses",                 "phase": 2, "section": "opex",      "kind": "input"},
     {"key": "opex_driver",             "label": "Driver Based Expense Budgeting",          "phase": 2, "section": "opex",      "kind": "input"},
     {"key": "opex_other",              "label": "Other Expenses Budgeting",                "phase": 2, "section": "opex",      "kind": "input"},
+    {"key": "opex_hosp_form1",         "label": "Hospitality Expense — CY Forecast",       "phase": 2, "section": "opex",      "kind": "input"},
+    {"key": "opex_hosp_form2",         "label": "Hospitality Expense — Budget Year",       "phase": 2, "section": "opex",      "kind": "input"},
     # Phase 3 — CapEx & Depreciation
     {"key": "capex_wbs",               "label": "Project CapEx — WBS Budget",              "phase": 3, "section": "capex",     "kind": "input"},
     {"key": "capex_capital_planning",  "label": "Capital Planning & Depreciation Forecast", "phase": 3, "section": "capex",    "kind": "review"},
@@ -74,6 +76,8 @@ FORMS = [
     {"key": "capex_valid_combinations","label": "Valid Combinations (CC × Asset Category)", "phase": 3, "section": "capex",    "kind": "master"},
     {"key": "capex_review",            "label": "CapEx Review Form",                       "phase": 3, "section": "capex",     "kind": "review"},
     # Phase 4 — Workforce
+    {"key": "wf_increment",            "label": "Increment Assumptions",                   "phase": 4, "section": "workforce", "kind": "input"},
+    {"key": "wf_attrition",            "label": "Employee Attrition / Notice Period",      "phase": 4, "section": "workforce", "kind": "input"},
     {"key": "wf_existing",             "label": "Existing Employees Details",              "phase": 4, "section": "workforce", "kind": "input"},
     {"key": "wf_new_hires",            "label": "New Hires Request",                       "phase": 4, "section": "workforce", "kind": "input"},
     {"key": "wf_grade_pay",            "label": "Grade Pay Scale",                         "phase": 4, "section": "workforce", "kind": "master"},
@@ -677,8 +681,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             {"$set": update, "$setOnInsert": {"id": new_id()}}, upsert=True)
         return {"ok": True}
 
-    # ===== Hospitality Revenue Budgeting (Form I: CY Forecast, Form II: Budget Year) ====
-    HOSP_FORMS = ("revenue_hosp_form1", "revenue_hosp_form2")
+    # ===== Hospitality Revenue + Expense Budgeting (Form I: CY Forecast, Form II: Budget Year) ====
+    HOSP_FORMS = ("revenue_hosp_form1", "revenue_hosp_form2", "opex_hosp_form1", "opex_hosp_form2")
     HOSP_POV_KEYS = ("entity", "division", "currency")
 
     def _hosp_pk(pov: dict) -> str:
@@ -702,18 +706,20 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         values = compute_hospitality(stored=stored, months=all_months,
                                      py_year=yrs["py"], cy_year=yrs["cy"], by_year=yrs["by"],
                                      actuals_through=yrs["actuals_through"])
-        display_months = cy_months if form == "revenue_hosp_form1" else all_months
+        display_months = cy_months if form in ("revenue_hosp_form1", "opex_hosp_form1") else all_months
+        domain = "expense" if form.startswith("opex_hosp") else "revenue"
         groups = []
         for g_key, g_label in HOSP_GROUP_LABELS.items():
             rows = []
             for r in HOSP_ROW_DEFS:
-                if r["group"] != g_key:
+                if r["group"] != g_key or r.get("domain", "revenue") != domain:
                     continue
                 manual_months = [m for m in display_months if is_hosp_manual(r, m, yrs)]
                 rows.append({"code": r["code"], "label": r["label"], "unit": r.get("unit", ""),
                             "kind": r["kind"], "manual_months": manual_months,
                             "values": {m: values[r["code"]].get(m, 0) for m in display_months}})
-            groups.append({"key": g_key, "label": g_label, "rows": rows})
+            if rows:
+                groups.append({"key": g_key, "label": g_label, "rows": rows})
         return {"months": display_months, "actuals_through": yrs["actuals_through"],
                "py_year": yrs["py"], "cy_year": yrs["cy"], "by_year": yrs["by"], "groups": groups}
 
@@ -738,7 +744,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             raise HTTPException(403, "Input permission required for this form")
         tid = _tid(user)
         pov = body.get("pov") or {}
-        await _assert_unlocked(tid, "revenue", pov, user)
+        await _assert_unlocked(tid, "opex" if form.startswith("opex") else "revenue", pov, user)
         code, month = body.get("code", ""), body.get("month", "")
         row = next((r for r in HOSP_ROW_DEFS if r["code"] == code), None)
         if not row or row["kind"] == "derived":
@@ -779,7 +785,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
 
     # ---- Excel import (Phase E) ---------------------------------------------
     from epbcs_upload import (build_masters_template, build_budget_template,
-                              build_masters_export, parse_masters, parse_budget)
+                              build_masters_export, parse_masters, parse_budget,
+                              build_capex_wbs_template, parse_capex_wbs)
     from fastapi import Form as _Form
     from fastapi.responses import StreamingResponse as _Stream
 
@@ -797,6 +804,10 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                               user: dict = Depends(get_current_user)):
         if kind == "masters":
             return _wb_response(build_masters_template(), "vaku_masters_template.xlsx")
+        if kind == "capex_wbs":
+            tid = _tid(user)
+            cyc = await _cycle(tid)
+            return _wb_response(build_capex_wbs_template(cyc["budget_months"]), "vaku_capex_wbs_template.xlsx")
         tid = _tid(user)
         cyc = await _cycle(tid)
         plannable = [m for m in cyc["months"] if m > cyc["actuals_through"]]
@@ -916,6 +927,78 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             except HTTPException as e:
                 errors.append({"row": r["row"], "error": str(e.detail)})
         return {"saved": saved, "failed": len(errors), "errors": errors[:100]}
+
+    @api.post("/epbcs/upload/capex-wbs")
+    async def upload_capex_wbs(file: UploadFile = File(...), user: dict = Depends(get_current_user)):
+        if await _perm(user, "capex_wbs") not in ("input", "full"):
+            raise HTTPException(403, "Input permission required")
+        tid = _tid(user)
+        try:
+            rows = parse_capex_wbs(await file.read())
+        except Exception:
+            raise HTTPException(400, "Could not read the file — upload the .xlsx template")
+        if not rows:
+            raise HTTPException(400, "No data rows found in the file")
+        dim_codes = {}
+        for dt in ("entity", "division", "cost_centre", "currency", "scenario", "version"):
+            dim_codes[dt] = {d["code"] async for d in db.epbcs_dimensions.find(
+                {"tenant_id": tid, "dim_type": dt}, {"code": 1})}
+        projects_created, tasks_created, errors, proj_cache, fresh_projects = 0, 0, [], {}, set()
+        for r in rows:
+            err = None
+            for k in ("entity", "division", "scenario", "version"):
+                if r["pov"][k] not in dim_codes[k]:
+                    err = f"Unknown {k} '{r['pov'][k]}'"
+                    break
+            if not err and r["cost_centre"] not in dim_codes["cost_centre"]:
+                err = f"Unknown cost centre '{r['cost_centre']}'"
+            if not err and not r["project_name"] and not r["project_code"]:
+                err = "Project Name or Project Code is required"
+            if err:
+                errors.append({"row": r["row"], "error": err})
+                continue
+            pov = r["pov"]
+            pk = _capex_pk(pov)
+            cache_key = (pk, r["project_code"] or r["project_name"])
+            try:
+                if cache_key in proj_cache:
+                    pid = proj_cache[cache_key]
+                elif r["project_code"]:
+                    existing_proj = await db.epbcs_projects.find_one(
+                        {"tenant_id": tid, "pov_key": pk, "project_code": r["project_code"]})
+                    if not existing_proj:
+                        errors.append({"row": r["row"], "error": f"Project code '{r['project_code']}' not found"})
+                        continue
+                    pid = existing_proj["id"]
+                    proj_cache[cache_key] = pid
+                else:
+                    dup = await db.epbcs_projects.find_one(
+                        {"tenant_id": tid, "pov_key": pk, "project_name": r["project_name"],
+                         "cost_centre": r["cost_centre"]})
+                    if dup:
+                        pid = dup["id"]
+                    else:
+                        proj = await upsert_project(body={"pov": pov, "project_name": r["project_name"],
+                                                           "cost_centre": r["cost_centre"]}, user=user)
+                        pid = proj["id"]
+                        fresh_projects.add(pid)
+                        projects_created += 1
+                    proj_cache[cache_key] = pid
+                task_body = {"task_name": r["task_name"], "description": r["description"],
+                             "supplier": r["supplier"], "start_date": r["start_date"], "end_date": r["end_date"],
+                             "asset_category": r["asset_category"], "currency": r["currency"],
+                             "spread_method": r["spread_method"], "total_budget": r["total_budget"],
+                             "allocations": r["allocations"]}
+                await upsert_task(pid=pid, body=task_body, user=user)
+                tasks_created += 1
+                fresh_projects.discard(pid)
+            except HTTPException as e:
+                errors.append({"row": r["row"], "error": str(e.detail)})
+        for pid in fresh_projects:
+            await db.epbcs_projects.delete_one({"id": pid, "tenant_id": tid})
+            projects_created -= 1
+        return {"created": tasks_created, "projects_created": projects_created,
+                "failed": len(errors), "errors": errors[:100]}
 
     # ---- Contracts ---------------------------------------------------------
     @api.post("/epbcs/contracts/list")
@@ -1073,6 +1156,10 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         return any(
             (t.get("start_date") or "")[:7] and (t.get("start_date") or "")[:7] <= actuals_through
             for t in proj.get("tasks", []))
+
+    def _asset_is_existing(asset: dict, actuals_through: str) -> bool:
+        cs = (asset.get("capitalization_start") or "")[:7]
+        return bool(cs) and cs <= actuals_through
 
     # ---- WBS projects ------------------------------------------------------
     @api.post("/epbcs/projects/list")
@@ -1297,8 +1384,10 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         cyc = await _cycle(tid)
         assets = await db.epbcs_assets.find(
             {"tenant_id": tid, "pov_key": _capex_pk(body.get("pov") or {})}).to_list(1000)
-        return {"months": cyc["budget_months"],
-                "assets": [_asset_view(a, cyc["budget_months"]) for a in assets], "perm": perm}
+        views = [_asset_view(a, cyc["budget_months"]) for a in assets]
+        for a, v in zip(assets, views):
+            v["is_existing"] = _asset_is_existing(a, cyc["actuals_through"])
+        return {"months": cyc["budget_months"], "assets": views, "perm": perm}
 
     @api.post("/epbcs/assets")
     async def upsert_asset(body: dict = Body(...), user: dict = Depends(get_current_user)):
@@ -1307,6 +1396,12 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         tid = _tid(user)
         pov = body.get("pov") or {}
         await _assert_unlocked(tid, "capex", pov, user)
+        if body.get("id"):
+            existing_asset = await db.epbcs_assets.find_one({"id": body["id"], "tenant_id": tid})
+            if existing_asset:
+                cyc0 = await _cycle(tid)
+                if _asset_is_existing(existing_asset, cyc0["actuals_through"]):
+                    raise HTTPException(400, "This asset has already been capitalised — it is locked for editing.")
         cc = body.get("cost_centre", "")
         cat = body.get("asset_category", "")
         for k, lbl in (("cost_centre", "Cost Centre"), ("purchase_date", "Purchase Date"),
@@ -1357,7 +1452,13 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
     async def delete_asset(aid: str, user: dict = Depends(get_current_user)):
         if await _perm(user, "capex_non_project") not in ("input", "full"):
             raise HTTPException(403, "Input permission required")
-        await db.epbcs_assets.delete_one({"id": aid, "tenant_id": _tid(user)})
+        tid = _tid(user)
+        existing_asset = await db.epbcs_assets.find_one({"id": aid, "tenant_id": tid})
+        if existing_asset:
+            cyc = await _cycle(tid)
+            if _asset_is_existing(existing_asset, cyc["actuals_through"]):
+                raise HTTPException(400, "This asset has already been capitalised and cannot be deleted.")
+        await db.epbcs_assets.delete_one({"id": aid, "tenant_id": tid})
         return {"ok": True}
 
     # ---- Valid combinations --------------------------------------------------
@@ -1455,6 +1556,16 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         rates.update(pay.get(("position", position, category), {}))
         return rates
 
+    def _employee_month_value(e: dict, base_v: float, m: str) -> float:
+        lwd = (e.get("last_working_date") or "")[:7]
+        if e.get("serving_notice") and lwd and m > lwd:
+            return 0.0
+        eff = (e.get("increment_effective_from") or "")[:7]
+        inc = float(e.get("increment_pct", 0) or 0)
+        if eff and m >= eff:
+            return base_v * (1 + inc / 100)
+        return base_v
+
     async def _workforce_data(tid: str, pk: str, window: list) -> dict:
         """Employees, hires (with computed compensation) and account totals."""
         sal_accounts = await _salary_accounts(tid)
@@ -1469,8 +1580,9 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             e["monthly_total"] = round(sum(float(v or 0) for v in monthly.values()), 2)
             for acct, v in monthly.items():
                 for m in window:
+                    val = _employee_month_value(e, float(v or 0), m)
                     existing.setdefault(acct, {})[m] = round(
-                        existing.get(acct, {}).get(m, 0) + float(v or 0), 2)
+                        existing.get(acct, {}).get(m, 0) + val, 2)
         new = {}
         for h in hires:
             rates = _merged_rates(pay, h.get("grade", ""), h.get("position", ""),
@@ -1529,7 +1641,10 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
 
     @api.post("/epbcs/employees/list")
     async def list_employees(body: dict = Body(...), user: dict = Depends(get_current_user)):
-        perm = await _perm(user, "wf_existing")
+        form = body.get("form", "wf_existing")
+        if form not in ("wf_existing", "wf_increment", "wf_attrition"):
+            form = "wf_existing"
+        perm = await _perm(user, form)
         if perm == "none":
             raise HTTPException(403, "No access to this form")
         tid = _tid(user)
@@ -1586,6 +1701,53 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         if await _perm(user, "wf_existing") not in ("input", "full"):
             raise HTTPException(403, "Input permission required")
         await db.epbcs_employees.delete_one({"id": eid, "tenant_id": _tid(user)})
+        return {"ok": True}
+
+    @api.post("/epbcs/employees/increment")
+    async def upsert_increment(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        if await _perm(user, "wf_increment") not in ("input", "full"):
+            raise HTTPException(403, "Input permission required")
+        tid = _tid(user)
+        emp = await db.epbcs_employees.find_one({"id": body.get("id", ""), "tenant_id": tid})
+        if not emp:
+            raise HTTPException(404, "Employee not found")
+        await _assert_unlocked(tid, "workforce", emp.get("pov") or {}, user)
+        try:
+            inc = float(body.get("increment_pct", 0) or 0)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Increment % must be a valid number")
+        if inc < 0:
+            raise HTTPException(400, "Increment % cannot be negative")
+        eff = body.get("effective_from", "")
+        if eff and not re.match(r"^\d{4}-\d{2}(-\d{2})?$", eff):
+            raise HTTPException(400, "Effective From Date must be a valid date")
+        if inc and not eff:
+            raise HTTPException(400, "Effective From Date is required when an increment % is set")
+        await db.epbcs_employees.update_one({"id": emp["id"], "tenant_id": tid}, {"$set": {
+            "increment_pct": inc, "increment_effective_from": eff,
+            "increment_comments": body.get("comments", ""),
+            "updated_at": _iso_now(), "updated_by": user.get("email", "")}})
+        return {"ok": True}
+
+    @api.post("/epbcs/employees/attrition")
+    async def upsert_attrition(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        if await _perm(user, "wf_attrition") not in ("input", "full"):
+            raise HTTPException(403, "Input permission required")
+        tid = _tid(user)
+        emp = await db.epbcs_employees.find_one({"id": body.get("id", ""), "tenant_id": tid})
+        if not emp:
+            raise HTTPException(404, "Employee not found")
+        await _assert_unlocked(tid, "workforce", emp.get("pov") or {}, user)
+        serving = bool(body.get("serving_notice"))
+        lwd = body.get("last_working_date", "") if serving else ""
+        if serving and not lwd:
+            raise HTTPException(400, "Expected Last Working Date is required when Serving Notice is Yes")
+        if lwd and not re.match(r"^\d{4}-\d{2}-\d{2}$", lwd):
+            raise HTTPException(400, "Expected Last Working Date must be a valid date")
+        await db.epbcs_employees.update_one({"id": emp["id"], "tenant_id": tid}, {"$set": {
+            "serving_notice": serving, "last_working_date": lwd,
+            "attrition_comments": body.get("comments", ""),
+            "updated_at": _iso_now(), "updated_by": user.get("email", "")}})
         return {"ok": True}
 
     @api.post("/epbcs/new-hires/list")

@@ -66,7 +66,13 @@ export default function HospitalityGrid({ form }) {
 
   const seedDemo = async () => {
     setSaving(true);
-    try { await api.post("/epbcs/hospitality/seed-demo", { pov }); load(); } finally { setSaving(false); }
+    try {
+      const r = await api.post("/epbcs/hospitality/seed-demo", { pov });
+      toast.success(`Seeded ${r.data.seeded} demo values`);
+      load();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Could not seed demo data");
+    } finally { setSaving(false); }
   };
 
   return (
@@ -81,9 +87,12 @@ export default function HospitalityGrid({ form }) {
         <div className="rounded-sm border border-slate-200 bg-white shadow-sm">
           <div className="flex items-center gap-3 px-4 py-2.5 border-b border-slate-100">
             <span className="text-[11px] text-slate-500">
-              {form === "revenue_hosp_form1"
-                ? "Actual months (grey) are entered directly; forecast months auto-calculate from prior-month ratios."
-                : "PY + CY history (grey/editable) drive the Budget Year via same-month ratios."}
+              {form.startsWith("opex")
+                ? "Occupancy & expense drivers shared with the revenue module — expense lines follow the same guest/cover-count/occupancy ratios."
+                : ""}
+              {form === "revenue_hosp_form1" || form === "opex_hosp_form1"
+                ? " Actual months (grey) are entered directly; forecast months auto-calculate from prior-month ratios."
+                : " PY + CY history (grey/editable) drive the Budget Year via same-month ratios."}
               {saving && <span className="ml-2 text-[#0B1E3F] font-semibold">Saving…</span>}
             </span>
             <span className="ml-auto flex items-center gap-2.5">
@@ -101,7 +110,7 @@ export default function HospitalityGrid({ form }) {
               <thead>
                 <tr className="text-left text-[10px] tracking-[0.12em] uppercase text-slate-600">
                   <th className="py-2.5 px-3 min-w-[230px] sticky left-0 top-0 bg-[#F1F5F9] z-30 border-b border-r border-slate-200 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">
-                    Driver / Revenue Line
+                    {form.startsWith("opex") ? "Driver / Expense Line" : "Driver / Revenue Line"}
                   </th>
                   {grid.months.map((m) => (
                     <th key={m} className={`py-2.5 px-2 text-right min-w-[80px] whitespace-nowrap sticky top-0 bg-[#F1F5F9] z-20 border-b border-slate-200 ${m <= grid.actuals_through ? "text-slate-400" : ""}`}>
@@ -121,7 +130,7 @@ export default function HospitalityGrid({ form }) {
                     </tr>
                     {g.rows.map((row) => (
                       <HospRow key={row.code} row={row} grid={grid} canEdit={canEdit}
-                        onLocal={updCell} onSave={commitCell} isTotal={g.key === "total"} />
+                        onLocal={updCell} onSave={commitCell} isTotal={g.key === "total" || g.key === "exp_total"} />
                     ))}
                   </React.Fragment>
                 ))}
@@ -157,9 +166,10 @@ const HospRow = ({ row, grid, canEdit, onLocal, onSave, isTotal }) => (
         );
       }
       const isActual = m <= grid.actuals_through;
+      const display = row.unit === "ratio" ? (v || v === 0 ? Number(v).toFixed(2) : "—") : fmtNum(v);
       return (
         <td key={m} className={`py-1.5 px-2 text-right whitespace-nowrap font-tabular-nums ${isActual ? "text-slate-400 bg-slate-100/70" : "text-[#0B1E3F]"}`}>
-          {fmtNum(v)}
+          {display}
         </td>
       );
     })}

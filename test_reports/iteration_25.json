@@ -1,0 +1,92 @@
+{
+  "summary": "Iteration 25 — tested the NEW OpEx 'Hospitality Expense Budgeting' forms (opex_hosp_form1/2) end-to-end (backend + UI), verified the 5 fixes carried over from iteration_24 (app-wide Toaster, orphan project, template sample row, duplicate project, asset delete try/catch), and ran revenue-hospitality + other OpEx/Revenue tab regressions. Backend: 41 pytest cases across 2 files -> 39 pass / 2 fail (both expose one real calc-engine bug). Frontend: all new UI renders correctly (8 groups, correct order/labels, 12 vs 36 months, editability + calc badge, cell save + total recalc, toasts now visible). One HIGH functional bug found: Information System Expense + Engineering Expense always compute to 0 in every auto-calculated month (CY forecast Aug-Dec and ALL 12 budget-year months) because they ratio off the DERIVED row 'occupancy_rate', which is not yet computed when the ratio rows are evaluated in compute_hospitality().",
+  "backend_issues": {
+    "critical": [
+      {
+        "endpoint": "POST /api/epbcs/hospitality/grid (opex_hosp_form1 / opex_hosp_form2) — epbcs_hospitality.compute_hospitality",
+        "issue": "is_expense and engineering_expense use base='occupancy_rate', a DERIVED row. In compute_hospitality() the per-month loop skips derived rows (kind=='derived' -> continue) and only fills them later via _compute_derived_month(values, m) at the END of that month's iteration. So when the ratio rows for month m are evaluated, base_series.get(m) for occupancy_rate is still missing -> ratio*0 = 0. Result: 'Information System Expense Loaded' and 'Engineering Expense Loaded' are 0.00 for 2026-08..2026-12 (CY forecast) and for all 12 BY months (2027-01..2027-12), which also understates TOTAL HOSPITALITY EXPENSE. Verified in API and visible in the UI grid. Fix: compute occupancy_rate (and any derived base) for month m BEFORE the ratio pass, e.g. split _compute_derived_month into a pre-pass for driver-derived rows (occupancy_rate, total_cc, guests_per_room_night) and a post-pass for totals; or make occupancy_rate a real base by evaluating derived bases on demand.",
+        "priority": "HIGH"
+      }
+    ],
+    "minor": [
+      {
+        "endpoint": "epbcs_hospitality.DEMO_BASE / demo_seed_hospitality",
+        "issue": "occupancy_rooms demo values are fractional (e.g. 382.2, 306.3 rooms) and available_rooms is a flat 400 with zero spread — physically implausible for a 'rooms' count driver. Suggest integer-rounded seeds for count units."
+      },
+      {
+        "endpoint": "GET /api/epbcs/upload/template?form=capex_wbs",
+        "issue": "Not a bug, just noted: tenant co:vakuai epbcs_settings has drifted to budget_start=2028-01 / budget_end=2029-12 (probably mutated by an earlier test pass), so template month columns are 2028-01..2029-12. Hard-coded 2027 month assumptions in older tests break; my updated tests now derive months from the template. Main agent may want to reset the demo cycle back to 2027-01..2028-12."
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "HospitalityGrid — Occupancy Rate row (opex_hosp_form1/2)",
+        "issue": "Occupancy Rate is a ratio (0.9555) but is rendered with povUtils fmtNum (maximumFractionDigits: 0) so every month displays '1'. The row is useless as-is; render ratios as a % or with 1-2 decimals (also affects the revenue form's 'Guests / Room Night' ratio row).",
+        "selector": "[data-testid=\"hosp-row-occupancy_rate\"]",
+        "priority": "MEDIUM"
+      },
+      {
+        "component": "HospitalityGrid — Seed demo data button",
+        "issue": "seedDemo() has no toast and no catch: `try { await api.post(...); load(); } finally { setSaving(false); }`. On success the user gets no confirmation (verified: 0 sonner toasts after clicking) and on failure the error is swallowed silently. Add toast.success / toast.error like commitCell does.",
+        "selector": "[data-testid=\"hosp-seed-demo-opex_hosp_form1\"]",
+        "priority": "MEDIUM"
+      },
+      {
+        "component": "EpbcsPage breadcrumb (CapEx section)",
+        "issue": "Pre-existing: SUB_TITLES.capex keys are wbs_new/assets_new/assets_existing but the routes are /planning/capex/assets and /planning/capex/existing-assets, so the breadcrumb on 'New Asset Procurement' incorrectly reads 'NEW PROJECTS'. Sub-title map keys don't match route slugs.",
+        "selector": "breadcrumb on /planning/capex/assets",
+        "priority": "LOW"
+      },
+      {
+        "component": "Asset draft form (CapexAnalysis)",
+        "issue": "React DOM-nesting console error on the New Asset form: 'In HTML, <option> cannot be a child of <span> ... This will cause a hydration error'. Also the form uses native <input type=date> browser pickers rather than the shadcn calendar used elsewhere.",
+        "selector": "[data-testid=\"asset-cc\"], [data-testid=\"asset-purchase\"]",
+        "priority": "LOW"
+      }
+    ],
+    "integration_issues": [
+      {
+        "flow": "OpEx > Hospitality (CY Forecast / Budget Year) — IS & Engineering group",
+        "issue": "Rows 'Information System Expense Loaded' and 'Engineering Expense Loaded' show 0 for Aug-26..Dec-26 and for all budget-year months (backend calc bug above); the F. group and the TOTAL row therefore understate expense for those months.",
+        "affected_selectors": ["[data-testid=\"hosp-row-is_expense\"]", "[data-testid=\"hosp-row-engineering_expense\"]", "[data-testid=\"hosp-row-total_hospitality_expense\"]"]
+      }
+    ],
+    "design_issues": [
+      {
+        "screen": "OpEx Hospitality grid",
+        "issues": ["Occupancy Rate column values all render as '1' (no decimals) — see ui_bugs", "Otherwise layout/contrast/sticky header/total-row styling all correct and consistent with the revenue grid"]
+      }
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_epbcs_hosp_opex.py",
+    "/app/backend/tests/test_epbcs_capex_assets_import.py",
+    "/app/test_reports/pytest/iteration_25_results.xml"
+  ],
+  "action_items": [
+    "HIGH: Fix occupancy_rate ordering in epbcs_hospitality.compute_hospitality so is_expense / engineering_expense are non-zero in CY forecast + budget-year months (compute derived driver rows before the ratio pass).",
+    "Add toast.success/toast.error to HospitalityGrid.seedDemo (currently silent, errors swallowed).",
+    "Format ratio-unit rows (occupancy_rate, guests_per_room_night) with decimals or % instead of fmtNum maximumFractionDigits:0.",
+    "Fix SUB_TITLES.capex key mismatch so 'New Asset Procurement' breadcrumb is correct (currently shows 'NEW PROJECTS').",
+    "Fix <option> inside <span> DOM-nesting warning in the CapEx asset draft Select wrapper.",
+    "Optional: reset co:vakuai epbcs_settings budget window back to 2027-01..2028-12 (drifted to 2028-01..2029-12) and round demo occupancy_rooms seeds to integers."
+  ],
+  "critical_code_review_comments": [
+    "epbcs_hospitality.compute_hospitality: any ratio row whose 'base' is a derived code silently yields 0 for the current month because derived rows are only materialised after the ratio pass. Add a guard/assert that ROW_DEFS ratio bases are either flat/ratio rows or explicitly pre-computed, so this class of bug fails loudly instead of silently producing zeros.",
+    "routes/epbcs.py is 3091 lines — well past the 700-line guidance; the hospitality/capex/upload blocks are natural extraction candidates.",
+    "HospitalityGrid.seedDemo lacks error-state handling (no catch, no toast) while commitCell has it — inconsistent API error handling in the same component."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_epbcs_hosp_opex.py (new)",
+    "/app/backend/tests/test_epbcs_capex_assets_import.py (test-only: month columns now derived from the template instead of hard-coded 2027; untouched-template test updated to assert the FIXED behaviour = 400 'No data rows'/no orphan; added 2 new tests for the duplicate-project and orphan-project fixes)"
+  ],
+  "success_rate": {"backend": "95% (39/41 pytest; both failures = the one is_expense/engineering_expense calc bug)", "frontend": "88% (all new screens render & integrate; 4 UI issues, 1 of them driven by the backend calc bug)"},
+  "seed_data_creation": "Ran POST /api/epbcs/hospitality/seed-demo for POV E300/D40/AED (shared revenue+expense demo rows). Created and then deleted asset CC100_002 ('TEST_QA Toast Asset'). Bulk-import test projects (TEST_QA Bulk Project, TEST_QA Partial Good, TEST_QA Dup Project) are cleaned up by the fixture teardown. Hospitality cell admin_general_expense 2026-03 was edited during testing and restored to its seeded value 19686.",
+  "should_call_test_agent_after_fix": true,
+  "should_main_agent_self_test": false,
+  "test_credentials": "admin@digitrans.partners / Karthik2030$ (from /app/memory/test_credentials.md — file present and valid)",
+  "context_for_next_testing_agent": "VERIFIED PASSING this pass: (1) app-wide <Toaster/> works — 'Asset purchase saved', 'Asset deleted' and hospitality 'Value for Mar-26 must be a positive number' toasts all render top-right; (2) capex_wbs template no longer ships a parseable sample row (moved to Instructions sheet) -> untouched upload now 400s with no orphan project; (3) repeat upload of the same file creates 0 duplicate projects; (4) a failing task row for a brand-new project leaves no orphan project; (5) full capex asset/import file = 17/17. NEW OpEx hospitality verified: sidebar shows the 5 OpEx subs, POV auto-selects E300/D40/AED, header reads 'DRIVER / EXPENSE LINE', exactly 8 groups in the documented A..G + Total order, no revenue rows leaked (and no expense rows leaked into the 2 revenue forms), form1=12 months / form2=36 months, occupancy_rooms & available_rooms editable in all months, occupancy_rate is calc-only, ratio rows editable only up to actuals_through, cell edit persists + TOTAL recalculates (148,192 -> 184,061), BY totals positive, TOTAL == sum of the 10 expense lines in every month of both forms. Other OpEx (contract/driver/other) and Revenue (other/driver) tabs load with no errors. ONLY OPEN DEFECT: is_expense/engineering_expense = 0 in all auto-calculated months. After the fix, re-run /app/backend/tests/test_epbcs_hosp_opex.py — the 2 currently-failing tests (test_non_zero_values_after_seed, test_budget_year_each_line_positive) should turn green with no test changes needed.",
+  "rca_of_the_issue": "compute_hospitality() iterates months, and inside each month iterates ROW_DEFS: rows with kind=='derived' are skipped and only filled at the end of the month by _compute_derived_month(). occupancy_rate is derived, but is_expense and engineering_expense are ratio rows with base='occupancy_rate'. For a non-manual month m the engine does values[code][m] = ratio * base_series.get(m, 0); base_series (occupancy_rate) has no entry for m yet, so the product is 0 — and the ratio itself is also 0 for BY months since it is taken from _ratio(own, base, cy_m) where the CY same-month occupancy_rate exists but the own value... is only non-zero in seeded actual months, giving a valid ratio there yet still multiplied by the missing current-month base. Repro: POST /api/epbcs/hospitality/seed-demo then POST /api/epbcs/hospitality/grid {form: opex_hosp_form1, pov:{entity:E300,division:D40,currency:AED}} and inspect is_expense values for 2026-08..2026-12. Mitigation: materialise occupancy_rate (and total_cc-style driver derivations) for month m before the ratio pass."
+}

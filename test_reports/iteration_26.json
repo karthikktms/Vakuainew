@@ -1,0 +1,54 @@
+{
+  "summary": "Iteration 26 — end-to-end test of the NEW Workforce forms 'Increment Assumptions' (wf_increment) and 'Employee Attrition / Notice Period' (wf_attrition) plus a regression sweep of iterations 24/25 fixes and the budget-cycle reset. Backend: new pytest file with 13 cases -> 13/13 pass (catalog order, cycle window, form-scoped employee list, increment/attrition validation + 404s, month-level step-up math in workforce-review, attrition zeroing, combined increment+attrition). Regression: test_epbcs_hosp_opex.py + test_epbcs_capex_assets_import.py = 41/41 pass (the previously failing occupancy_rate ordering tests are now green). Frontend: full UI flow verified on the public URL as admin — sidebar order, POV, increment save + toast + persistence + Revised CTC preview, Review step-up exactly at the effective month, revert to baseline, attrition enable/validate/save, Review zeroing after LWD, revert. NO functional defects found in the new feature. All test data reverted (EMP001 increment_pct=0, effective_from='', serving_notice=false, LWD='' — verified directly in MongoDB).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "AppLayout sidebar (epbcs group)", "issue": "The 'Planning & Budgeting' sidebar group renders collapsed even when the current route is /planning/... — the 6 workforce sub-items only appear after manually clicking the group header. Auto-expanding when pathname.startsWith('/planning') would be better UX (and makes the section discoverable).", "selector": "[data-testid=\"epbcs-group-toggle\"]", "priority": "LOW"},
+      {"component": "CommandPalette", "issue": "Console a11y error on every open: 'DialogContent requires a DialogTitle for the component to be accessible for screen reader users' — wrap a VisuallyHidden DialogTitle.", "selector": "[role=\"dialog\"]", "priority": "LOW"},
+      {"component": "EpbcsPage / CapEx draft Select wrapper", "issue": "DOM-nesting console error still present (carried over from iteration 25): 'In HTML, <option> cannot be a child of <span> ... x-file-name=\"EpbcsPage\" x-line-number=\"54\"'. Reproduced while navigating setup/cycle -> opex/hosp2. Not fixed.", "selector": "n/a (console)", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Workforce > Increment Assumptions / Attrition", "issues": [
+        "Each workforce sub-tab keeps its own local POV state defaulting to the first dimension member (E100/D10/ACT/V1), so the user must re-pick entity/division/scenario/version on every tab; the seeded employees live at E100/D30/BUD/V1 and the tabs open showing 'No employees for this POV yet.' Consider persisting POV across the workforce section (e.g. sessionStorage / shared context).",
+        "'Effective From' and 'Expected Last Working Date' use the raw browser-native <input type=\"date\"> picker (mm/dd/yyyy) instead of the shadcn calendar used elsewhere in the design system — 12 such raw date inputs exist across the epbcs pages.",
+        "Only the day/month portion is used at month granularity (a 15-Sep effective date raises the WHOLE of Sep). Correct per spec, but the helper text does not say the increment applies to the full effective month — worth clarifying in the hint line."
+      ]},
+      {"screen": "OpEx > Hospitality (Budget Year)", "issues": [
+        "Occupancy Rate now renders as a 2-decimal ratio (0.96, 0.77) as intended, but demo seed values exceed 1.00 in several months (1.05, 1.11, 1.09) because occupancy_rooms (419.55) > available_rooms (400) and rooms are fractional — occupancy above 100% is not plausible; round/cap the demo seed.",
+        "All six 'Loaded' expense lines (Rooms/F&B/Heritage Village/Health Club/IS/Engineering) are 0 for the whole PY-2025 block while Admin/Security/S&M/HR have history, so the PY-vs-BY comparison and the 2025 TOTAL row are misleading. Calculated 2026/2027 months are correctly non-zero (HIGH bug from iteration 25 confirmed FIXED)."
+      ]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_epbcs_workforce_increment_attrition.py",
+    "/app/test_reports/pytest/iter26_workforce.xml",
+    "/app/test_reports/pytest/iter26_regression.xml"
+  ],
+  "action_items": [
+    "LOW: auto-expand the Planning & Budgeting sidebar group when on a /planning route.",
+    "LOW: share/persist POV across workforce sub-tabs so Increment/Attrition/Existing/Review open on the same POV.",
+    "LOW: add VisuallyHidden DialogTitle to CommandPalette DialogContent (a11y console error).",
+    "LOW (carry-over, still unfixed): <option> inside <span> DOM-nesting console error reachable from the epbcs pages.",
+    "LOW: clamp/round hospitality demo occupancy_rooms so occupancy_rate <= 1.00, and seed PY-2025 values for the six 'Loaded' expense lines."
+  ],
+  "critical_code_review_comments": [
+    "_employee_month_value applies attrition BEFORE increment and returns 0 for m > last_working_date — verified correct and order-independent; combined increment(Jun)+LWD(Aug) case tested (raised Jun-Aug, 0 from Sep).",
+    "list_employees intentionally returns the BASELINE monthly/monthly_total (increment not baked in) while _workforce_data's aggregation applies it — consistent with the UI (Current CTC vs Revised CTC preview). Keep this documented, it is easy to 'fix' by mistake.",
+    "POST /epbcs/employees/increment and /attrition are id-based partial updates with no pov in the body; they resolve pov from the stored employee before _assert_unlocked — correct, and tenant-scoped (tenant_id in the find_one), so no cross-tenant leak.",
+    "Minor: upsert_increment accepts an effective_from with no format validation (any string is stored and compared as m >= eff[:7]); a garbage value like 'abc' would silently apply the increment to every month. Add an ISO-date/regex check.",
+    "Minor: upsert_attrition accepts any last_working_date string with no validation that it falls inside the budget window; an LWD before budget_start silently zeroes the employee for all 24 months with no warning.",
+    "WorkforceSection.jsx is 633 lines with 6 tab components in one file — approaching the split threshold; IncrementTab/AttritionTab could move to their own files."
+  ],
+  "updated_files": ["/app/backend/tests/test_epbcs_workforce_increment_attrition.py"],
+  "success_rate": {"backend": "100% (54/54: 13 new workforce + 41 regression)", "frontend": "100% of the new workforce flows passed; only cosmetic/UX findings"},
+  "seed_data_creation": "No new employees created. Used the existing demo EMP001..EMP005 at POV E100/D30/BUD/V1. Temporary values written and reverted (increment 10%/2027-09-15/'TEST_ui_increment'; attrition Yes/2027-10-31/'TEST_ui_attrition'). Final DB state verified clean. Clicked 'Seed demo data' once on OpEx Hospitality (Budget Year) to test the toast -> 'Seeded 566 demo values' (idempotent upsert on the E300/D40/AED POV).",
+  "should_call_test_agent_after_fix": false,
+  "should_main_agent_self_test": true,
+  "test_credentials": "admin@digitrans.partners / Karthik2030$ (from /app/memory/test_credentials.md). NOTE: no non-admin EPBCS role account exists in that file, so the 'viewer/view-only permission disables inputs' sub-test was SKIPPED (code review only: canEdit = perm in (input|full) gates all three inputs and hides the save column — looks correct but is untested at runtime).",
+  "context_for_next_testing_agent": "VERIFIED PASSING in iteration 26: (1) forms catalog — workforce section starts wf_increment, wf_attrition, wf_existing... with the exact labels, phase 4, kind input; sidebar shows the same 6 subs in order (Increment Assumptions, Attrition / Notice Period, Existing Employees, New Hires, Pay Scales, Review). (2) Budget cycle page + API: Budget Start 2027-01, Budget End 2028-12, Actuals Through 2026-07; workforce grids show JAN-27..DEC-28 (24 months) — drift fixed. (3) EMP001 Current CTC/mo = 11,300 identical on Existing Employees and Increment Assumptions; basic 8,000 + housing 2,500 + transport 800. (4) Increment 10% eff 2027-09-15 -> toast 'Increment saved for EMP001', Revised CTC preview 12,430, values persist across reload, Review 60100 EXISTING = 51,200 Jan-27..Aug-27 then 52,000 Sep-27..Dec-28 (+800 = 10% of 8,000) — step-up at the exact effective month, flat before. Reverting to 0/blank restores 51,200 in all 24 months. (5) Attrition: LWD input disabled until Serving Notice=Yes, blank LWD save gives the toast 'Expected Last Working Date is required when Serving Notice is Yes' (both client-side and a 400 from the API), valid save toasts 'Attrition status saved for EMP001', Review = 51,200 through Oct-27 then 43,200 from Nov-27 (-8,000) i.e. zeroed only AFTER the LWD month; reverting to No restores the baseline. (6) Regression: OpEx Hospitality IS/Engineering Expense non-zero in all 2026 CY-forecast and 2027 budget months (iteration-25 HIGH bug fixed, 24/24 pytest), Occupancy Rate renders as 2-decimal ratio, hospitality 'Seed demo data' toasts, CapEx asset split + bulk Excel import 17/17, Command Palette points at /planning/capex/assets_new, assets_existing, wbs_new, wbs_existing and the 2 new workforce routes. NOT TESTED: view-only permission behaviour on the 2 new tabs (no non-admin account), section-lock (_assert_unlocked) rejection path for the new endpoints, and Budgeted Financials propagation of the increment/attrition effect (only workforce-review was asserted).",
+  "rca_of_the_issue": "No functional defect found in the new Workforce Increment/Attrition feature. The only substantive risks are unvalidated date strings on both new endpoints (a non-ISO effective_from would compare as m >= garbage and could apply the increment to every month, and an out-of-window last_working_date silently zeroes an employee for the entire budget) — both are input-validation hardening items, not current breakages, since the UI only sends ISO dates from <input type=\"date\">."
+}

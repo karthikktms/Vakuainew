@@ -31,13 +31,16 @@ export const capexPovFields = (dims) => CAPEX_POV_KEYS.map((k) => ({
 }));
 
 export default function CapexSection({ sub }) {
-  const tab = ["wbs_new", "wbs_existing", "planning", "assets", "combos", "review"].includes(sub) ? sub : "wbs_new";
+  const raw = sub === "assets" ? "assets_new" : sub;
+  const tab = ["wbs_new", "wbs_existing", "planning", "assets_new", "assets_existing", "combos", "review"]
+    .includes(raw) ? raw : "wbs_new";
   return (
     <div data-testid="epbcs-capex-section">
       {tab === "wbs_new" && <WbsTab mode="new" />}
       {tab === "wbs_existing" && <WbsTab mode="existing" />}
       {tab === "planning" && <PlanningTab />}
-      {tab === "assets" && <AssetsTab />}
+      {tab === "assets_new" && <AssetsTab mode="new" />}
+      {tab === "assets_existing" && <AssetsTab mode="existing" />}
       {tab === "combos" && <CombosTab />}
       {tab === "review" && <ReviewTab />}
     </div>

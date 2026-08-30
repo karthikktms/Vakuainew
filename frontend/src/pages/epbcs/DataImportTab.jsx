@@ -12,23 +12,31 @@ const UploadCard = ({ kind, title, subtitle, endpoint, resultKey, allowUpdate })
   const [updateMode, setUpdateMode] = useState(false);
 
   const downloadTemplate = async () => {
-    const r = await api.get(`/epbcs/upload/template?kind=${kind}`, { responseType: "blob" });
-    const url = URL.createObjectURL(r.data);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `vaku_${kind}_template.xlsx`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const r = await api.get(`/epbcs/upload/template?kind=${kind}`, { responseType: "blob" });
+      const url = URL.createObjectURL(r.data);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `vaku_${kind}_template.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Could not download template");
+    }
   };
 
   const downloadExport = async () => {
-    const r = await api.get("/epbcs/upload/export-masters", { responseType: "blob" });
-    const url = URL.createObjectURL(r.data);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "vaku_masters_export.xlsx";
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const r = await api.get("/epbcs/upload/export-masters", { responseType: "blob" });
+      const url = URL.createObjectURL(r.data);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "vaku_masters_export.xlsx";
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Could not export masters");
+    }
   };
 
   const upload = async () => {
@@ -132,6 +140,9 @@ export default function DataImportTab() {
       <UploadCard kind="budget" title="Import Budget Data"
         subtitle="Monthly budget values per form, POV and account. Unknown members are rejected, actual months are protected, and values must be positive."
         endpoint="/epbcs/upload/budget" resultKey="saved" />
+      <UploadCard kind="capex_wbs" title="Import CapEx Projects & Tasks"
+        subtitle="One row per task. Repeat the Project Name/Code across rows to add several tasks to the same project — leave Project Code blank on a new project's first row to auto-generate its code."
+        endpoint="/epbcs/upload/capex-wbs" resultKey="created" />
     </div>
   );
 }

@@ -1,0 +1,57 @@
+{
+  "summary": "First full pass on this session's 2 CapEx features. Backend: new pytest suite (15 tests, 14 pass) covering asset new/existing classification (is_existing), lock enforcement on edit/delete of capitalised assets, capex_wbs template download, bulk import (even + manual spread, partial success, empty/non-xlsx/unauthenticated). Frontend (Playwright, admin@digitrans.partners): sidebar now shows all 7 CapEx sub-items in correct order; New Asset Procurement create/edit/delete works; a past-dated asset instantly moves to Existing Assets with 'Existing — locked' badge, no edit/delete icons and no create button; depreciation columns render (Jan-27..Dec-28). Data Import now has the 3rd card (import-card-capex_wbs) in correct position; blank template downloads; 2-row upload => '2 imported', project 'QA_UI Bulk Project' visible on wbs_new with Task1 even 90,000 (30,000 x3) and Task2 manual 3,000 (1,000/2,000); mixed file => '1 imported / 1 rejected' with row-2 error \"Unknown cost centre 'CCXXX'\". Regression OK: wbs_new/wbs_existing/planning/combos/review tabs render, masters+budget templates & masters export still download, test_epbcs.py suite passes. All test data cleaned up.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/epbcs/upload/capex-wbs", "issue": "Orphan project created when the task on a new project's first row fails validation. The auto-generated project is inserted BEFORE upsert_task is attempted, so a rejected task leaves an empty project with 0 tasks (reproduced by uploading the shipped template unchanged: sample row CC200/NETW -> projects_created:1, created:0, failed:1, project 'New Fibre Rollout' persisted with no tasks). Suggest creating the project only after its first task validates, or rolling it back on task failure."},
+      {"endpoint": "GET /api/epbcs/upload/template?kind=capex_wbs", "issue": "The 'Blank template' is not blank — it ships a sample data row (E100/D30/CC200/NETW) that gets imported if the user forgets to overwrite it. Masters/budget templates do the same, but there the damage is a rejected row; here it silently creates a real (empty) project."},
+      {"endpoint": "POST /api/epbcs/upload/capex-wbs", "issue": "No idempotency / duplicate-name guard: uploading the same file 3 times created 3 separate projects named 'QA_UI Mixed Good' (CC100_27_004/005/006) with duplicate tasks. The masters card rejects duplicates; this card silently duplicates."},
+      {"endpoint": "CORS (server.py:462-467)", "issue": "Pre-existing: allow_origins=['*'] together with allow_credentials=True is invalid per the CORS spec (browsers reject credentialed wildcard responses). Playbook expects explicit origins from env."},
+      {"endpoint": "POST /api/auth/login", "issue": "Pre-existing: no brute-force lockout implemented (no failed_attempts/locked_until anywhere in code); 6 consecutive bad passwords all return 401 with no throttling."},
+      {"endpoint": "startup seed (server.py:341-377)", "issue": "Pre-existing: admin/product_admin seed only inserts when missing — it never updates the password_hash when ADMIN_PASSWORD / PRODUCT_ADMIN_PASSWORD changes; also insecure hardcoded fallbacks 'admin123'/'product123' instead of failing fast on missing env."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "App shell (App.js / AppLayout.jsx)", "issue": "No <Toaster /> (sonner) is mounted anywhere in the app — grep finds components/ui/sonner.jsx and toaster.jsx defined but never rendered. Every toast.success/error/warning is therefore invisible: after a successful capex_wbs upload no toast appeared (verified by polling document.innerText for 5s), and 'Asset purchase saved' / 'Could not save asset' give the user zero feedback. Silent failures on all error paths.", "selector": "[data-sonner-toaster]", "priority": "HIGH"},
+      {"component": "CapexAnalysis.jsx AssetsTab (line 240)", "issue": "Delete icon calls `await api.delete(...)` with no try/catch — if the backend returns 400 (e.g. stale row that has become 'existing/capitalised') the promise rejects, nothing is shown to the user and the list is not refreshed.", "selector": "[data-testid^=\"asset-delete-\"]", "priority": "MEDIUM"},
+      {"component": "DataImportTab.jsx downloadTemplate/downloadExport", "issue": "No try/catch on template/export download — a 403/500 fails silently with no user feedback.", "selector": "[data-testid=\"template-btn-capex_wbs\"]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "CapEx > New/Existing Assets", "issues": ["No visual issues found: locked badge contrast fine, POV bar and depreciation grid aligned, read-only tab correctly omits action column."]},
+      {"screen": "Setup & Masters > Data Import", "issues": ["3 cards consistent; no contrast/spacing issues found."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_epbcs_capex_assets_import.py",
+    "/app/backend/tests/_make_capex_import_fixtures.py",
+    "/app/test_reports/pytest/capex_assets_import.xml"
+  ],
+  "action_items": [
+    "Mount <Toaster /> once in App.js (or AppLayout) so all existing toast() calls are visible — currently every success/error notification in the entire app is silent.",
+    "Fix orphan-project creation in POST /api/epbcs/upload/capex-wbs: only persist the auto-created project once its first task passes validation (or delete it when the task fails).",
+    "Ship the capex_wbs template without the sample data row (or move the sample to the Instructions sheet / mark it so the parser skips it).",
+    "Add duplicate handling for bulk capex import (match existing project by name+POV instead of always creating a new project).",
+    "Wrap the asset delete handler (and template downloads) in try/catch + toast.error.",
+    "Pre-existing hardening: explicit CORS origins from env instead of '*' with credentials, add login brute-force lockout, and make the admin seed update password_hash when the env password changes."
+  ],
+  "critical_code_review_comments": [
+    "epbcs.py upload_capex_wbs: project insert and task insert are not atomic — a failed task row leaves an empty project (data integrity).",
+    "epbcs.py upload_capex_wbs correctly validates POV/cost-centre before writes and reuses upsert_project/upsert_task (good DRY); _asset_is_existing mirrors _project_is_existing and list_assets excludes _id via _asset_view (good).",
+    "routes/epbcs.py is 3076 lines — well past the 700-line guideline; consider splitting capex/workforce/upload concerns into separate routers.",
+    "CapexAnalysis.jsx AssetsTab: edit draft is built with {...EMPTY_ASSET, ...a}, which posts derived fields (is_existing, depreciation, asset_cost) back to the API; harmless today but brittle."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_epbcs_capex_assets_import.py (new)",
+    "/app/backend/tests/_make_capex_import_fixtures.py (new fixture generator)",
+    "/app/backend/tests/test_epbcs.py (fixed stale product_admin password 'Karthikk2026$' -> 'Karthik2030$' and relaxed hardcoded 24-form count assertions to >= 24)"
+  ],
+  "success_rate": {"backend": "93% (14/15 — the 1 failure is the documented orphan-project defect)", "frontend": "100% of the 2 features' acceptance checks passed; 1 app-wide toast defect found"},
+  "seed_data_creation": "Temporary only: assets QA_UI_FutureAsset/QA_UI_PastAsset, projects QA_UI Bulk Project / QA_UI Mixed Good, TEST_* projects & assets. All deleted after the run (verified empty). NOTE: main agent's earlier smoke-test project 'Bulk Import Test Project' (CC100_27_002, E100/D30/BUD/V1) is still in the DB — left in place intentionally, remove if unwanted.",
+  "should_call_test_agent_after_fix": true,
+  "should_main_agent_self_test": false,
+  "test_credentials": "admin@digitrans.partners / Karthik2030$ (worked); product@digitrans.partners / Karthik2030$ (worked after fixing the stale password in test_epbcs.py)",
+  "context_for_next_testing_agent": "Reusable suite: /app/backend/tests/test_epbcs_capex_assets_import.py (asset lock + bulk import). It intentionally contains test_untouched_template_upload_behaviour which FAILS until the orphan-project/sample-row issue is fixed. Regenerate UI upload fixtures with `python /app/backend/tests/_make_capex_import_fixtures.py` (writes /tmp/qa_capex_good.xlsx and /tmp/qa_capex_mixed.xlsx). Tenant co:vakuai: actuals_through=2026-07, cycle 2027-01..2028-12, only valid combo CC100 x FURN. Capex POV used for import: E100/D30/BUD/V1 (POV bar defaults to D10/ACT so switch division+scenario on wbs_new). Cleanup of 'existing/locked' assets must be done directly in Mongo (API delete is blocked by design).",
+  "rca_of_the_issue": "Orphan project: in upload_capex_wbs the auto-created project is written via upsert_project and counted before upsert_task runs; upsert_task raises HTTPException (e.g. no valid cost-centre/category combination) which is caught per row, so the project persists with zero tasks. Silent toasts: sonner's <Toaster /> provider is never rendered in the React tree, so toast() calls are queued to a non-existent toaster and never displayed."
+}

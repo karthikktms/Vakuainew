@@ -265,7 +265,7 @@ const ExistingTab = () => {
         extra={<ActionButton section="workforce" pov={pov} onChanged={load} />} />
       <div className="flex gap-2">
         {canEdit && !draft && (
-          <button onClick={() => setDraft({ cost_centre: dims.cost_centre?.[0]?.code || "",
+          <button onClick={() => setDraft({ division: dims.division?.[0]?.code || "",
             employee_code: "", employee_name: "", position: dims.position?.[0]?.code || "",
             grade: dims.grade?.[0]?.code || "", employee_category: "Permanent", monthly: {} })}
             data-testid="new-employee-btn"
@@ -290,9 +290,9 @@ const ExistingTab = () => {
                 onChange={(e) => setDraft({ ...draft, employee_code: e.target.value })} /></Field>
             <Field label="Name *"><Input data-testid="emp-name" value={draft.employee_name}
               onChange={(e) => setDraft({ ...draft, employee_name: e.target.value })} /></Field>
-            <Field label="Cost Centre *">
-              <Select value={draft.cost_centre} onChange={(e) => setDraft({ ...draft, cost_centre: e.target.value })}>
-                {(dims.cost_centre || []).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+            <Field label="Division *">
+              <Select value={draft.division} onChange={(e) => setDraft({ ...draft, division: e.target.value })}>
+                {(dims.division || []).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
               </Select>
             </Field>
             <Field label="Position *">
@@ -332,7 +332,7 @@ const ExistingTab = () => {
             <thead>
               <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200 bg-slate-50">
                 <th className="py-2 px-3">Code</th><th className="py-2 px-2 min-w-[130px]">Name</th>
-                <th className="py-2 px-2">Cost Centre</th><th className="py-2 px-2">Position</th>
+                <th className="py-2 px-2">Division</th><th className="py-2 px-2">Position</th>
                 <th className="py-2 px-2">Grade</th><th className="py-2 px-2">Category</th>
                 {data.salary_accounts.map((a) => <th key={a.code} className="py-2 px-2 text-right min-w-[90px]">{a.name}</th>)}
                 <th className="py-2 px-2 text-right">Monthly Total</th>
@@ -344,7 +344,7 @@ const ExistingTab = () => {
                 <tr key={e.id} className="border-b border-slate-100" data-testid={`emp-row-${e.employee_code}`}>
                   <td className="py-1.5 px-3 font-mono font-semibold">{e.employee_code}</td>
                   <td className="py-1.5 px-2 whitespace-nowrap">{e.employee_name}</td>
-                  <td className="py-1.5 px-2">{e.cost_centre}</td>
+                  <td className="py-1.5 px-2">{e.division}</td>
                   <td className="py-1.5 px-2">{e.position}</td>
                   <td className="py-1.5 px-2">{e.grade}</td>
                   <td className="py-1.5 px-2">{e.employee_category}</td>
@@ -355,7 +355,7 @@ const ExistingTab = () => {
                   {canEdit && (
                     <td className="py-1.5 px-2">
                       <div className="flex items-center gap-2">
-                        <button onClick={() => setDraft({ id: e.id, cost_centre: e.cost_centre,
+                        <button onClick={() => setDraft({ id: e.id, division: e.division,
                             employee_code: e.employee_code, employee_name: e.employee_name,
                             position: e.position, grade: e.grade,
                             employee_category: e.employee_category, monthly: { ...(e.monthly || {}) } })}
@@ -403,7 +403,7 @@ const HiresTab = () => {
         Compensation is auto-priced from the Grade pay scale, overridden by the Position pay scale where defined, × headcount from the start month.
       </p>
       {canEdit && !draft && (
-        <button onClick={() => setDraft({ cost_centre: dims.cost_centre?.[0]?.code || "",
+        <button onClick={() => setDraft({ division: dims.division?.[0]?.code || "",
           position: dims.position?.[0]?.code || "", grade: dims.grade?.[0]?.code || "",
           start_date: "", nationality_type: "National", employee_category: "Permanent", headcounts: 1 })}
           data-testid="new-hire-btn"
@@ -414,9 +414,9 @@ const HiresTab = () => {
       {draft && (
         <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid="hire-draft">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Field label="Cost Centre *">
-              <Select value={draft.cost_centre} data-testid="hire-cc" onChange={(e) => setDraft({ ...draft, cost_centre: e.target.value })}>
-                {(dims.cost_centre || []).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+            <Field label="Division *">
+              <Select value={draft.division} data-testid="hire-cc" onChange={(e) => setDraft({ ...draft, division: e.target.value })}>
+                {(dims.division || []).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
               </Select>
             </Field>
             <Field label="Position *">
@@ -455,7 +455,7 @@ const HiresTab = () => {
           <table className="text-[12px] w-full">
             <thead>
               <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200 bg-slate-50">
-                <th className="py-2 px-3">Cost Centre</th><th className="py-2 px-2">Position</th>
+                <th className="py-2 px-3">Division</th><th className="py-2 px-2">Position</th>
                 <th className="py-2 px-2">Grade</th><th className="py-2 px-2">Start</th>
                 <th className="py-2 px-2">Nationality</th><th className="py-2 px-2">Category</th>
                 <th className="py-2 px-2 text-right">Headcounts</th>
@@ -468,7 +468,7 @@ const HiresTab = () => {
             <tbody>
               {data.hires.map((h) => (
                 <tr key={h.id} className="border-b border-slate-100" data-testid={`hire-row-${h.id}`}>
-                  <td className="py-1.5 px-3">{h.cost_centre}</td>
+                  <td className="py-1.5 px-3">{h.division}</td>
                   <td className="py-1.5 px-2">{h.position}</td>
                   <td className="py-1.5 px-2">{h.grade}</td>
                   <td className="py-1.5 px-2 whitespace-nowrap">{h.start_date}</td>

@@ -8,7 +8,7 @@ BASE = os.environ.get("REACT_APP_BACKEND_URL", "https://repo-loader-54.preview.e
 API = f"{BASE}/api"
 
 ADMIN = ("admin@digitrans.partners", "admin123")
-PRODUCT = ("product@digitrans.partners", "Karthikk2026$")
+PRODUCT = ("product@digitrans.partners", "Karthik2030$")
 
 POV = {"entity": "E200", "division": "D20", "scenario": "BUD", "version": "V2"}
 POV_FULL = {**POV, "cost_centre": "", "currency": ""}

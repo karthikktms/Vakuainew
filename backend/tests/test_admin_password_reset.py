@@ -21,7 +21,7 @@ if not BASE_URL:
             BASE_URL = line.split("=", 1)[1].strip().rstrip("/")
             break
 
-PRODUCT_ADMIN = ("product@digitrans.partners", "Karthikk2026$")
+PRODUCT_ADMIN = ("product@digitrans.partners", "Karthik2030$")
 ADMIN = ("admin@digitrans.partners", "admin123")
 
 

@@ -12,22 +12,25 @@ import { PovBar, useDims, dimOptions, fmtMonth, fmtNum } from "./povUtils";
 import { PlanningTab, AssetsTab, CombosTab, ReviewTab } from "./CapexAnalysis";
 import { ItemComments, useCommentCounts } from "./ItemComments";
 
-const CAPEX_POV_KEYS = ["entity", "division", "scenario", "version"];
+const CAPEX_POV_KEYS = ["entity", "line_of_business", "department", "version"];
 
 export function useCapexPov(dims) {
   const [pov, setPov] = useState(null);
   useEffect(() => {
     if (dims && !pov) {
       const first = (t) => dims[t]?.[0]?.code || "";
-      setPov({ entity: first("entity"), division: first("division"),
-        scenario: first("scenario"), version: first("version") });
+      setPov({ entity: first("entity"), line_of_business: first("line_of_business"),
+        department: first("department"), version: first("version") });
     }
   }, [dims]); // eslint-disable-line
   return [pov, setPov];
 }
 
+const POV_LABELS = { entity: "Entity", division: "Division", line_of_business: "Line of Business",
+  department: "Department", currency: "Currency", version: "Version" };
+
 export const capexPovFields = (dims) => CAPEX_POV_KEYS.map((k) => ({
-  k, label: k.charAt(0).toUpperCase() + k.slice(1), options: dimOptions(dims, k),
+  k, label: POV_LABELS[k] || (k.charAt(0).toUpperCase() + k.slice(1)), options: dimOptions(dims, k),
 }));
 
 export default function CapexSection({ sub }) {
@@ -112,7 +115,7 @@ const WbsTab = ({ mode }) => {
         extra={<ActionButton section="capex" pov={pov} onChanged={load} />} />
       <div className="flex flex-wrap items-center gap-2">
         {isNew && canEdit && !draft && (
-          <button onClick={() => setDraft({ project_name: "", cost_centre: dims.cost_centre?.[0]?.code || "", description: "" })}
+          <button onClick={() => setDraft({ project_name: "", division: dims.division?.[0]?.code || "", description: "" })}
             data-testid="new-project-btn"
             className="inline-flex items-center gap-1.5 bg-[#0B1E3F] text-white px-3 py-2 text-[11px] font-bold uppercase tracking-wider rounded">
             <Plus size={13} weight="bold" /> New project
@@ -134,14 +137,14 @@ const WbsTab = ({ mode }) => {
       </div>
       {isNew && draft && (
         <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid="project-draft">
-          <h4 className="font-bold text-sm mb-3">New project <span className="text-[11px] font-normal text-slate-500">(code auto-generated: CostCentre_Year_Seq)</span></h4>
+          <h4 className="font-bold text-sm mb-3">New project <span className="text-[11px] font-normal text-slate-500">(code auto-generated: Division_FYyy_Seq)</span></h4>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <Field label="Project Name *"><Input data-testid="project-name" value={draft.project_name}
               onChange={(e) => setDraft({ ...draft, project_name: e.target.value })} /></Field>
-            <Field label="Cost Centre (Dept) *">
-              <Select value={draft.cost_centre} data-testid="project-cc"
-                onChange={(e) => setDraft({ ...draft, cost_centre: e.target.value })}>
-                {(dims.cost_centre || []).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+            <Field label="Division *">
+              <Select value={draft.division} data-testid="project-cc"
+                onChange={(e) => setDraft({ ...draft, division: e.target.value })}>
+                {(dims.division || []).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
               </Select>
             </Field>
             <Field label="Description"><Input value={draft.description}
@@ -149,7 +152,7 @@ const WbsTab = ({ mode }) => {
           </div>
           <div className="mt-3 flex gap-2 justify-end">
             <button onClick={() => setDraft(null)} className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
-            <Btn onClick={createProject} disabled={!draft.project_name || !draft.cost_centre} data-testid="project-create">Create project</Btn>
+            <Btn onClick={createProject} disabled={!draft.project_name || !draft.division} data-testid="project-create">Create project</Btn>
           </div>
         </div>
       )}
@@ -181,7 +184,7 @@ const ProjectCard = ({ project, months, dims, canEdit, canApprove, selected, onT
   const [projEdit, setProjEdit] = useState(null);
   const total = project.tasks.reduce((s, t) => s + (t.total_budget || 0), 0);
   const validCats = (dims.asset_category || []).filter((c) =>
-    combos.some((v) => v.cost_centre === project.cost_centre && v.asset_category === c.code));
+    combos.some((v) => v.division === project.division && v.asset_category === c.code));
 
   const saveProject = async () => {
     try {
@@ -224,7 +227,7 @@ const ProjectCard = ({ project, months, dims, canEdit, canApprove, selected, onT
         <CaretDown size={14} weight="bold" className={`transition-transform ${open ? "" : "-rotate-90"}`} />
         <span className="font-mono font-bold text-[#0B1E3F]" data-testid={`project-code-${project.project_code}`}>{project.project_code}</span>
         <span className="font-semibold">{project.project_name}</span>
-        <span className="text-[11px] text-slate-500">CC: {project.cost_centre} · {project.tasks.length} task(s)</span>
+        <span className="text-[11px] text-slate-500">Division: {project.division} · {project.tasks.length} task(s)</span>
         {project.wbs_status && (
           <span data-testid={`wbs-status-${project.project_code}`}
             className={`px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded border ${WBS_STATUS_STYLE[project.wbs_status] || ""}`}>
@@ -323,7 +326,7 @@ const ProjectCard = ({ project, months, dims, canEdit, canApprove, selected, onT
             validCats.length === 0 ? (
               <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 px-3 py-2 rounded"
                 data-testid={`no-combos-${project.project_code}`}>
-                No asset categories are assigned to cost centre {project.cost_centre} — configure Valid
+                No asset categories are assigned to division {project.division} — configure Valid
                 Combinations before adding tasks.
               </p>
             ) : (

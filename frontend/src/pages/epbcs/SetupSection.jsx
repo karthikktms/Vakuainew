@@ -11,7 +11,8 @@ import DataImportTab from "./DataImportTab";
 const DIM_CONFIG = {
   entity:         { label: "Entities",          attrs: [{ k: "base_currency", label: "Base Currency", type: "currency", required: true }] },
   division:       { label: "Divisions",         attrs: [] },
-  cost_centre:    { label: "Cost Centres",      attrs: [] },
+  line_of_business: { label: "Lines of Business", attrs: [] },
+  department:     { label: "Departments",       attrs: [] },
   account:        { label: "Accounts",          attrs: [
     { k: "account_type", label: "Account Type", type: "select", options: ["Revenue", "Expense", "Asset", "Liability", "Equity"], required: true },
     { k: "budget_method", label: "Budget Method", type: "select", options: ["manual", "driver", "contract", "product", "other", "workforce", "capex", "material", "fuel", "fleet"] },

@@ -18,8 +18,9 @@ export function useDims() {
 
 export function defaultPov(dims, keys) {
   const first = (t) => dims[t]?.[0]?.code || "";
-  const map = { entity: "entity", division: "division", cost_centre: "cost_centre",
-    currency: "currency", scenario: "scenario", version: "version" };
+  const map = { entity: "entity", division: "division",
+    line_of_business: "line_of_business", department: "department",
+    currency: "currency", version: "version" };
   const pov = {};
   keys.forEach((k) => { pov[k] = first(map[k]); });
   return pov;

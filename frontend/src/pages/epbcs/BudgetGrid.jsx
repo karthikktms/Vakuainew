@@ -63,7 +63,7 @@ const BASELINE_LABELS = {
   prior_month: "Prior Month", cy_budget: "Current Year Budget",
   cy_actual: "Current Year Value", cy_avg: "Average of CY Value",
 };
-const POV_KEYS = ["entity", "division", "cost_centre", "currency", "scenario", "version"];
+const POV_KEYS = ["entity", "division", "line_of_business", "department", "currency", "version"];
 
 export default function BudgetGrid({ form, exportReport }) {
   const dims = useDims();
@@ -135,9 +135,9 @@ export default function BudgetGrid({ form, exportReport }) {
       <PovBar testid={`pov-${form}`} pov={pov} setPov={setPov} fields={[
         { k: "entity", label: "Entity", options: dimOptions(dims, "entity") },
         { k: "division", label: "Division", options: dimOptions(dims, "division") },
-        { k: "cost_centre", label: "Cost Centre", options: dimOptions(dims, "cost_centre") },
+        { k: "line_of_business", label: "Line of Business", options: dimOptions(dims, "line_of_business") },
+        { k: "department", label: "Department", options: dimOptions(dims, "department") },
         { k: "currency", label: "Currency", options: dimOptions(dims, "currency") },
-        { k: "scenario", label: "Scenario", options: dimOptions(dims, "scenario") },
         { k: "version", label: "Version", options: dimOptions(dims, "version") },
       ]} extra={<ActionButton section={sectionForForm(form)} pov={pov} onChanged={load} />} />
 

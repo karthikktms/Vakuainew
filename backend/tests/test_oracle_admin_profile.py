@@ -5,7 +5,7 @@ import requests
 
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://repo-loader-54.preview.emergentagent.com").rstrip("/")
 
-PRODUCT_ADMIN = {"email": "product@digitrans.partners", "password": "Karthikk2026$"}
+PRODUCT_ADMIN = {"email": "product@digitrans.partners", "password": "Karthik2030$"}
 ADMIN = {"email": "admin@digitrans.partners", "password": "admin123"}
 
 

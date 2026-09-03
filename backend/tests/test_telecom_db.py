@@ -9,7 +9,7 @@ BASE = os.environ.get("REACT_APP_BACKEND_URL", "").rstrip("/") + "/api"
 
 
 def _login(email="product@digitrans.partners",
-           password=os.environ.get("PRODUCT_ADMIN_PASSWORD", "Karthikk2026$")):
+           password=os.environ.get("PRODUCT_ADMIN_PASSWORD", "Karthik2030$")):
     r = requests.post(f"{BASE}/auth/login", json={"email": email, "password": password}, timeout=10)
     return r.json()["token"]
 

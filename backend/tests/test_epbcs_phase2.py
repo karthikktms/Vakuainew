@@ -7,7 +7,7 @@ BASE_URL = (os.environ.get("REACT_APP_BACKEND_URL") or "https://repo-loader-54.p
 API = f"{BASE_URL}/api"
 
 PRODUCT_EMAIL = "product@digitrans.partners"
-PRODUCT_PASS = "Karthikk2026$"
+PRODUCT_PASS = "Karthik2030$"
 
 POV = {"entity": "E100", "division": "D10", "cost_centre": "CC100",
        "currency": "USD", "scenario": "BUD", "version": "V1"}

@@ -12,7 +12,7 @@ BASE = os.environ.get("REACT_APP_BACKEND_URL", "").rstrip("/") + "/api"
 def pa_token():
     r = requests.post(urljoin(BASE + "/", "auth/login"),
                       json={"email": "product@digitrans.partners",
-                            "password": os.environ.get("PRODUCT_ADMIN_PASSWORD", "Karthikk2026$")})
+                            "password": os.environ.get("PRODUCT_ADMIN_PASSWORD", "Karthik2030$")})
     return r.json()["token"]
 
 

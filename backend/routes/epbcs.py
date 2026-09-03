@@ -4,8 +4,8 @@ Phase 1 (live): Setup Masters, Budget Cycle settings, Role Matrix, User Access.
 Phases 2-5 (scaffolded): Revenue, OpEx, CapEx, Workforce, Financial Statements.
 
 Collections (all tenant-tagged):
-  epbcs_dimensions   — all master members (entity, division, cost_centre, account,
-                       currency, scenario, version, driver, asset_category, grade, position)
+  epbcs_dimensions   — all master members (entity, division, line_of_business, department,
+                       account, currency, scenario, version, driver, asset_category, grade, position)
   epbcs_settings     — one doc per tenant: budget cycle configuration
   epbcs_role_matrix  — one doc per tenant: role -> form -> permission
   epbcs_user_roles   — per-user EPBCS role assignment
@@ -39,7 +39,7 @@ def _iso_now() -> str:
 
 
 DIM_TYPES = [
-    "entity", "division", "cost_centre", "account", "currency",
+    "entity", "division", "line_of_business", "department", "account", "currency",
     "scenario", "version", "driver", "asset_category", "grade", "position", "product",
 ]
 
@@ -130,11 +130,6 @@ DEMO_DIMENSIONS = [
     {"dim_type": "division", "code": "D10", "name": "Retail Banking"},
     {"dim_type": "division", "code": "D20", "name": "Corporate Banking"},
     {"dim_type": "division", "code": "D30", "name": "Shared Services"},
-    # cost centres
-    {"dim_type": "cost_centre", "code": "CC100", "name": "Finance", "parent_code": "D30"},
-    {"dim_type": "cost_centre", "code": "CC200", "name": "IT & Digital", "parent_code": "D30"},
-    {"dim_type": "cost_centre", "code": "CC300", "name": "Branch Operations", "parent_code": "D10"},
-    {"dim_type": "cost_centre", "code": "CC400", "name": "Treasury Desk", "parent_code": "D20"},
     # accounts
     {"dim_type": "account", "code": "40100", "name": "Product Sales Revenue", "attrs": {"account_type": "Revenue", "budget_method": "driver", "driver_formula": "DRV01 * DRV02"}},
     {"dim_type": "account", "code": "40200", "name": "Service Fee Income", "attrs": {"account_type": "Revenue", "budget_method": "driver", "driver_formula": "DRV03 * DRV04"}},
@@ -175,8 +170,6 @@ DEMO_DIMENSIONS = [
     {"dim_type": "scenario", "code": "FCT", "name": "Forecast", "attrs": {"scenario_type": "Forecast"}},
     # versions
     {"dim_type": "version", "code": "V1", "name": "Working", "attrs": {"version_type": "Working"}},
-    {"dim_type": "version", "code": "V2", "name": "First Pass", "attrs": {"version_type": "Baseline"}},
-    {"dim_type": "version", "code": "VF", "name": "Final Approved", "attrs": {"version_type": "Final"}},
     # drivers
     {"dim_type": "driver", "code": "DRV01", "name": "Number of Units Sold", "attrs": {"unit": "units", "formula_hint": "Revenue = Units Sold × Selling Price"}},
     {"dim_type": "driver", "code": "DRV02", "name": "Selling Price", "attrs": {"unit": "amount", "formula_hint": "Revenue = Units Sold × Selling Price"}},
@@ -310,7 +303,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             q["dim_type"] = dim_type
         return await db.epbcs_dimensions.find(q, {"_id": 0}).sort([("dim_type", 1), ("code", 1)]).to_list(5000)
 
-    DIM_LABELS = {"entity": "Entities", "division": "Divisions", "cost_centre": "Cost Centres",
+    DIM_LABELS = {"entity": "Entities", "division": "Divisions",
+                  "line_of_business": "Lines of Business", "department": "Departments",
                   "account": "Accounts", "currency": "Currencies", "scenario": "Scenarios",
                   "version": "Versions", "driver": "Drivers", "asset_category": "Asset Categories",
                   "grade": "Grades", "position": "Positions", "product": "Products"}
@@ -326,15 +320,10 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                 (db.epbcs_employees, {"pov.entity": code}, "employees"),
             ],
             "division": [
-                (db.epbcs_dimensions, {"dim_type": "cost_centre", "parent_code": code}, "cost centres"),
                 (db.epbcs_budget_lines, {"pov.division": code}, "budget lines"),
-            ],
-            "cost_centre": [
-                (db.epbcs_budget_lines, {"pov.cost_centre": code}, "budget lines"),
-                (db.epbcs_projects, {"cost_centre": code}, "WBS projects"),
-                (db.epbcs_assets, {"cost_centre": code}, "asset purchases"),
-                (db.epbcs_employees, {"cost_centre": code}, "employees"),
-                (db.epbcs_valid_combos, {"cost_centre": code}, "valid combinations"),
+                (db.epbcs_projects, {"division": code}, "WBS projects"),
+                (db.epbcs_assets, {"division": code}, "asset purchases"),
+                (db.epbcs_valid_combos, {"division": code}, "valid combinations"),
             ],
             "account": [
                 (db.epbcs_budget_lines, {"account": code}, "budget lines"),
@@ -486,7 +475,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         "fin_balance_sheet": ({"Asset", "Liability", "Equity"}, None),
     }
     CONTRACT_FORMS = {"revenue_contract": "Revenue", "opex_contract": "Expense"}
-    POV_KEYS = ("entity", "division", "cost_centre", "currency", "scenario", "version")
+    POV_KEYS = ("entity", "division", "line_of_business", "department", "currency", "version")
 
     async def _perm(user: dict, form: str) -> str:
         role = await _get_role(user)
@@ -498,6 +487,11 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         # form was added after this tenant's matrix was saved — fall back to the default
         return _default_matrix().get(role, {}).get(form, "none")
 
+    def _scenario_for_month(m: str, actuals_through: str, cy_year: int) -> str:
+        if m <= actuals_through:
+            return "Actual"
+        return "Forecast" if int(m[:4]) == cy_year else "Budget"
+
     async def _cycle(tid: str) -> dict:
         s = await db.epbcs_settings.find_one({"tenant_id": tid}) or {}
         actuals_through = s.get("actuals_through", "2026-07")
@@ -507,7 +501,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         months_cy = month_range(f"{cy}-01", f"{cy}-12")
         months = months_cy + [m for m in month_range(budget_start, budget_end) if m > months_cy[-1]]
         return {"months": months, "actuals_through": actuals_through, "cy_year": cy,
-                "budget_months": month_range(budget_start, budget_end)}
+                "budget_months": month_range(budget_start, budget_end),
+                "scenario_by_month": {m: _scenario_for_month(m, actuals_through, cy) for m in months}}
 
     def _pov_key(pov: dict) -> str:
         return "|".join((pov.get(k) or "") for k in POV_KEYS)
@@ -1048,8 +1043,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
 
     @api.get("/epbcs/upload/template")
     async def upload_template(kind: str = "masters", form: str = "",
-                              entity: str = "", division: str = "", cost_centre: str = "",
-                              currency: str = "", scenario: str = "", version: str = "",
+                              entity: str = "", division: str = "", line_of_business: str = "",
+                              department: str = "", currency: str = "", version: str = "",
                               user: dict = Depends(get_current_user)):
         if kind == "masters":
             return _wb_response(build_masters_template(), "vaku_masters_template.xlsx")
@@ -1064,8 +1059,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         fname = "vaku_budget_template.xlsx"
         if form in GRID_FORMS:
             acct_types, methods = GRID_FORMS[form]
-            pov = {"entity": entity, "division": division, "cost_centre": cost_centre,
-                   "currency": currency, "scenario": scenario, "version": version}
+            pov = {"entity": entity, "division": division, "line_of_business": line_of_business,
+                   "department": department, "currency": currency, "version": version}
             accounts = await db.epbcs_dimensions.find(
                 {"tenant_id": tid, "dim_type": "account"}, {"_id": 0}).to_list(5000)
             prefill = [{"form": form, "account": a["code"], **pov} for a in accounts
@@ -1078,7 +1073,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
     async def export_masters(user: dict = Depends(get_current_user)):
         tid = _tid(user)
         dims = await db.epbcs_dimensions.find({"tenant_id": tid}, {"_id": 0}).to_list(10000)
-        order = {"currency": 0, "division": 1, "entity": 2, "cost_centre": 3}
+        order = {"currency": 0, "division": 1, "entity": 2, "line_of_business": 3, "department": 4}
         dims.sort(key=lambda d: (order.get(d.get("dim_type"), 9), d.get("dim_type", ""), d.get("code", "")))
         return _wb_response(build_masters_export(dims), "vaku_masters_export.xlsx")
 
@@ -1130,7 +1125,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         cyc = await _cycle(tid)
         plannable = {m for m in cyc["months"] if m > cyc["actuals_through"]}
         dim_codes = {}
-        for dt in ("entity", "division", "cost_centre", "currency", "scenario", "version", "account"):
+        for dt in ("entity", "division", "line_of_business", "department", "currency", "version", "account"):
             dim_codes[dt] = {d["code"] async for d in db.epbcs_dimensions.find(
                 {"tenant_id": tid, "dim_type": dt}, {"code": 1})}
         saved, errors = 0, []
@@ -1141,7 +1136,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             elif r["code"] not in dim_codes["account"]:
                 err = f"Unknown account '{r['code']}'"
             else:
-                for k in ("entity", "division", "cost_centre", "currency", "scenario", "version"):
+                for k in ("entity", "division", "line_of_business", "department", "currency", "version"):
                     if r["pov"][k] not in dim_codes[k]:
                         err = f"Unknown {k.replace('_', ' ')} '{r['pov'][k]}'"
                         break
@@ -1189,18 +1184,18 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         if not rows:
             raise HTTPException(400, "No data rows found in the file")
         dim_codes = {}
-        for dt in ("entity", "division", "cost_centre", "currency", "scenario", "version"):
+        for dt in ("entity", "line_of_business", "department", "version", "division"):
             dim_codes[dt] = {d["code"] async for d in db.epbcs_dimensions.find(
                 {"tenant_id": tid, "dim_type": dt}, {"code": 1})}
         projects_created, tasks_created, errors, proj_cache, fresh_projects = 0, 0, [], {}, set()
         for r in rows:
             err = None
-            for k in ("entity", "division", "scenario", "version"):
+            for k in ("entity", "line_of_business", "department", "version"):
                 if r["pov"][k] not in dim_codes[k]:
                     err = f"Unknown {k} '{r['pov'][k]}'"
                     break
-            if not err and r["cost_centre"] not in dim_codes["cost_centre"]:
-                err = f"Unknown cost centre '{r['cost_centre']}'"
+            if not err and r["division"] not in dim_codes["division"]:
+                err = f"Unknown division '{r['division']}'"
             if not err and not r["project_name"] and not r["project_code"]:
                 err = "Project Name or Project Code is required"
             if err:
@@ -1223,12 +1218,12 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                 else:
                     dup = await db.epbcs_projects.find_one(
                         {"tenant_id": tid, "pov_key": pk, "project_name": r["project_name"],
-                         "cost_centre": r["cost_centre"]})
+                         "division": r["division"]})
                     if dup:
                         pid = dup["id"]
                     else:
                         proj = await upsert_project(body={"pov": pov, "project_name": r["project_name"],
-                                                           "cost_centre": r["cost_centre"]}, user=user)
+                                                           "division": r["division"]}, user=user)
                         pid = proj["id"]
                         fresh_projects.add(pid)
                         projects_created += 1
@@ -1277,7 +1272,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         window = cyc["budget_months"]
         pov = body.get("pov") or {}
         await _assert_unlocked(tid, "revenue" if form.startswith("revenue") else "opex", pov, user)
-        for k, lbl in (("cost_centre", "Cost Centre"), ("start_date", "Contract Start Date"),
+        for k, lbl in (("division", "Division"), ("start_date", "Contract Start Date"),
                        ("end_date", "End Date"), ("currency", "Currency"),
                        ("spread_method", "Spread Method")):
             if not str(body.get(k) or "").strip():
@@ -1320,7 +1315,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         doc = {
             "id":            body.get("id") or new_id(),
             "tenant_id":     tid, "form": form, "pov_key": _pov_key(pov), "pov": pov,
-            "cost_centre":   body.get("cost_centre", ""),
+            "division":      body.get("division", ""),
             "contract_number": body.get("contract_number", ""),
             "description":   body.get("description", ""),
             "supplier":      body.get("supplier", ""),
@@ -1374,23 +1369,23 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         return {"ok": True, "seeded": count}
 
     # ===== Phase 3: CapEx & Depreciation ====================================
-    CAPEX_POV = ("entity", "division", "scenario", "version")
+    CAPEX_POV = ("entity", "line_of_business", "department", "version")
 
     def _capex_pk(pov: dict) -> str:
         return "|".join((pov.get(k) or "") for k in CAPEX_POV)
 
-    async def _combo_check(tid: str, cost_centre: str, asset_category: str) -> None:
+    async def _combo_check(tid: str, division: str, asset_category: str) -> None:
         if not asset_category:
             raise HTTPException(400, "Asset Category is required")
         combos = await db.epbcs_valid_combos.find(
-            {"tenant_id": tid, "cost_centre": cost_centre}).to_list(500)
+            {"tenant_id": tid, "division": division}).to_list(500)
         if not combos:
             raise HTTPException(
-                400, f"No asset categories are assigned to cost centre {cost_centre} — "
+                400, f"No asset categories are assigned to division {division} — "
                      "configure Valid Combinations before creating tasks or asset purchases.")
         if not any(c["asset_category"] == asset_category for c in combos):
             raise HTTPException(
-                400, f"Asset category {asset_category} is not a valid combination for cost centre {cost_centre}")
+                400, f"Asset category {asset_category} is not a valid combination for division {division}")
 
     async def _asset_cats(tid: str) -> dict:
         cats = await db.epbcs_dimensions.find(
@@ -1445,17 +1440,19 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                           "description": body.get("description", ""),
                           "updated_at": _iso_now(), "updated_by": user.get("email", "")}})
             return await db.epbcs_projects.find_one({"id": body["id"], "tenant_id": tid}, {"_id": 0})
-        cc = body.get("cost_centre", "")
-        if not cc or not body.get("project_name"):
-            raise HTTPException(400, "project_name and cost_centre required")
+        div = body.get("division", "")
+        if not div or not body.get("project_name"):
+            raise HTTPException(400, "project_name and division required")
+        if not await db.epbcs_dimensions.find_one({"tenant_id": tid, "dim_type": "division", "code": div}):
+            raise HTTPException(400, f"Unknown division '{div}'")
         yy = await _budget_year_2d(tid)
-        prefix = f"{cc}_{yy}_"
+        prefix = f"{div}_FY{yy}_"
         seq = await db.epbcs_projects.count_documents(
             {"tenant_id": tid, "project_code": {"$regex": f"^{prefix}"}}) + 1
         doc = {
             "id": new_id(), "tenant_id": tid, "pov_key": _capex_pk(pov), "pov": pov,
             "project_code": f"{prefix}{seq:03d}", "project_name": body["project_name"],
-            "cost_centre": cc, "description": body.get("description", ""),
+            "division": div, "description": body.get("description", ""),
             "tasks": [], "updated_at": _iso_now(), "updated_by": user.get("email", ""),
         }
         await db.epbcs_projects.insert_one({**doc})
@@ -1508,7 +1505,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                        ("currency", "Currency"), ("spread_method", "Spread Method")):
             if not str(body.get(k) or "").strip():
                 raise HTTPException(400, f"{lbl} is mandatory")
-        await _combo_check(tid, proj["cost_centre"], cat)
+        await _combo_check(tid, proj["division"], cat)
         cats = await _asset_cats(tid)
         cyc = await _cycle(tid)
         window = cyc["budget_months"]
@@ -1595,7 +1592,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                 life = int(cats.get(cat, {}).get("attrs", {}).get("useful_life_months", 0) or 0)
                 rows.append({
                     "project_code": p["project_code"], "project_name": p["project_name"],
-                    "cost_centre": p["cost_centre"], "asset_category": cat,
+                    "division": p["division"], "asset_category": cat,
                     "capitalisation_date": cap_date, "asset_cost": round(cost, 2),
                     "useful_life_months": life,
                     "depreciation": depreciation_series(cost, 0, life, cap_month, window),
@@ -1651,14 +1648,14 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                 cyc0 = await _cycle(tid)
                 if _asset_is_existing(existing_asset, cyc0["actuals_through"]):
                     raise HTTPException(400, "This asset has already been capitalised — it is locked for editing.")
-        cc = body.get("cost_centre", "")
+        div = body.get("division", "")
         cat = body.get("asset_category", "")
-        for k, lbl in (("cost_centre", "Cost Centre"), ("purchase_date", "Purchase Date"),
+        for k, lbl in (("division", "Division"), ("purchase_date", "Purchase Date"),
                        ("asset_category", "Asset Category"), ("currency", "Currency"),
                        ("capitalization_start", "Capitalization Start")):
             if not str(body.get(k) or "").strip():
                 raise HTTPException(400, f"{lbl} is mandatory")
-        await _combo_check(tid, cc, cat)
+        await _combo_check(tid, div, cat)
         cats = await _asset_cats(tid)
         life = int(cats.get(cat, {}).get("attrs", {}).get("useful_life_months", 0) or 0)
         try:
@@ -1670,15 +1667,17 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             raise HTTPException(400, "Units is mandatory and must be a positive whole number")
         if rate <= 0:
             raise HTTPException(400, "Rate is mandatory and must be a positive number")
+        yy = await _budget_year_2d(tid)
         code = body.get("asset_code", "")
         if not code:
+            prefix = f"{div}_FY{yy}_DP_"
             seq = await db.epbcs_assets.count_documents(
-                {"tenant_id": tid, "asset_code": {"$regex": f"^{cc}_"}}) + 1
-            code = f"{cc}_{seq:03d}"
+                {"tenant_id": tid, "asset_code": {"$regex": f"^{prefix}"}}) + 1
+            code = f"{prefix}{seq:03d}"
         doc = {
             "id": body.get("id") or new_id(), "tenant_id": tid,
             "pov_key": _capex_pk(pov), "pov": pov,
-            "asset_code": code, "cost_centre": cc,
+            "asset_code": code, "division": div,
             "description": body.get("description", ""),
             "purchase_date": body.get("purchase_date", ""),
             "supplier": body.get("supplier", ""),
@@ -1723,18 +1722,18 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         if await _perm(user, "capex_valid_combinations") not in ("input", "full"):
             raise HTTPException(403, "Input permission required")
         tid = _tid(user)
-        cc, cat = body.get("cost_centre", ""), body.get("asset_category", "")
-        if not cc or not cat:
-            raise HTTPException(400, "cost_centre and asset_category required")
+        div, cat = body.get("division", ""), body.get("asset_category", "")
+        if not div or not cat:
+            raise HTTPException(400, "division and asset_category required")
         if body.get("valid"):
             await db.epbcs_valid_combos.update_one(
-                {"tenant_id": tid, "cost_centre": cc, "asset_category": cat},
-                {"$set": {"tenant_id": tid, "cost_centre": cc, "asset_category": cat,
+                {"tenant_id": tid, "division": div, "asset_category": cat},
+                {"$set": {"tenant_id": tid, "division": div, "asset_category": cat,
                           "updated_at": _iso_now(), "updated_by": user.get("email", "")}},
                 upsert=True)
         else:
             await db.epbcs_valid_combos.delete_one(
-                {"tenant_id": tid, "cost_centre": cc, "asset_category": cat})
+                {"tenant_id": tid, "division": div, "asset_category": cat})
         return {"ok": True}
 
     # ---- CapEx review (aggregated) -------------------------------------------
@@ -1756,7 +1755,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                     depn[m] = round(depn.get(m, 0) + v, 2)
             rows.append({
                 "source": "Project", "code": p["project_code"], "name": p["project_name"],
-                "cost_centre": p["cost_centre"],
+                "division": p["division"],
                 "asset_category": ", ".join(sorted({t.get("asset_category", "") for t in tasks
                                                     if t.get("asset_category")})),
                 "total_cost": round(sum(t.get("total_budget", 0) for t in tasks), 2),
@@ -1770,7 +1769,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             rows.append({
                 "source": "Asset Purchase", "code": a["asset_code"],
                 "name": a.get("description", ""),
-                "cost_centre": a["cost_centre"],
+                "division": a["division"],
                 "asset_category": a.get("asset_category", ""),
                 "total_cost": view["asset_cost"],
                 "capex": ({pm: view["asset_cost"]} if pm in window else {}),
@@ -1912,7 +1911,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         if not body.get("employee_code"):
             raise HTTPException(400, "Employee Code is mandatory")
         emp_code = body["employee_code"].strip()
-        for k, lbl in (("employee_name", "Employee Name"), ("cost_centre", "Cost Centre"),
+        for k, lbl in (("employee_name", "Employee Name"), ("division", "Division"),
                        ("position", "Position"), ("grade", "Grade"),
                        ("employee_category", "Employee Category")):
             if not str(body.get(k) or "").strip():
@@ -1933,7 +1932,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         doc = {
             "id": body.get("id") or new_id(), "tenant_id": tid,
             "pov_key": _capex_pk(pov), "pov": pov,
-            "cost_centre": body.get("cost_centre", ""),
+            "division": body.get("division", ""),
             "employee_code": emp_code,
             "employee_name": body.get("employee_name", ""),
             "position": body.get("position", ""), "grade": body.get("grade", ""),
@@ -2017,7 +2016,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         tid = _tid(user)
         pov = body.get("pov") or {}
         await _assert_unlocked(tid, "workforce", pov, user)
-        for k, lbl in (("cost_centre", "Cost Centre"), ("position", "Position"),
+        for k, lbl in (("division", "Division"), ("position", "Position"),
                        ("grade", "Grade"), ("start_date", "Start Date"),
                        ("nationality_type", "Nationality Type"),
                        ("employee_category", "Employee Category")):
@@ -2032,7 +2031,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         doc = {
             "id": body.get("id") or new_id(), "tenant_id": tid,
             "pov_key": _capex_pk(pov), "pov": pov,
-            "cost_centre": body.get("cost_centre", ""),
+            "division": body.get("division", ""),
             "position": body.get("position", ""), "grade": body.get("grade", ""),
             "start_date": body.get("start_date", ""),
             "nationality_type": body.get("nationality_type", "National"),
@@ -2088,19 +2087,19 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                                   "updated_at": _iso_now(), "updated_by": user.get("email", "")}},
                         upsert=True)
         demo_emps = [
-            ("EMP001", "Aisha Rahman", "CC100", "P01", "G2"),
-            ("EMP002", "Omar Khalid", "CC100", "P01", "G1"),
-            ("EMP003", "Fatima Noor", "CC200", "P02", "G2"),
-            ("EMP004", "Yusuf Hamdan", "CC300", "P03", "G3"),
-            ("EMP005", "Layla Haddad", "CC400", "P02", "G2"),
+            ("EMP001", "Aisha Rahman", "D10", "P01", "G2"),
+            ("EMP002", "Omar Khalid", "D10", "P01", "G1"),
+            ("EMP003", "Fatima Noor", "D20", "P02", "G2"),
+            ("EMP004", "Yusuf Hamdan", "D30", "P03", "G3"),
+            ("EMP005", "Layla Haddad", "D30", "P02", "G2"),
         ]
         pay = await _pay_rates(tid)
-        for code, name, cc, pos, grade in demo_emps:
+        for code, name, div, pos, grade in demo_emps:
             monthly = _merged_rates(pay, grade, pos, "Permanent")
             await db.epbcs_employees.update_one(
                 {"tenant_id": tid, "pov_key": pk, "employee_code": code},
                 {"$set": {"tenant_id": tid, "pov_key": pk, "pov": pov,
-                          "cost_centre": cc, "employee_code": code, "employee_name": name,
+                          "division": div, "employee_code": code, "employee_name": name,
                           "position": pos, "grade": grade, "employee_category": "Permanent",
                           "monthly": monthly, "updated_at": _iso_now(),
                           "updated_by": user.get("email", "")},
@@ -3038,8 +3037,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         vals_txt = "; ".join(f"{m}: {v:,.0f}" for m, v in sorted(values.items())[:6])
         more = f" (+{len(values) - 6} more)" if len(values) > 6 else ""
         summary = (f"Set {len(values)} month(s) on account {account} — {acct['name']} in {form} "
-                   f"[{pov['entity']}/{pov['division']}/{pov['cost_centre']} "
-                   f"{pov['scenario']}/{pov['version']}]: {vals_txt}{more}")
+                   f"[{pov['entity']}/{pov['division']}/{pov['line_of_business']}/{pov['department']} "
+                   f"{pov['version']}]: {vals_txt}{more}")
         return clean, summary
 
     async def _ai_validate_master(tid: str, args: dict) -> tuple[dict, str]:
@@ -3077,7 +3076,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             f"{k} '{s.get(k, '')}' → '{v}'" for k, v in changes.items())
         return {"changes": changes, "reason": str(args.get("reason") or "")}, summary
 
-    _CAPEX_POV_KEYS = ("entity", "division", "scenario", "version")
+    _CAPEX_POV_KEYS = ("entity", "line_of_business", "department", "version")
 
     async def _ai_capex_pov(tid: str, args: dict) -> dict:
         pov = args.get("pov") or {}
@@ -3116,11 +3115,11 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         pov = await _ai_capex_pov(tid, args)
         codes = await _ai_dim_codes(tid)
         name = str(args.get("project_name") or "").strip()
-        cc = str(args.get("cost_centre") or "").strip()
+        div = str(args.get("division") or "").strip()
         if not name:
             raise HTTPException(400, "Project Name is mandatory")
-        if cc not in codes.get("cost_centre", set()):
-            raise HTTPException(400, f"Unknown cost centre '{cc}'")
+        if div not in codes.get("division", set()):
+            raise HTTPException(400, f"Unknown division '{div}'")
         tasks = []
         for i, t in enumerate(args.get("tasks") or [], 1):
             for k, lbl in (("task_name", "Task Name"), ("start_date", "Start Date"),
@@ -3130,7 +3129,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                     raise HTTPException(400, f"Task {i}: {lbl} is mandatory")
             if t["currency"] not in codes.get("currency", set()):
                 raise HTTPException(400, f"Task {i}: unknown currency '{t['currency']}'")
-            await _combo_check(tid, cc, t["asset_category"])
+            await _combo_check(tid, div, t["asset_category"])
             if t.get("spread_method", "even") == "even" and float(t.get("total_budget", 0) or 0) <= 0:
                 raise HTTPException(400, f"Task {i}: Total Budget is mandatory for even spread")
             tasks.append({k: t.get(k) for k in ("task_name", "start_date", "end_date",
@@ -3140,11 +3139,11 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         if not tasks:
             raise HTTPException(400, "At least one task is required — a project's budget lives in its tasks")
         total = sum(float(t.get("total_budget", 0) or 0) for t in tasks)
-        clean = {"pov": pov, "project_name": name, "cost_centre": cc,
+        clean = {"pov": pov, "project_name": name, "division": div,
                  "description": str(args.get("description") or ""), "tasks": tasks,
                  "reason": str(args.get("reason") or "")}
-        summary = (f"Create WBS project '{name}' in {cc} "
-                   f"[{pov['entity']}/{pov['division']} {pov['scenario']}/{pov['version']}] "
+        summary = (f"Create WBS project '{name}' in division {div} "
+                   f"[{pov['entity']}/{pov['line_of_business']}/{pov['department']} {pov['version']}] "
                    f"with {len(tasks)} task(s), total budget {total:,.0f} "
                    f"({'; '.join(t['task_name'] for t in tasks)})")
         return clean, summary
@@ -3152,17 +3151,17 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
     async def _ai_validate_asset_create(tid: str, args: dict) -> tuple[dict, str]:
         pov = await _ai_capex_pov(tid, args)
         codes = await _ai_dim_codes(tid)
-        for k, lbl in (("cost_centre", "Cost Centre"), ("purchase_date", "Purchase Date"),
+        for k, lbl in (("division", "Division"), ("purchase_date", "Purchase Date"),
                        ("asset_category", "Asset Category"), ("currency", "Currency"),
                        ("capitalization_start", "Capitalization Start")):
             if not str(args.get(k) or "").strip():
                 raise HTTPException(400, f"{lbl} is mandatory")
-        cc = str(args["cost_centre"]).strip()
-        if cc not in codes.get("cost_centre", set()):
-            raise HTTPException(400, f"Unknown cost centre '{cc}'")
+        div = str(args["division"]).strip()
+        if div not in codes.get("division", set()):
+            raise HTTPException(400, f"Unknown division '{div}'")
         if args["currency"] not in codes.get("currency", set()):
             raise HTTPException(400, f"Unknown currency '{args['currency']}'")
-        await _combo_check(tid, cc, args["asset_category"])
+        await _combo_check(tid, div, args["asset_category"])
         try:
             units = float(args.get("units", 0) or 0)
             rate = float(args.get("rate", 0) or 0)
@@ -3172,7 +3171,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             raise HTTPException(400, "Units is mandatory and must be a positive whole number")
         if rate <= 0:
             raise HTTPException(400, "Rate is mandatory and must be a positive number")
-        clean = {"pov": pov, "cost_centre": cc,
+        clean = {"pov": pov, "division": div,
                  "purchase_date": str(args["purchase_date"]),
                  "asset_category": str(args["asset_category"]),
                  "currency": str(args["currency"]),
@@ -3182,8 +3181,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                  "supplier": str(args.get("supplier") or ""),
                  "salvage_value": float(args.get("salvage_value", 0) or 0),
                  "reason": str(args.get("reason") or "")}
-        summary = (f"Create asset purchase in {cc} "
-                   f"[{pov['entity']}/{pov['division']} {pov['scenario']}/{pov['version']}]: "
+        summary = (f"Create asset purchase in division {div} "
+                   f"[{pov['entity']}/{pov['line_of_business']}/{pov['department']} {pov['version']}]: "
                    f"{int(units)} × {rate:,.0f} {args['currency']} of {args['asset_category']} "
                    f"(cost {units * rate:,.0f}), purchased {args['purchase_date']}, "
                    f"capitalizing from {args['capitalization_start']}")
@@ -3236,7 +3235,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             rows = []
             for r in data["rows"][:100]:
                 rows.append({"source": r["source"], "code": r["code"], "name": r["name"],
-                             "cost_centre": r["cost_centre"], "asset_category": r["asset_category"],
+                             "division": r["division"], "asset_category": r["asset_category"],
                              "total_cost": r["total_cost"],
                              "capex": {m: v for m, v in r["capex"].items() if v},
                              "depreciation": {m: round(v, 2) for m, v in r["depreciation"].items() if v}})
@@ -3370,7 +3369,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                                    user=user)
         elif p["kind"] == "project_create":
             proj = await upsert_project(body={"pov": a["pov"], "project_name": a["project_name"],
-                                              "cost_centre": a["cost_centre"],
+                                              "division": a["division"],
                                               "description": a.get("description", "")}, user=user)
             for t in a.get("tasks") or []:
                 await upsert_task(pid=proj["id"], body=t, user=user)

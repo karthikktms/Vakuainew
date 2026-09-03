@@ -14,7 +14,7 @@ MONGO = pymongo.MongoClient(os.environ["MONGO_URL"])[os.environ["DB_NAME"]]
 def product_admin_token():
     r = requests.post(urljoin(BASE + "/", "auth/login"),
                       json={"email": "product@digitrans.partners",
-                            "password": os.environ.get("PRODUCT_ADMIN_PASSWORD", "Karthikk2026$")})
+                            "password": os.environ.get("PRODUCT_ADMIN_PASSWORD", "Karthik2030$")})
     assert r.status_code == 200, r.text
     return r.json()["token"]
 

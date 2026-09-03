@@ -80,7 +80,7 @@ export const PlanningTab = () => {
 
 // ------------------------------------------------- Non-project assets ------
 const EMPTY_ASSET = {
-  cost_centre: "", description: "", purchase_date: "", supplier: "",
+  division: "", description: "", purchase_date: "", supplier: "",
   asset_category: "", capitalization_start: "",
   units: "", rate: "", currency: "", salvage_value: "",
 };
@@ -96,8 +96,8 @@ export const AssetsTab = ({ mode }) => {
   if (error) return <p className="text-sm text-red-600" data-testid="assets-error">{error}</p>;
   const canEdit = data && (data.perm === "input" || data.perm === "full");
   const visibleAssets = (data?.assets || []).filter((a) => Boolean(a.is_existing) !== isNew);
-  const validCatsFor = (cc) => (dims.asset_category || []).filter((c) =>
-    combos.some((v) => v.cost_centre === cc && v.asset_category === c.code));
+  const validCatsFor = (div) => (dims.asset_category || []).filter((c) =>
+    combos.some((v) => v.division === div && v.asset_category === c.code));
 
   const save = async () => {
     try {
@@ -121,9 +121,9 @@ export const AssetsTab = ({ mode }) => {
       </p>
       <PovBar testid={`pov-capex_assets_${mode}`} pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
       {isNew && canEdit && !draft && (
-        <button onClick={() => { const cc = dims.cost_centre?.[0]?.code || "";
-          setDraft({ ...EMPTY_ASSET, cost_centre: cc,
-            asset_category: validCatsFor(cc)[0]?.code || "",
+        <button onClick={() => { const div = dims.division?.[0]?.code || "";
+          setDraft({ ...EMPTY_ASSET, division: div,
+            asset_category: validCatsFor(div)[0]?.code || "",
             currency: dims.currency?.[0]?.code || "" }); }}
           data-testid="new-asset-btn"
           className="inline-flex items-center gap-1.5 bg-[#0B1E3F] text-white px-3 py-2 text-[11px] font-bold uppercase tracking-wider rounded">
@@ -132,13 +132,13 @@ export const AssetsTab = ({ mode }) => {
       )}
       {isNew && draft && (
         <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid="asset-draft">
-          <h4 className="font-bold text-sm mb-3">{draft.id ? "Edit asset" : "New asset"} <span className="text-[11px] font-normal text-slate-500">(code auto-generated: CostCentre_Seq · cost = units × rate · useful life from category)</span></h4>
+          <h4 className="font-bold text-sm mb-3">{draft.id ? "Edit asset" : "New asset"} <span className="text-[11px] font-normal text-slate-500">(code auto-generated: Division_FYyy_DP_Seq · cost = units × rate · useful life from category)</span></h4>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Field label="Cost Centre *">
-              <Select value={draft.cost_centre} data-testid="asset-cc"
-                onChange={(e) => setDraft({ ...draft, cost_centre: e.target.value,
+            <Field label="Division *">
+              <Select value={draft.division} data-testid="asset-cc"
+                onChange={(e) => setDraft({ ...draft, division: e.target.value,
                   asset_category: validCatsFor(e.target.value)[0]?.code || "" })}>
-                {(dims.cost_centre || []).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+                {(dims.division || []).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
               </Select>
             </Field>
             <Field label="Description"><Input data-testid="asset-desc" value={draft.description}
@@ -147,15 +147,15 @@ export const AssetsTab = ({ mode }) => {
               onChange={(e) => setDraft({ ...draft, purchase_date: e.target.value })} /></Field>
             <Field label="Supplier"><Input value={draft.supplier}
               onChange={(e) => setDraft({ ...draft, supplier: e.target.value })} /></Field>
-            <Field label="Asset Category (valid for this CC)">
-              {validCatsFor(draft.cost_centre).length === 0 ? (
+            <Field label="Asset Category (valid for this Division)">
+              {validCatsFor(draft.division).length === 0 ? (
                 <p className="text-[11px] text-amber-700 pt-1.5" data-testid="asset-no-combos">
-                  No categories assigned to this cost centre — configure Valid Combinations first.
+                  No categories assigned to this division — configure Valid Combinations first.
                 </p>
               ) : (
                 <Select value={draft.asset_category} data-testid="asset-category"
                   onChange={(e) => setDraft({ ...draft, asset_category: e.target.value })}>
-                  {validCatsFor(draft.cost_centre).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+                  {validCatsFor(draft.division).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
                 </Select>
               )}
             </Field>
@@ -176,7 +176,7 @@ export const AssetsTab = ({ mode }) => {
           <div className="mt-3 flex gap-2 justify-end">
             <button onClick={() => setDraft(null)} className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
             <Btn onClick={save} data-testid="asset-save"
-              disabled={!draft.cost_centre || !draft.purchase_date || !draft.units || !draft.rate ||
+              disabled={!draft.division || !draft.purchase_date || !draft.units || !draft.rate ||
                 !draft.capitalization_start || !draft.currency}>
               {draft.id ? "Save changes" : "Create asset"}
             </Btn>
@@ -267,35 +267,35 @@ export const CombosTab = () => {
   if (error) return <p className="text-sm text-red-600" data-testid="combos-error">{error}</p>;
   if (!dims || !combos) return <p className="text-sm text-slate-400">Loading…</p>;
 
-  const isValid = (cc, cat) => combos.some((c) => c.cost_centre === cc && c.asset_category === cat);
-  const toggle = async (cc, cat) => {
-    await api.post("/epbcs/valid-combos", { cost_centre: cc, asset_category: cat, valid: !isValid(cc, cat) });
+  const isValid = (div, cat) => combos.some((c) => c.division === div && c.asset_category === cat);
+  const toggle = async (div, cat) => {
+    await api.post("/epbcs/valid-combos", { division: div, asset_category: cat, valid: !isValid(div, cat) });
     load();
   };
 
   return (
     <div className="rounded-sm border border-slate-200 bg-white shadow-sm p-5" data-testid="capex-combos-tab">
-      <h3 className="font-bold tracking-tight mb-1">Valid Combinations — Cost Centre × Asset Category</h3>
+      <h3 className="font-bold tracking-tight mb-1">Valid Combinations — Division × Asset Category</h3>
       <p className="text-[12px] text-slate-500 mb-4">
-        Only ticked categories can be used on a cost centre's WBS tasks and asset purchases.
-        A cost centre with no ticks is blocked from creating tasks or purchases entirely.
+        Only ticked categories can be used on a division's WBS tasks and asset purchases.
+        A division with no ticks is blocked from creating tasks or purchases entirely.
       </p>
       <table className="text-[12px]">
         <thead>
           <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200">
-            <th className="py-2 pr-4">Cost Centre</th>
+            <th className="py-2 pr-4">Division</th>
             {(dims.asset_category || []).map((c) => <th key={c.code} className="py-2 px-3 text-center">{c.code}</th>)}
           </tr>
         </thead>
         <tbody>
-          {(dims.cost_centre || []).map((cc) => (
-            <tr key={cc.code} className="border-b border-slate-100">
-              <td className="py-2 pr-4 font-medium whitespace-nowrap">{cc.code} — {cc.name}</td>
+          {(dims.division || []).map((div) => (
+            <tr key={div.code} className="border-b border-slate-100">
+              <td className="py-2 pr-4 font-medium whitespace-nowrap">{div.code} — {div.name}</td>
               {(dims.asset_category || []).map((cat) => (
                 <td key={cat.code} className="py-2 px-3 text-center">
-                  <input type="checkbox" checked={isValid(cc.code, cat.code)}
-                    onChange={() => toggle(cc.code, cat.code)}
-                    data-testid={`combo-${cc.code}-${cat.code}`}
+                  <input type="checkbox" checked={isValid(div.code, cat.code)}
+                    onChange={() => toggle(div.code, cat.code)}
+                    data-testid={`combo-${div.code}-${cat.code}`}
                     className="w-4 h-4 accent-[#0B1E3F] cursor-pointer" />
                 </td>
               ))}
@@ -339,7 +339,7 @@ export const ReviewTab = () => {
             <thead>
               <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200 bg-slate-50">
                 <th className="py-2 px-3">Type</th><th className="py-2 px-2">Item</th>
-                <th className="py-2 px-2">Cost Centre</th><th className="py-2 px-2">Category</th>
+                <th className="py-2 px-2">Division</th><th className="py-2 px-2">Category</th>
                 <th className="py-2 px-2">Measure</th>
                 <th className="py-2 px-2 text-right">Total Asset Cost</th>
                 {data.months.map((m) => <th key={m} className="py-2 px-2 text-right min-w-[70px] whitespace-nowrap">{fmtMonth(m)}</th>)}
@@ -363,7 +363,7 @@ export const ReviewTab = () => {
                       {r.name && <span className="text-slate-500 ml-1.5">{r.name}</span>}
                     </>)}
                   </td>
-                  <td className="py-1.5 px-2">{k === "capex" ? r.cost_centre : ""}</td>
+                  <td className="py-1.5 px-2">{k === "capex" ? r.division : ""}</td>
                   <td className="py-1.5 px-2">{k === "capex" ? r.asset_category : ""}</td>
                   <td className={`py-1.5 px-2 text-[10px] font-bold uppercase ${k === "capex" ? "text-[#0B1E3F]" : "text-amber-700"}`}>
                     {k === "capex" ? "CapEx" : "Depreciation"}

@@ -11,7 +11,7 @@ import { PovBar, useDims, dimOptions, fmtMonth, fmtNum } from "./povUtils";
 import { ItemComments, useCommentCounts } from "./ItemComments";
 
 const EMPTY = {
-  cost_centre: "", contract_number: "", description: "", supplier: "",
+  division: "", contract_number: "", description: "", supplier: "",
   start_date: "", end_date: "", currency: "", contract_value: "",
   spread_method: "even", allocations: {},
 };
@@ -35,7 +35,8 @@ export default function ContractForm({ form }) {
         entity: dims.entity?.[0]?.code || "",
         division: dims.division?.[0]?.code || "",
         account: contractAccounts[0]?.code || "",
-        scenario: dims.scenario?.[0]?.code || "",
+        line_of_business: dims.line_of_business?.[0]?.code || "",
+        department: dims.department?.[0]?.code || "",
         version: dims.version?.[0]?.code || "",
       });
     }
@@ -79,7 +80,8 @@ export default function ContractForm({ form }) {
         { k: "entity", label: "Entity", options: dimOptions(dims, "entity") },
         { k: "division", label: "Division", options: dimOptions(dims, "division") },
         { k: "account", label: "Account", options: contractAccounts.map((a) => ({ value: a.code, label: `${a.code} — ${a.name}` })) },
-        { k: "scenario", label: "Scenario", options: dimOptions(dims, "scenario") },
+        { k: "line_of_business", label: "Line of Business", options: dimOptions(dims, "line_of_business") },
+        { k: "department", label: "Department", options: dimOptions(dims, "department") },
         { k: "version", label: "Version", options: dimOptions(dims, "version") },
       ]} />
 
@@ -95,11 +97,11 @@ export default function ContractForm({ form }) {
         <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid={`contract-draft-${form}`}>
           <h4 className="font-bold text-sm mb-3">New contract</h4>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Field label="Cost Centre *">
-              <Select value={draft.cost_centre} data-testid={`draft-cc-${form}`}
-                onChange={(e) => setDraft({ ...draft, cost_centre: e.target.value })}>
+            <Field label="Division *">
+              <Select value={draft.division} data-testid={`draft-cc-${form}`}
+                onChange={(e) => setDraft({ ...draft, division: e.target.value })}>
                 <option value="">Select…</option>
-                {(dims.cost_centre || []).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+                {(dims.division || []).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
               </Select>
             </Field>
             <Field label="Contract #"><Input data-testid={`draft-number-${form}`} value={draft.contract_number}
@@ -159,7 +161,7 @@ export default function ContractForm({ form }) {
           <div className="mt-3 flex gap-2 justify-end">
             <button onClick={() => setDraft(null)} className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
             <Btn onClick={() => save(draft)} data-testid={`draft-save-${form}`}
-              disabled={!draft.cost_centre || !draft.contract_number || !draft.contract_value ||
+              disabled={!draft.division || !draft.contract_number || !draft.contract_value ||
                 !draft.start_date || !draft.end_date || !draft.currency}>
               Create contract
             </Btn>
@@ -175,7 +177,7 @@ export default function ContractForm({ form }) {
                 <th className="py-2 px-3 min-w-[110px] sticky left-0 bg-slate-50 z-10">Contract #</th>
                 <th className="py-2 px-2 min-w-[140px]">Description</th>
                 <th className="py-2 px-2 min-w-[100px]">Supplier</th>
-                <th className="py-2 px-2 min-w-[90px]">Cost Centre</th>
+                <th className="py-2 px-2 min-w-[90px]">Division</th>
                 <th className="py-2 px-2 min-w-[95px]">Start</th>
                 <th className="py-2 px-2 min-w-[95px]">End</th>
                 <th className="py-2 px-2">Ccy</th>
@@ -232,7 +234,7 @@ const ContractRow = ({ c, months, canEdit, form, onSave, onDelete, comments }) =
       <td className="py-1.5 px-3 sticky left-0 bg-white z-10 font-mono font-semibold whitespace-nowrap">{row.contract_number}</td>
       <td className="py-1 px-1">{canEdit ? <input className={cell} value={row.description} onChange={(e) => upd("description", e.target.value)} /> : row.description}</td>
       <td className="py-1 px-1">{canEdit ? <input className={cell} value={row.supplier} onChange={(e) => upd("supplier", e.target.value)} /> : row.supplier}</td>
-      <td className="py-1.5 px-2 font-mono">{row.cost_centre}</td>
+      <td className="py-1.5 px-2 font-mono">{row.division}</td>
       <td className="py-1 px-1">{canEdit ? <input type="date" className={cell} value={row.start_date} onChange={(e) => upd("start_date", e.target.value)} /> : row.start_date}</td>
       <td className="py-1 px-1">{canEdit ? <input type="date" className={cell} value={row.end_date} onChange={(e) => upd("end_date", e.target.value)} /> : row.end_date}</td>
       <td className="py-1.5 px-2">{row.currency}</td>

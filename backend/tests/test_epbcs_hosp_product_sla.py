@@ -490,7 +490,7 @@ class TestRegression:
 
     def test_non_admin_cannot_save_sla_or_seed(self):
         lr = requests.post(f"{API}/auth/login", json={
-            "email": "product@digitrans.partners", "password": "Karthikk2026$"}, timeout=60)
+            "email": "product@digitrans.partners", "password": "Karthik2030$"}, timeout=60)
         if lr.status_code != 200:
             pytest.skip("product admin login unavailable")
         hdr = {"Authorization": f"Bearer {lr.json()['token']}", "Content-Type": "application/json"}

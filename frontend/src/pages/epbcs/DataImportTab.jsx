@@ -135,7 +135,7 @@ export default function DataImportTab() {
   return (
     <div className="space-y-4 max-w-4xl" data-testid="data-import-tab">
       <UploadCard kind="masters" title="Import Dimension Masters" allowUpdate
-        subtitle="One sheet per dimension (Entities, Divisions, Cost Centres, Accounts…) showing exactly the fields each dimension needs — same validation as manual entry: duplicate codes rejected, mandatory fields enforced. Export current masters to edit offline and re-upload with update mode."
+        subtitle="One sheet per dimension (Entities, Divisions, Lines of Business, Departments, Accounts…) showing exactly the fields each dimension needs — same validation as manual entry: duplicate codes rejected, mandatory fields enforced. Export current masters to edit offline and re-upload with update mode."
         endpoint="/epbcs/upload/masters" resultKey="created" />
       <UploadCard kind="budget" title="Import Budget Data"
         subtitle="Monthly budget values per form, POV and account. Unknown members are rejected, actual months are protected, and values must be positive."

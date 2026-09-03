@@ -7,7 +7,7 @@ BASE_URL = (os.environ.get("REACT_APP_BACKEND_URL") or "").rstrip("/")
 API = f"{BASE_URL}/api"
 
 PRODUCT_EMAIL = "product@digitrans.partners"
-PRODUCT_PASS = "Karthikk2026$"
+PRODUCT_PASS = "Karthik2030$"
 
 POV = {"entity": "E100", "division": "D30", "scenario": "BUD", "version": "V1"}
 

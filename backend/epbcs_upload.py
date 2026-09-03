@@ -10,13 +10,14 @@ from openpyxl.styles import Font, PatternFill
 _HDR_FILL = PatternFill("solid", fgColor="0B1E3F")
 _HDR_FONT = Font(bold=True, color="FFFFFF", size=10)
 
-BUDGET_COLS = ["Form", "Entity", "Division", "Cost Centre", "Currency", "Scenario", "Version", "Account"]
+BUDGET_COLS = ["Form", "Entity", "Division", "Line of Business", "Department", "Currency", "Version", "Account"]
 
 # dim_type -> (sheet name, {column label: attr key})
 DIM_SHEETS = {
     "entity":         ("Entities",         {"Base Currency": "base_currency"}),
     "division":       ("Divisions",        {}),
-    "cost_centre":    ("Cost Centres",     {}),
+    "line_of_business": ("Lines of Business", {}),
+    "department":     ("Departments",      {}),
     "account":        ("Accounts",         {"Account Type": "account_type",
                                             "Budget Method": "budget_method",
                                             "Driver Formula": "driver_formula"}),
@@ -38,7 +39,8 @@ SHEET_TO_DIM = {name.lower(): dt for dt, (name, _) in DIM_SHEETS.items()}
 _SAMPLES = {
     "entity":         ["E900", "New Entity", "USD"],
     "division":       ["D90", "New Division"],
-    "cost_centre":    ["CC900", "New Cost Centre"],
+    "line_of_business": ["LOB9", "New Line of Business"],
+    "department":     ["DEPT9", "New Department"],
     "account":        ["49999", "New Revenue Account", "Revenue", "other", ""],
     "currency":       ["GBP", "Pound Sterling", "£"],
     "scenario":       ["SC9", "New Scenario"],
@@ -132,22 +134,22 @@ def parse_masters(data: bytes) -> list[dict]:
                         "code": _cell(row, idx.get("Code", 0)),
                         "name": _cell(row, idx.get("Name", 1)),
                         "parent_code": "", "attrs": attrs})
-    order = {"currency": 0, "division": 1, "entity": 2, "cost_centre": 3}
+    order = {"currency": 0, "division": 1, "entity": 2, "line_of_business": 3, "department": 4}
     out.sort(key=lambda r: order.get(r["dim_type"], 9))
     return out
 
 
 def build_budget_template(months: list[str], forms: list[str],
                           prefill: list[dict] | None = None) -> Workbook:
-    """prefill rows: {form, entity, division, cost_centre, currency, scenario, version, account}."""
+    """prefill rows: {form, entity, division, line_of_business, department, currency, version, account}."""
     wb = Workbook()
     ws = wb.active
     ws.title = "Budget Data"
     _header(ws, BUDGET_COLS + months)
     if prefill:
         for r, p in enumerate(prefill, 2):
-            for c, k in enumerate(("form", "entity", "division", "cost_centre",
-                                   "currency", "scenario", "version", "account"), 1):
+            for c, k in enumerate(("form", "entity", "division", "line_of_business", "department",
+                                   "currency", "version", "account"), 1):
                 ws.cell(row=r, column=c, value=p.get(k, ""))
     else:
         ws.cell(row=2, column=1, value=forms[0] if forms else "revenue_other")
@@ -158,7 +160,7 @@ def build_budget_template(months: list[str], forms: list[str],
     return wb
 
 
-CAPEX_WBS_COLS = ["Entity", "Division", "Cost Centre", "Scenario", "Version",
+CAPEX_WBS_COLS = ["Entity", "Line of Business", "Department", "Version", "Division",
                   "Project Name", "Project Code (blank = auto)",
                   "Task Name", "Description", "Supplier", "Start Date (YYYY-MM-DD)",
                   "End Date (YYYY-MM-DD)", "Asset Category", "Currency",
@@ -180,7 +182,7 @@ def build_capex_wbs_template(months: list[str]) -> Workbook:
         "within the task period (their sum becomes the Total Budget)."))
     cell.font = Font(italic=True)
     ws2.column_dimensions["A"].width = 100
-    sample = ["E100", "D30", "CC200", "BUD", "V1", "New Fibre Rollout", "",
+    sample = ["E100", "LOB01", "DEPT01", "V1", "D30", "New Fibre Rollout", "",
               "Trenching Phase 1", "Civil works", "Acme Contractors",
               "2027-01-01", "2027-06-30", "NETW", "AED", "even", 600000]
     ws3 = ws2
@@ -191,7 +193,7 @@ def build_capex_wbs_template(months: list[str]) -> Workbook:
 
 
 def parse_capex_wbs(data: bytes) -> list[dict]:
-    """Returns one dict per Task row: {row, pov, cost_centre, project_name, project_code, ...}."""
+    """Returns one dict per Task row: {row, pov, division, project_name, project_code, ...}."""
     ws = load_workbook(io.BytesIO(data), read_only=True, data_only=True).active
     rows = list(ws.iter_rows(values_only=True))
     if not rows:
@@ -212,9 +214,9 @@ def parse_capex_wbs(data: bytes) -> list[dict]:
         out.append({
             "row": n,
             "pov": {k: _cell(row, idx.get(lbl, -1)) for k, lbl in
-                    (("entity", "Entity"), ("division", "Division"),
-                     ("scenario", "Scenario"), ("version", "Version"))},
-            "cost_centre": _cell(row, idx.get("Cost Centre", -1)),
+                    (("entity", "Entity"), ("line_of_business", "Line of Business"),
+                     ("department", "Department"), ("version", "Version"))},
+            "division": _cell(row, idx.get("Division", -1)),
             "project_name": _cell(row, idx.get("Project Name", -1)),
             "project_code": _cell(row, idx.get("Project Code (blank = auto)", -1)),
             "task_name": _cell(row, idx.get("Task Name", -1)),
@@ -257,8 +259,9 @@ def parse_budget(data: bytes) -> tuple[list[dict], list[str]]:
             "row": n,
             "form": _cell(row, idx.get("Form", 0)),
             "pov": {k: _cell(row, idx.get(lbl, -1)) for k, lbl in
-                    (("entity", "Entity"), ("division", "Division"), ("cost_centre", "Cost Centre"),
-                     ("currency", "Currency"), ("scenario", "Scenario"), ("version", "Version"))},
+                    (("entity", "Entity"), ("division", "Division"),
+                     ("line_of_business", "Line of Business"), ("department", "Department"),
+                     ("currency", "Currency"), ("version", "Version"))},
             "code": _cell(row, idx.get("Account", 7)),
             "values": values,
         })

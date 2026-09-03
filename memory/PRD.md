@@ -45,28 +45,51 @@ EMPTY (no seed data, admin adds via Setup UI).
 - Test coverage: `/app/backend/tests/test_epbcs_phase_a.py` (33 tests) +
   `test_epbcs_phase_a_ai.py` (2 tests) — all passing after fixes.
 
-### Phase B — CapEx (mostly done via Phase A; remaining item below)
-Division-based auto-codes + Valid Combinations were delivered as part of Phase A (the user's
-approved Phase A text included "Division on CapEx"). **Remaining**: Capital Planning tab — quick
-filter to show only New vs only Existing projects' depreciation (P2 backlog item, not yet built).
+### Phase B — CapEx (DONE)
+Division-based auto-codes + Valid Combinations were delivered as part of Phase A. Capital Planning
+New/Existing filter delivered 03-Sep-2026 (see below).
 
-### Phase C — Revenue & Expense (NOT STARTED)
-- Product-Based Revenue (auto Qty/Price drivers per Finished Good).
-- Driver-Based Revenue/Expense: new Driver Master (Code/Name/Measure: Units/Amount/%/Rate/Count) +
-  formula builder, replacing the old free-text `driver_formula` on Account and the legacy generic
-  "Drivers" master (DRV01-08 style) — this is when the old `driver` dim_type ad-hoc members should
-  be purged/redesigned (deferred from Phase A specifically to avoid breaking Material/Fuel/Fleet
-  before their redesign — see note below).
-- Material Cost BOM redesign: FG/RM row-based (not RM-as-columns).
-- Transportation Expense Setup redesign.
-- Contract forms: add Type (Manual Input/Calculated) + Method + Baseline Value columns.
+### Phase C — Revenue & Expense (PARTIALLY DONE, 03-Sep-2026)
+- Product-Based Revenue: confirmed already implemented pre-session (auto Qty/Price driver rows per
+  Product master item via `_compute_product_grid`, wired to `BudgetGrid form="revenue_product"`).
+- **Driver Master (DONE)**: new "Driver Setup" screen (Setup & Masters > Driver Setup) — create
+  drivers with Code/Name/Measure (Units/Amount/Percentage/Rate/Count, mandatory unless the driver
+  has a `role` i.e. is an internal FG/RM/Vehicle driver from BOM/Transportation setup). "Driver
+  Based Budgeting Setup" card lists every Revenue/Expense account with Budget Method=driver, lets
+  admin build/save its `driver_formula` with clickable driver-code chips. Backfilled `measure` on
+  the 8 pre-seeded generic drivers (DRV01-08).
+- **NOT DONE**: Material Cost BOM redesign (FG/RM row-based), Transportation Expense Setup redesign,
+  Contract forms Type/Method/Baseline columns.
 
-### Phase D — Workforce (NOT STARTED)
-- Grade Pay Scale revamp: remove Position, add Entity/LOB/Dept/Division/Category POV.
-- New Hire Request flow: auto Request ID.
-- Compensation forecast columns.
-- Full Employee/New-Hire POV redesign (currently only the row-level `division` field was patched in
-  as an unblock in Phase A — the broader POV/columns per the doc are still pending).
+### Phase D — Workforce (PARTIALLY DONE, 03-Sep-2026)
+- **Grade Pay Scale (DONE)**: Position Pay Scale removed entirely (`wf_position_pay` form deleted).
+  Grade Pay Scale now POV-scoped: Entity/Line of Business/Department/Version + a free-form Year
+  field (`GET/POST /epbcs/pay-scales` keyed by `entity|lob|dept|version|year`). `_merged_rates` is
+  grade-only now (no position merge).
+- **New Hire Request (DONE)**: Division/Cost Centre/Position/Active-Months columns removed entirely
+  (New Hire no longer carries an org dimension at all, per doc). Auto `request_id` in format
+  `TBH_FY{yy}_{seq:03d}`. Nationality Type is now a free-text input (was a dropdown).
+- **NOT DONE**: Existing Employees form/POV untouched (still has `division` + `position` fields,
+  descriptive only — Position no longer affects pay since Grade-only rates); Compensation forecast
+  columns not added.
+
+### Standalone enhancements (DONE, 03-Sep-2026)
+- Capital Planning tab: All / New Only / Existing Only filter with a New/Existing status badge per
+  row (`is_existing` computed server-side via `_project_is_existing` + `actuals_through`).
+- Scenario badges: every Revenue/Opex/Product budget grid month column header now shows a small
+  Actual (grey) / Forecast (amber) / Budget (green) badge, sourced from `scenario_by_month` now
+  returned by all grid endpoints (`_compute_grid`, `_compute_product_grid`, `_compute_material_grid`,
+  `_compute_fuel_grid`, `_compute_fleet_grid`).
+
+### Bug fixes from testing_agent (iteration_29, all fixed same session)
+- `ScalesTab.saveCell` and `HiresTab.save` had no try/catch — a validation 400 (e.g. Basic Salary=0,
+  Headcounts=0) failed silently / threw an unhandled promise rejection. Added try/catch + toast.error
+  to both, and disabled the Hire "Save request" button client-side unless Headcounts is a positive
+  whole number (was previously coercing 0/invalid to 1 silently).
+- Backfilled `measure` attr on the 8 pre-seeded generic drivers so they display correctly in the new
+  Driver Master card and remain editable.
+- Test coverage: `/app/backend/tests/test_epbcs_phase_cd.py` (32 tests) + existing Phase A suite
+  (33 tests) = 65/65 passing.
 
 ## Known deliberate deferrals (do not "fix" without doing the actual phase)
 - `driver` dim_type is still fully intact and used by Material/Fuel/Fleet grids (fg/rm/vehicle role
@@ -89,12 +112,14 @@ Production deployment DB mismatch — production tenant is on an older legacy DB
 Preview container. BLOCKED on Emergent Support; do not attempt to fix from code.
 
 ## Backlog (not yet started)
-- P0: Phase C (Revenue/Expense overhaul)
-- P0: Phase D (Workforce overhaul)
+- P0: Material Cost BOM redesign (FG/RM row-based) — Phase C remainder
+- P0: Transportation Expense Setup redesign — Phase C remainder
+- P1: Contract forms Type/Method/Baseline Value columns — Phase C remainder
 - P1: Session security — sign out other devices on password change/reset
 - P1: Login lockout after repeated failed attempts
 - P2: Chat model badge in Planning AI header
 - P2: Auto-speak replies toggle
 - P2: Locked-reason tooltip on "Existing — locked" project badge
-- P2: Capital Planning New/Existing filter (Phase B remainder)
 - P2: Weekly "Existing Projects" digest email
+- P2 (low): sticky-column z-index nit on budget grids when scrolled horizontally (Method dropdown
+  can visually overlap the frozen Account column) — cosmetic, reported by testing_agent iteration_29

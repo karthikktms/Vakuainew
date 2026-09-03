@@ -170,11 +170,17 @@ export default function BudgetGrid({ form, exportReport }) {
                   <th className="py-2.5 px-2 min-w-[70px] sticky top-0 bg-[#F1F5F9] z-20 border-b border-slate-200">Incr % (Fcst)</th>
                   <th className="py-2.5 px-2 min-w-[120px] sticky top-0 bg-[#F1F5F9] z-20 border-b border-slate-200">Baseline (Bud)</th>
                   <th className="py-2.5 px-2 min-w-[70px] sticky top-0 bg-[#F1F5F9] z-20 border-b border-slate-200">Incr % (Bud)</th>
-                  {grid.months.map((m) => (
-                    <th key={m} className={`py-2.5 px-2 text-right min-w-[76px] whitespace-nowrap sticky top-0 bg-[#F1F5F9] z-20 border-b border-slate-200 ${m <= grid.actuals_through ? "text-slate-400" : ""}`}>
-                      {fmtMonth(m)}
-                    </th>
-                  ))}
+                  {grid.months.map((m) => {
+                    const sc = grid.scenario_by_month?.[m];
+                    const scColor = sc === "Actual" ? "bg-slate-200 text-slate-600"
+                      : sc === "Forecast" ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700";
+                    return (
+                      <th key={m} className={`py-2 px-2 text-right min-w-[76px] whitespace-nowrap sticky top-0 bg-[#F1F5F9] z-20 border-b border-slate-200 ${m <= grid.actuals_through ? "text-slate-400" : ""}`}>
+                        <div>{fmtMonth(m)}</div>
+                        {sc && <span className={`inline-block mt-0.5 text-[8px] font-bold normal-case tracking-normal px-1 rounded ${scColor}`} data-testid={`scenario-badge-${form}-${m}`}>{sc}</span>}
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody>

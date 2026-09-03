@@ -391,39 +391,34 @@ const HiresTab = () => {
   const canEdit = data && (data.perm === "input" || data.perm === "full");
 
   const save = async () => {
-    await api.post("/epbcs/new-hires", { pov, ...draft, headcounts: +draft.headcounts || 1 });
-    setDraft(null);
-    load();
+    try {
+      await api.post("/epbcs/new-hires", { pov, ...draft, headcounts: +draft.headcounts || 0 });
+      toast.success("Hire request saved");
+      setDraft(null);
+      load();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Could not save hire request");
+    }
   };
 
   return (
     <div className="space-y-4" data-testid="wf-hires-tab">
       <PovBar testid="pov-wf_hires" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
       <p className="text-[11px] text-slate-500">
-        Compensation is auto-priced from the Grade pay scale, overridden by the Position pay scale where defined, × headcount from the start month.
+        Compensation is auto-priced from the Grade pay scale × headcount from the start month.
       </p>
       {canEdit && !draft && (
-        <button onClick={() => setDraft({ division: dims.division?.[0]?.code || "",
-          position: dims.position?.[0]?.code || "", grade: dims.grade?.[0]?.code || "",
-          start_date: "", nationality_type: "National", employee_category: "Permanent", headcounts: 1 })}
+        <button onClick={() => setDraft({ grade: dims.grade?.[0]?.code || "",
+          start_date: "", nationality_type: "", employee_category: "Permanent", headcounts: 1 })}
           data-testid="new-hire-btn"
           className="inline-flex items-center gap-1.5 bg-[#0B1E3F] text-white px-3 py-2 text-[11px] font-bold uppercase tracking-wider rounded">
-          <Plus size={13} weight="bold" /> New hire request
+          <Plus size={13} weight="bold" /> New request
         </button>
       )}
       {draft && (
         <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid="hire-draft">
+          <h4 className="font-bold text-sm mb-3">New hire request <span className="text-[11px] font-normal text-slate-500">(Request ID auto-generated: TBH_FYyy_Seq)</span></h4>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Field label="Division *">
-              <Select value={draft.division} data-testid="hire-cc" onChange={(e) => setDraft({ ...draft, division: e.target.value })}>
-                {(dims.division || []).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
-              </Select>
-            </Field>
-            <Field label="Position *">
-              <Select value={draft.position} data-testid="hire-position" onChange={(e) => setDraft({ ...draft, position: e.target.value })}>
-                {(dims.position || []).map((p) => <option key={p.code} value={p.code}>{p.code} — {p.name}</option>)}
-              </Select>
-            </Field>
             <Field label="Grade *">
               <Select value={draft.grade} data-testid="hire-grade" onChange={(e) => setDraft({ ...draft, grade: e.target.value })}>
                 {(dims.grade || []).map((g) => <option key={g.code} value={g.code}>{g.code} — {g.name}</option>)}
@@ -431,11 +426,8 @@ const HiresTab = () => {
             </Field>
             <Field label="Start Date *"><Input type="date" data-testid="hire-start" value={draft.start_date}
               onChange={(e) => setDraft({ ...draft, start_date: e.target.value })} /></Field>
-            <Field label="Nationality Type *">
-              <Select value={draft.nationality_type} onChange={(e) => setDraft({ ...draft, nationality_type: e.target.value })}>
-                <option>National</option><option>Expat</option>
-              </Select>
-            </Field>
+            <Field label="Nationality Type *"><Input data-testid="hire-nationality" value={draft.nationality_type}
+              placeholder="e.g. National, Expat" onChange={(e) => setDraft({ ...draft, nationality_type: e.target.value })} /></Field>
             <Field label="Employee Category *">
               <Select value={draft.employee_category} data-testid="hire-category" onChange={(e) => setDraft({ ...draft, employee_category: e.target.value })}>
                 {CATEGORIES.map((c) => <option key={c}>{c}</option>)}
@@ -446,7 +438,8 @@ const HiresTab = () => {
           </div>
           <div className="mt-3 flex gap-2 justify-end">
             <button onClick={() => setDraft(null)} className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
-            <Btn onClick={save} disabled={!draft.start_date} data-testid="hire-save">Save request</Btn>
+            <Btn onClick={save} disabled={!draft.start_date || !draft.grade || !draft.nationality_type ||
+              !(+draft.headcounts > 0) || +draft.headcounts !== Math.floor(+draft.headcounts)} data-testid="hire-save">Save request</Btn>
           </div>
         </div>
       )}
@@ -455,21 +448,19 @@ const HiresTab = () => {
           <table className="text-[12px] w-full">
             <thead>
               <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200 bg-slate-50">
-                <th className="py-2 px-3">Division</th><th className="py-2 px-2">Position</th>
+                <th className="py-2 px-3">Request ID</th>
                 <th className="py-2 px-2">Grade</th><th className="py-2 px-2">Start</th>
                 <th className="py-2 px-2">Nationality</th><th className="py-2 px-2">Category</th>
                 <th className="py-2 px-2 text-right">Headcounts</th>
                 {data.salary_accounts.map((a) => <th key={a.code} className="py-2 px-2 text-right min-w-[90px]">{a.name}</th>)}
                 <th className="py-2 px-2 text-right">Monthly Total</th>
-                <th className="py-2 px-2 text-right">Active Months</th>
                 {canEdit && <th className="w-8" />}
               </tr>
             </thead>
             <tbody>
               {data.hires.map((h) => (
                 <tr key={h.id} className="border-b border-slate-100" data-testid={`hire-row-${h.id}`}>
-                  <td className="py-1.5 px-3">{h.division}</td>
-                  <td className="py-1.5 px-2">{h.position}</td>
+                  <td className="py-1.5 px-3 font-mono">{h.request_id}</td>
                   <td className="py-1.5 px-2">{h.grade}</td>
                   <td className="py-1.5 px-2 whitespace-nowrap">{h.start_date}</td>
                   <td className="py-1.5 px-2">{h.nationality_type}</td>
@@ -479,7 +470,6 @@ const HiresTab = () => {
                     <td key={a.code} className="py-1.5 px-2 text-right text-[#0B1E3F]">{fmtNum(h.compensation?.[a.code] || 0)}</td>
                   ))}
                   <td className="py-1.5 px-2 text-right font-bold" data-testid={`hire-total-${h.id}`}>{fmtNum(h.monthly_total)}</td>
-                  <td className="py-1.5 px-2 text-right">{h.active_months}</td>
                   {canEdit && (
                     <td className="py-1.5 px-2">
                       <button onClick={async () => { await api.delete(`/epbcs/new-hires/${h.id}`); load(); }}
@@ -490,7 +480,7 @@ const HiresTab = () => {
                 </tr>
               ))}
               {data.hires.length === 0 && (
-                <tr><td colSpan={10 + data.salary_accounts.length} className="py-6 text-center text-slate-400">
+                <tr><td colSpan={8 + data.salary_accounts.length} className="py-6 text-center text-slate-400">
                   No hire requests for this POV yet.
                 </td></tr>
               )}
@@ -505,81 +495,89 @@ const HiresTab = () => {
 // ----------------------------------------------------------- Pay scales ----
 const ScalesTab = () => {
   const dims = useDims();
-  const [scaleType, setScaleType] = useState("grade");
+  const [pov, setPov] = useCapexPov(dims);
+  const [year, setYear] = useState("");
   const [scales, setScales] = useState(null);
   const [accounts, setAccounts] = useState([]);
   const [error, setError] = useState(null);
   const [edited, setEdited] = useState({});
 
   useEffect(() => {
+    api.get("/epbcs/settings").then((r) => setYear((r.data.budget_start || "2027-01").slice(0, 4)));
     api.get("/epbcs/dimensions?dim_type=account").then((r) =>
       setAccounts(r.data.filter((a) => a.attrs?.budget_method === "workforce")));
   }, []);
   const load = () => {
+    if (!pov || !year) return;
     setError(null);
-    api.get(`/epbcs/pay-scales?scale_type=${scaleType}`)
+    const qs = new URLSearchParams({ ...pov, year }).toString();
+    api.get(`/epbcs/pay-scales?${qs}`)
       .then((r) => { setScales(r.data); setEdited({}); })
       .catch((e) => setError(e?.response?.data?.detail || e.message));
   };
-  useEffect(load, [scaleType]); // eslint-disable-line
+  useEffect(load, [pov, year]); // eslint-disable-line
 
   if (error) return <p className="text-sm text-red-600" data-testid="scales-error">{error}</p>;
-  if (!dims || !scales) return <p className="text-sm text-slate-400">Loading…</p>;
+  if (!dims || !pov || !scales) return <p className="text-sm text-slate-400">Loading…</p>;
 
-  const codes = (dims[scaleType] || []).map((d) => d.code);
+  const codes = (dims.grade || []).map((d) => d.code);
   const key = (c, cat) => `${c}|${cat}`;
   const getRates = (c, cat) => edited[key(c, cat)] ||
     scales.find((s) => s.code === c && s.employee_category === cat)?.rates || {};
 
   const saveCell = async (c, cat) => {
-    await api.post("/epbcs/pay-scales", { scale_type: scaleType, code: c,
-      employee_category: cat, rates: getRates(c, cat) });
-    load();
+    try {
+      await api.post("/epbcs/pay-scales", { pov: { ...pov, year }, code: c,
+        employee_category: cat, rates: getRates(c, cat) });
+      toast.success(`Pay scale saved for ${c} / ${cat}`);
+      load();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Could not save pay scale");
+    }
   };
 
   return (
-    <div className="rounded-sm border border-slate-200 bg-white shadow-sm p-5 space-y-4" data-testid="wf-scales-tab">
-      <div className="flex gap-2">
-        {[["grade", "Grade Pay Scale"], ["position", "Position Pay Scale"]].map(([k, l]) => (
-          <button key={k} onClick={() => setScaleType(k)} data-testid={`scale-type-${k}`}
-            className={`px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded border transition-colors ${
-              scaleType === k ? "border-[#0B1E3F] text-[#0B1E3F] bg-[#0B1E3F]/5" : "border-slate-300 text-slate-600"
-            }`}>{l}</button>
-        ))}
+    <div className="space-y-4" data-testid="wf-scales-tab">
+      <div className="flex flex-wrap items-end gap-3">
+        <PovBar testid="pov-wf_scales" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
+        <Field label="Year *"><Input className="w-24" data-testid="scales-year" value={year}
+          onChange={(e) => setYear(e.target.value)} /></Field>
       </div>
-      <table className="text-[12px] w-full">
-        <thead>
-          <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200">
-            <th className="py-2 pr-3">{scaleType === "grade" ? "Grade" : "Position"}</th>
-            <th className="py-2 pr-3">Category</th>
-            {accounts.map((a) => <th key={a.code} className="py-2 px-2 text-right min-w-[110px]">{a.name} / mo</th>)}
-            <th className="w-16" />
-          </tr>
-        </thead>
-        <tbody>
-          {codes.flatMap((c) => CATEGORIES.map((cat) => {
-            const rates = getRates(c, cat);
-            const dirty = !!edited[key(c, cat)];
-            return (
-              <tr key={key(c, cat)} className="border-b border-slate-100" data-testid={`scale-row-${c}-${cat}`}>
-                <td className="py-1.5 pr-3 font-mono font-semibold">{c}</td>
-                <td className="py-1.5 pr-3">{cat}</td>
-                {accounts.map((a) => (
-                  <td key={a.code} className="py-1 px-1 text-right">
-                    <input type="number" value={rates[a.code] ?? ""} data-testid={`scale-${c}-${cat}-${a.code}`}
-                      onChange={(e) => setEdited({ ...edited, [key(c, cat)]: { ...rates, [a.code]: +e.target.value || 0 } })}
-                      className="w-24 border border-slate-200 px-1 py-0.5 text-[11px] text-right rounded" />
+      <div className="rounded-sm border border-slate-200 bg-white shadow-sm p-5">
+        <table className="text-[12px] w-full">
+          <thead>
+            <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200">
+              <th className="py-2 pr-3">Grade</th>
+              <th className="py-2 pr-3">Category</th>
+              {accounts.map((a) => <th key={a.code} className="py-2 px-2 text-right min-w-[110px]">{a.name} / mo</th>)}
+              <th className="w-16" />
+            </tr>
+          </thead>
+          <tbody>
+            {codes.flatMap((c) => CATEGORIES.map((cat) => {
+              const rates = getRates(c, cat);
+              const dirty = !!edited[key(c, cat)];
+              return (
+                <tr key={key(c, cat)} className="border-b border-slate-100" data-testid={`scale-row-${c}-${cat}`}>
+                  <td className="py-1.5 pr-3 font-mono font-semibold">{c}</td>
+                  <td className="py-1.5 pr-3">{cat}</td>
+                  {accounts.map((a) => (
+                    <td key={a.code} className="py-1 px-1 text-right">
+                      <input type="number" value={rates[a.code] ?? ""} data-testid={`scale-${c}-${cat}-${a.code}`}
+                        onChange={(e) => setEdited({ ...edited, [key(c, cat)]: { ...rates, [a.code]: +e.target.value || 0 } })}
+                        className="w-24 border border-slate-200 px-1 py-0.5 text-[11px] text-right rounded" />
+                    </td>
+                  ))}
+                  <td className="py-1.5 px-2">
+                    <button onClick={() => saveCell(c, cat)} disabled={!dirty} data-testid={`scale-save-${c}-${cat}`}
+                      className={dirty ? "text-[#0B1E3F]" : "text-slate-300"}><FloppyDisk size={15} weight="bold" /></button>
                   </td>
-                ))}
-                <td className="py-1.5 px-2">
-                  <button onClick={() => saveCell(c, cat)} disabled={!dirty} data-testid={`scale-save-${c}-${cat}`}
-                    className={dirty ? "text-[#0B1E3F]" : "text-slate-300"}><FloppyDisk size={15} weight="bold" /></button>
-                </td>
-              </tr>
-            );
-          }))}
-        </tbody>
-      </table>
+                </tr>
+              );
+            }))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 };

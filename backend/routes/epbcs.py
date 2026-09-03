@@ -77,7 +77,7 @@ FORMS = [
     {"key": "capex_capital_planning",  "label": "Capital Planning & Depreciation Forecast", "phase": 3, "section": "capex",    "kind": "review"},
     {"key": "capex_non_project",       "label": "Non-Project CapEx (Direct Procurement)",  "phase": 3, "section": "capex",     "kind": "input"},
     {"key": "capex_asset_categories",  "label": "Asset Category Masters",                  "phase": 3, "section": "capex",     "kind": "master"},
-    {"key": "capex_valid_combinations","label": "Valid Combinations (CC × Asset Category)", "phase": 3, "section": "capex",    "kind": "master"},
+    {"key": "capex_valid_combinations","label": "Valid Combinations (Division × Asset Category)", "phase": 3, "section": "capex",    "kind": "master"},
     {"key": "capex_review",            "label": "CapEx Review Form",                       "phase": 3, "section": "capex",     "kind": "review"},
     # Phase 4 — Workforce
     {"key": "wf_increment",            "label": "Increment Assumptions",                   "phase": 4, "section": "workforce", "kind": "input"},
@@ -85,7 +85,6 @@ FORMS = [
     {"key": "wf_existing",             "label": "Existing Employees Details",              "phase": 4, "section": "workforce", "kind": "input"},
     {"key": "wf_new_hires",            "label": "New Hires Request",                       "phase": 4, "section": "workforce", "kind": "input"},
     {"key": "wf_grade_pay",            "label": "Grade Pay Scale",                         "phase": 4, "section": "workforce", "kind": "master"},
-    {"key": "wf_position_pay",         "label": "Position Pay Scale",                      "phase": 4, "section": "workforce", "kind": "master"},
     {"key": "wf_review",               "label": "Workforce Review (Account-wise)",         "phase": 4, "section": "workforce", "kind": "review"},
     # Phase 5 — Financial Statements & Dashboards
     {"key": "fin_income_statement",    "label": "Budgeted Income Statement",               "phase": 5, "section": "financials","kind": "review"},
@@ -342,12 +341,10 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             "grade": [
                 (db.epbcs_employees, {"grade": code}, "employees"),
                 (db.epbcs_new_hires, {"grade": code}, "new hires"),
-                (db.epbcs_pay_scales, {"scale_type": "grade", "code": code}, "pay scales"),
+                (db.epbcs_pay_scales, {"code": code}, "pay scales"),
             ],
             "position": [
                 (db.epbcs_employees, {"position": code}, "employees"),
-                (db.epbcs_new_hires, {"position": code}, "new hires"),
-                (db.epbcs_pay_scales, {"scale_type": "position", "code": code}, "pay scales"),
             ],
             "scenario": [(db.epbcs_budget_lines, {"pov.scenario": code}, "budget lines")],
             "version": [(db.epbcs_budget_lines, {"pov.version": code}, "budget lines")],
@@ -377,6 +374,10 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                            ("cip_cost_account", "CIP Cost A/c")):
                 if not str(attrs.get(k) or "").strip():
                     raise HTTPException(400, f"{lbl} is mandatory for Asset Categories")
+        if dim_type == "driver" and not attrs.get("role"):
+            if attrs.get("measure") not in ("Units", "Amount", "Percentage", "Rate", "Count"):
+                raise HTTPException(
+                    400, "Measure is mandatory for Drivers (Units, Amount, Percentage, Rate or Count)")
 
     @api.post("/epbcs/dimensions")
     async def upsert_dimension(body: dict = Body(...), user: dict = Depends(get_current_user)):
@@ -437,6 +438,19 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         await _require_admin(user)
         await db.epbcs_dimensions.delete_one({"id": dim_id, "tenant_id": _tid(user)})
         return {"ok": True}
+
+    @api.get("/epbcs/driver-setup")
+    async def driver_setup(user: dict = Depends(get_current_user)):
+        if await _perm(user, "setup_masters") == "none":
+            raise HTTPException(403, "No access")
+        tid = _tid(user)
+        dims = await db.epbcs_dimensions.find(
+            {"tenant_id": tid, "dim_type": {"$in": ["account", "driver"]}}, {"_id": 0}).to_list(5000)
+        accounts = [d for d in dims if d["dim_type"] == "account"
+                    and d.get("attrs", {}).get("account_type") in ("Revenue", "Expense")
+                    and d.get("attrs", {}).get("budget_method") == "driver"]
+        drivers = [d for d in dims if d["dim_type"] == "driver" and not d.get("attrs", {}).get("role")]
+        return {"accounts": accounts, "drivers": drivers}
 
     # ===== Budget cycle settings ============================================
     @api.get("/epbcs/settings")
@@ -631,6 +645,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                             "baseline_fc": "prior_month", "increment_fc": 0,
                             "baseline_bud": "prior_month", "increment_bud": 0, "values": cost_series})
         return {"months": cyc["months"], "actuals_through": cyc["actuals_through"], "cy_year": cyc["cy_year"],
+               "scenario_by_month": cyc["scenario_by_month"],
                "rows": rows, "has_actuals": has_actuals,
                "baselines_fc": list(FC_BASELINES), "baselines_bud": list(BASELINES)}
 
@@ -686,6 +701,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                             "baseline_fc": "prior_month", "increment_fc": 0,
                             "baseline_bud": "prior_month", "increment_bud": 0, "values": cost_series})
         return {"months": cyc["months"], "actuals_through": cyc["actuals_through"], "cy_year": cyc["cy_year"],
+               "scenario_by_month": cyc["scenario_by_month"],
                "rows": rows, "has_actuals": has_actuals,
                "baselines_fc": list(FC_BASELINES), "baselines_bud": list(BASELINES)}
 
@@ -732,6 +748,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                             "baseline_fc": "prior_month", "increment_fc": 0,
                             "baseline_bud": "prior_month", "increment_bud": 0, "values": total_series})
         return {"months": cyc["months"], "actuals_through": cyc["actuals_through"], "cy_year": cyc["cy_year"],
+               "scenario_by_month": cyc["scenario_by_month"],
                "rows": rows, "has_actuals": has_actuals,
                "baselines_fc": list(FC_BASELINES), "baselines_bud": list(BASELINES)}
 
@@ -795,6 +812,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                         "baseline_bud": "prior_month", "increment_bud": 0, "values": rev_series})
         has_actuals = any(actuals.get(c) for c in codes)
         return {"months": cyc["months"], "actuals_through": cyc["actuals_through"], "cy_year": cyc["cy_year"],
+               "scenario_by_month": cyc["scenario_by_month"],
                "rows": rows, "has_actuals": has_actuals,
                "baselines_fc": list(FC_BASELINES), "baselines_bud": list(BASELINES)}
 
@@ -853,7 +871,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                          "method": line.get("method", "manual"),
                          **_row_cfg(line), "values": series})
         return {"months": cyc["months"], "actuals_through": cyc["actuals_through"],
-                "cy_year": cyc["cy_year"], "rows": rows,
+                "cy_year": cyc["cy_year"], "scenario_by_month": cyc["scenario_by_month"], "rows": rows,
                 "has_actuals": has_actuals,
                 "baselines_fc": list(FC_BASELINES), "baselines_bud": list(BASELINES)}
 
@@ -1577,7 +1595,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         return {"ok": True}
 
     # ---- Capital planning (derived) ----------------------------------------
-    def _planning_rows(projects: list, cats: dict, window: list) -> list:
+    def _planning_rows(projects: list, cats: dict, window: list, actuals_through: str = "") -> list:
         rows = []
         for p in projects:
             tasks = p.get("tasks", [])
@@ -1593,6 +1611,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                 rows.append({
                     "project_code": p["project_code"], "project_name": p["project_name"],
                     "division": p["division"], "asset_category": cat,
+                    "is_existing": bool(actuals_through) and _project_is_existing(p, actuals_through),
                     "capitalisation_date": cap_date, "asset_cost": round(cost, 2),
                     "useful_life_months": life,
                     "depreciation": depreciation_series(cost, 0, life, cap_month, window),
@@ -1610,7 +1629,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             {"tenant_id": tid, "pov_key": _capex_pk(body.get("pov") or {})}, {"_id": 0}).to_list(1000)
         cats = await _asset_cats(tid)
         return {"months": cyc["budget_months"],
-                "rows": _planning_rows(projects, cats, cyc["budget_months"]), "perm": perm}
+                "rows": _planning_rows(projects, cats, cyc["budget_months"], cyc["actuals_through"]),
+                "perm": perm}
 
     # ---- Non-project CapEx ---------------------------------------------------
     def _asset_view(a: dict, window: list) -> dict:
@@ -1793,16 +1813,14 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             {"tenant_id": tid, "dim_type": "account"}, {"_id": 0}).to_list(5000)
         return [a for a in accs if a.get("attrs", {}).get("budget_method") == "workforce"]
 
-    async def _pay_rates(tid: str) -> dict:
+    async def _pay_rates(tid: str, pay_pk: str) -> dict:
         out = {}
-        async for s in db.epbcs_pay_scales.find({"tenant_id": tid}):
-            out[(s["scale_type"], s["code"], s["employee_category"])] = s.get("rates", {})
+        async for s in db.epbcs_pay_scales.find({"tenant_id": tid, "pov_key": pay_pk}):
+            out[(s["code"], s["employee_category"])] = s.get("rates", {})
         return out
 
-    def _merged_rates(pay: dict, grade: str, position: str, category: str) -> dict:
-        rates = dict(pay.get(("grade", grade, category), {}))
-        rates.update(pay.get(("position", position, category), {}))
-        return rates
+    def _merged_rates(pay: dict, grade: str, category: str) -> dict:
+        return dict(pay.get((grade, category), {}))
 
     def _employee_month_value(e: dict, base_v: float, m: str) -> float:
         lwd = (e.get("last_working_date") or "")[:7]
@@ -1814,10 +1832,10 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             return base_v * (1 + inc / 100)
         return base_v
 
-    async def _workforce_data(tid: str, pk: str, window: list) -> dict:
+    async def _workforce_data(tid: str, pk: str, window: list, year: str) -> dict:
         """Employees, hires (with computed compensation) and account totals."""
         sal_accounts = await _salary_accounts(tid)
-        pay = await _pay_rates(tid)
+        pay = await _pay_rates(tid, f"{pk}|{year}")
         employees = await db.epbcs_employees.find(
             {"tenant_id": tid, "pov_key": pk}, {"_id": 0}).to_list(2000)
         hires = await db.epbcs_new_hires.find(
@@ -1833,8 +1851,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                         existing.get(acct, {}).get(m, 0) + val, 2)
         new = {}
         for h in hires:
-            rates = _merged_rates(pay, h.get("grade", ""), h.get("position", ""),
-                                  h.get("employee_category", ""))
+            rates = _merged_rates(pay, h.get("grade", ""), h.get("employee_category", ""))
             hc = float(h.get("headcounts", 0) or 0)
             start = (h.get("start_date") or "")[:7]
             comp = {a: round(float(r or 0) * hc, 2) for a, r in rates.items()}
@@ -1850,27 +1867,29 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                 "hires": hires, "existing": existing, "new": new}
 
     @api.get("/epbcs/pay-scales")
-    async def list_pay_scales(scale_type: str = "", user: dict = Depends(get_current_user)):
-        form = "wf_position_pay" if scale_type == "position" else "wf_grade_pay"
-        if await _perm(user, form) == "none":
+    async def list_pay_scales(entity: str = "", line_of_business: str = "", department: str = "",
+                              version: str = "", year: str = "",
+                              user: dict = Depends(get_current_user)):
+        if await _perm(user, "wf_grade_pay") == "none":
             raise HTTPException(403, "No access to pay scales")
-        q = {"tenant_id": _tid(user)}
-        if scale_type:
-            q["scale_type"] = scale_type
-        return await db.epbcs_pay_scales.find(q, {"_id": 0}).to_list(1000)
+        tid = _tid(user)
+        pk = "|".join([entity, line_of_business, department, version, year])
+        return await db.epbcs_pay_scales.find({"tenant_id": tid, "pov_key": pk}, {"_id": 0}).to_list(1000)
 
     @api.post("/epbcs/pay-scales")
     async def upsert_pay_scale(body: dict = Body(...), user: dict = Depends(get_current_user)):
-        st = body.get("scale_type", "")
-        if st not in ("grade", "position"):
-            raise HTTPException(400, "scale_type must be grade or position")
-        form = "wf_position_pay" if st == "position" else "wf_grade_pay"
-        if await _perm(user, form) not in ("input", "full"):
+        if await _perm(user, "wf_grade_pay") not in ("input", "full"):
             raise HTTPException(403, "Input permission required")
+        pov = body.get("pov") or {}
         code, cat = body.get("code", ""), body.get("employee_category", "")
         if not code or not cat:
             raise HTTPException(400, "code and employee_category required")
+        if not all(str(pov.get(k) or "").strip() for k in
+                   ("entity", "line_of_business", "department", "version", "year")):
+            raise HTTPException(400, "Entity, Line of Business, Department, Version and Year are all required")
         tid = _tid(user)
+        pk = "|".join(pov.get(k, "") for k in
+                      ("entity", "line_of_business", "department", "version", "year"))
         rates = {a: float(v or 0) for a, v in (body.get("rates") or {}).items()}
         if any(v < 0 for v in rates.values()):
             raise HTTPException(400, "Pay scale rates must be positive numbers")
@@ -1879,8 +1898,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         if basic and rates.get(basic, 0) <= 0:
             raise HTTPException(400, "Basic Salary is mandatory and must be a positive number")
         await db.epbcs_pay_scales.update_one(
-            {"tenant_id": tid, "scale_type": st, "code": code, "employee_category": cat},
-            {"$set": {"tenant_id": tid, "scale_type": st, "code": code,
+            {"tenant_id": tid, "pov_key": pk, "code": code, "employee_category": cat},
+            {"$set": {"tenant_id": tid, "pov_key": pk, "pov": pov, "code": code,
                       "employee_category": cat,
                       "rates": rates,
                       "updated_at": _iso_now(), "updated_by": user.get("email", "")}},
@@ -1897,7 +1916,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             raise HTTPException(403, "No access to this form")
         tid = _tid(user)
         cyc = await _cycle(tid)
-        wf = await _workforce_data(tid, _capex_pk(body.get("pov") or {}), cyc["budget_months"])
+        wf = await _workforce_data(tid, _capex_pk(body.get("pov") or {}), cyc["budget_months"],
+                                   cyc["budget_months"][0][:4])
         return {"months": cyc["budget_months"], "salary_accounts": wf["salary_accounts"],
                 "employees": wf["employees"], "perm": perm}
 
@@ -2005,7 +2025,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             raise HTTPException(403, "No access to this form")
         tid = _tid(user)
         cyc = await _cycle(tid)
-        wf = await _workforce_data(tid, _capex_pk(body.get("pov") or {}), cyc["budget_months"])
+        wf = await _workforce_data(tid, _capex_pk(body.get("pov") or {}), cyc["budget_months"],
+                                   cyc["budget_months"][0][:4])
         return {"months": cyc["budget_months"], "salary_accounts": wf["salary_accounts"],
                 "hires": wf["hires"], "perm": perm}
 
@@ -2016,25 +2037,33 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         tid = _tid(user)
         pov = body.get("pov") or {}
         await _assert_unlocked(tid, "workforce", pov, user)
-        for k, lbl in (("division", "Division"), ("position", "Position"),
-                       ("grade", "Grade"), ("start_date", "Start Date"),
+        for k, lbl in (("grade", "Grade"), ("start_date", "Start Date"),
                        ("nationality_type", "Nationality Type"),
                        ("employee_category", "Employee Category")):
             if not str(body.get(k) or "").strip():
                 raise HTTPException(400, f"{lbl} is mandatory")
+        if not await db.epbcs_dimensions.find_one(
+                {"tenant_id": tid, "dim_type": "grade", "code": body["grade"]}):
+            raise HTTPException(400, f"Unknown grade '{body['grade']}'")
         try:
             hc = float(body.get("headcounts", 0) or 0)
         except (TypeError, ValueError):
             raise HTTPException(400, "Headcounts must be a valid number")
         if hc <= 0 or hc != int(hc):
             raise HTTPException(400, "Headcounts is mandatory and must be a positive whole number")
+        req_id = body.get("request_id", "")
+        if not req_id:
+            yy = await _budget_year_2d(tid)
+            prefix = f"TBH_FY{yy}_"
+            seq = await db.epbcs_new_hires.count_documents(
+                {"tenant_id": tid, "request_id": {"$regex": f"^{prefix}"}}) + 1
+            req_id = f"{prefix}{seq:03d}"
         doc = {
             "id": body.get("id") or new_id(), "tenant_id": tid,
             "pov_key": _capex_pk(pov), "pov": pov,
-            "division": body.get("division", ""),
-            "position": body.get("position", ""), "grade": body.get("grade", ""),
+            "request_id": req_id, "grade": body.get("grade", ""),
             "start_date": body.get("start_date", ""),
-            "nationality_type": body.get("nationality_type", "National"),
+            "nationality_type": body.get("nationality_type", ""),
             "employee_category": body.get("employee_category", "Permanent"),
             "headcounts": int(hc),
             "updated_at": _iso_now(), "updated_by": user.get("email", ""),
@@ -2058,7 +2087,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         tid = _tid(user)
         cyc = await _cycle(tid)
         window = cyc["budget_months"]
-        wf = await _workforce_data(tid, _capex_pk(body.get("pov") or {}), window)
+        wf = await _workforce_data(tid, _capex_pk(body.get("pov") or {}), window, window[0][:4])
         rows = []
         for a in wf["salary_accounts"]:
             code = a["code"]
@@ -2074,18 +2103,21 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         tid = _tid(user)
         pov = body.get("pov") or {}
         pk = _capex_pk(pov)
+        cyc = await _cycle(tid)
+        year = cyc["budget_months"][0][:4]
+        pay_pk = f"{pk}|{year}"
+        pay_pov = {**pov, "year": year}
         sal = [a["code"] for a in await _salary_accounts(tid)]
         base = {"60100": 8000, "60200": 2500, "60300": 800}
-        for st, codes in (("grade", ["G1", "G2", "G3"]), ("position", ["P01", "P02", "P03"])):
-            for i, code in enumerate(codes):
-                for cat, mult in (("Permanent", 1.0), ("Contract", 0.85)):
-                    rates = {a: round(base.get(a, 1000) * (1 + 0.35 * i) * mult, 2) for a in sal}
-                    await db.epbcs_pay_scales.update_one(
-                        {"tenant_id": tid, "scale_type": st, "code": code, "employee_category": cat},
-                        {"$set": {"tenant_id": tid, "scale_type": st, "code": code,
-                                  "employee_category": cat, "rates": rates,
-                                  "updated_at": _iso_now(), "updated_by": user.get("email", "")}},
-                        upsert=True)
+        for i, code in enumerate(["G1", "G2", "G3"]):
+            for cat, mult in (("Permanent", 1.0), ("Contract", 0.85)):
+                rates = {a: round(base.get(a, 1000) * (1 + 0.35 * i) * mult, 2) for a in sal}
+                await db.epbcs_pay_scales.update_one(
+                    {"tenant_id": tid, "pov_key": pay_pk, "code": code, "employee_category": cat},
+                    {"$set": {"tenant_id": tid, "pov_key": pay_pk, "pov": pay_pov, "code": code,
+                              "employee_category": cat, "rates": rates,
+                              "updated_at": _iso_now(), "updated_by": user.get("email", "")}},
+                    upsert=True)
         demo_emps = [
             ("EMP001", "Aisha Rahman", "D10", "P01", "G2"),
             ("EMP002", "Omar Khalid", "D10", "P01", "G1"),
@@ -2093,9 +2125,9 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             ("EMP004", "Yusuf Hamdan", "D30", "P03", "G3"),
             ("EMP005", "Layla Haddad", "D30", "P02", "G2"),
         ]
-        pay = await _pay_rates(tid)
+        pay = await _pay_rates(tid, pay_pk)
         for code, name, div, pos, grade in demo_emps:
-            monthly = _merged_rates(pay, grade, pos, "Permanent")
+            monthly = _merged_rates(pay, grade, "Permanent")
             await db.epbcs_employees.update_one(
                 {"tenant_id": tid, "pov_key": pk, "employee_code": code},
                 {"$set": {"tenant_id": tid, "pov_key": pk, "pov": pov,
@@ -2105,7 +2137,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                           "updated_by": user.get("email", "")},
                  "$setOnInsert": {"id": new_id()}},
                 upsert=True)
-        return {"ok": True, "pay_scales": 12, "employees": len(demo_emps)}
+        return {"ok": True, "pay_scales": 6, "employees": len(demo_emps)}
 
     # ===== Phase 5: Financial statements, approvals, dashboards ==============
     APPROVAL_SECTIONS = ["revenue", "opex", "capex", "workforce", "financials"]
@@ -2302,7 +2334,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         for code in rev_codes + opex_codes:
             _add(code, {m: float(actuals_cache.get(code, {}).get(m, 0) or 0) for m in actual_months})
 
-        wf = await _workforce_data(tid, pk4, window)
+        wf = await _workforce_data(tid, pk4, window, cyc["budget_months"][0][:4])
         dep_by_acc = await _dep_by_account(tid, pk4, window)
         dep = {}
         for series in dep_by_acc.values():

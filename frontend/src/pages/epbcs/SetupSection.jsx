@@ -7,6 +7,7 @@ import { Plus, Trash, Sparkle, ArrowCounterClockwise, FloppyDisk, PencilSimple }
 import { toast } from "sonner";
 import { Field, Input, Select, Card, Btn } from "./common";
 import DataImportTab from "./DataImportTab";
+import DriverSetupTab from "./DriverSetupTab";
 
 const DIM_CONFIG = {
   entity:         { label: "Entities",          attrs: [{ k: "base_currency", label: "Base Currency", type: "currency", required: true }] },
@@ -25,9 +26,10 @@ const DIM_CONFIG = {
   scenario:       { label: "Scenarios",         attrs: [] },
   version:        { label: "Versions",          attrs: [] },
   driver:         { label: "Drivers",           attrs: [
-    { k: "unit", label: "Unit", type: "select", options: ["count", "units", "amount", "percent", "kg", "liters"] },
+    { k: "measure", label: "Measure", type: "select", options: ["Units", "Amount", "Percentage", "Rate", "Count"] },
+    { k: "unit", label: "Unit (FG/RM/Vehicle only)", type: "select", options: ["count", "units", "amount", "percent", "kg", "liters"] },
     { k: "formula_hint", label: "Formula Hint", type: "text" },
-    { k: "role", label: "Role", type: "select", options: ["fg", "rm", "vehicle"] },
+    { k: "role", label: "Role (FG/RM/Vehicle only)", type: "select", options: ["fg", "rm", "vehicle"] },
     { k: "fuel_type", label: "Fuel Type (vehicles only)", type: "select", options: ["diesel", "petrol"] },
   ] },
   asset_category: { label: "Asset Categories",  attrs: [
@@ -49,7 +51,7 @@ const PERM_COLORS = {
 };
 
 export default function SetupSection({ sub }) {
-  const view = ["masters", "cycle", "matrix", "users", "import"].includes(sub) ? sub : "masters";
+  const view = ["masters", "cycle", "matrix", "users", "import", "drivers"].includes(sub) ? sub : "masters";
   const [access, setAccess] = useState(null);
   useEffect(() => { api.get("/epbcs/my-access").then((r) => setAccess(r.data)); }, []);
   const isAdmin = access?.role === "admin";
@@ -68,6 +70,7 @@ export default function SetupSection({ sub }) {
       {view === "matrix" && <MatrixTab isAdmin={isAdmin} />}
       {view === "users" && <UsersTab isAdmin={isAdmin} />}
       {view === "import" && <DataImportTab />}
+      {view === "drivers" && <DriverSetupTab isAdmin={isAdmin} />}
     </div>
   );
 }

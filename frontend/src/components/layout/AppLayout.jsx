@@ -389,7 +389,8 @@ export default function AppLayout({ children }) {
                   {[
                     ["setup", "Setup & Masters", Gear, [
                       ["masters", "Dimension Masters"], ["cycle", "Budget Cycle"],
-                      ["matrix", "Role Matrix"], ["users", "User Access"], ["import", "Data Import"]]],
+                      ["matrix", "Role Matrix"], ["users", "User Access"], ["import", "Data Import"],
+                      ["drivers", "Driver Setup"]]],
                     ["revenue", "Revenue Budgeting", TrendUp, [
                       ["other", "Other Revenue"], ["driver", "Driver Based"], ["contract", "Contract Based"],
                       ["product", "Product Based"], ["hosp1", "Hospitality (CY Forecast)"], ["hosp2", "Hospitality (Budget Year)"]]],

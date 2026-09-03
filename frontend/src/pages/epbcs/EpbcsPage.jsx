@@ -22,7 +22,7 @@ const TITLES = {
 };
 
 const SUB_TITLES = {
-  setup: { masters: "Dimension Masters", cycle: "Budget Cycle", matrix: "Role Matrix", users: "User Access", import: "Data Import" },
+  setup: { masters: "Dimension Masters", cycle: "Budget Cycle", matrix: "Role Matrix", users: "User Access", import: "Data Import", drivers: "Driver Setup" },
   revenue: { other: "Other Revenue", driver: "Driver Based", contract: "Contract Based",
              product: "Product Based", hosp1: "Hospitality (CY Forecast)", hosp2: "Hospitality (Budget Year)" },
   opex: { contract: "Contract Based", driver: "Driver Based", other: "Other Expenses",
@@ -41,7 +41,7 @@ const SUBTITLES = {
   revenue: "Manual input, increment %, driver-based, contract-based and trend-based revenue planning.",
   opex: "Operating expenses via contracts, drivers, increments and trends.",
   capex: "Project (WBS) and non-project capital expenditure with automated depreciation forecasting.",
-  workforce: "Existing employee costs, new hire requests and grade/position pay scales.",
+  workforce: "Existing employee costs, new hire requests and grade pay scales.",
   financials: "Income Statement and Balance Sheet, consolidated live from every planning module.",
   dashboards: "Real-time monitoring of budgets, forecasts and headcount.",
 };

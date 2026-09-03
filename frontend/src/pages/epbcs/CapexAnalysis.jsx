@@ -29,11 +29,24 @@ const useCapexData = (endpoint) => {
 // ------------------------------------------------- Capital planning --------
 export const PlanningTab = () => {
   const { dims, pov, setPov, data, error } = useCapexData("/epbcs/capital-planning");
+  const [filter, setFilter] = useState("all");
   if (!dims || !pov) return <p className="text-sm text-slate-400">Loading masters…</p>;
   if (error) return <p className="text-sm text-red-600" data-testid="planning-error">{error}</p>;
+  const rows = (data?.rows || []).filter((r) =>
+    filter === "all" || (filter === "new" ? !r.is_existing : r.is_existing));
   return (
     <div className="space-y-4" data-testid="capex-planning-tab">
-      <PovBar testid="pov-capex_planning" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <PovBar testid="pov-capex_planning" pov={pov} setPov={setPov} fields={capexPovFields(dims)} />
+        <div className="flex gap-1.5" data-testid="planning-filter">
+          {[["all", "All"], ["new", "New Only"], ["existing", "Existing Only"]].map(([k, l]) => (
+            <button key={k} onClick={() => setFilter(k)} data-testid={`planning-filter-${k}`}
+              className={`px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded border transition-colors ${
+                filter === k ? "border-[#0B1E3F] text-[#0B1E3F] bg-[#0B1E3F]/5" : "border-slate-300 text-slate-600"
+              }`}>{l}</button>
+          ))}
+        </div>
+      </div>
       <p className="text-[11px] text-slate-500">
         Derived automatically: capitalisation date = latest task end date per project · straight-line
         depreciation = asset cost ÷ useful life, from the capitalisation month.
@@ -44,16 +57,22 @@ export const PlanningTab = () => {
             <thead>
               <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200 bg-slate-50">
                 <th className="py-2 px-3 min-w-[110px]">Project</th><th className="py-2 px-2 min-w-[130px]">Name</th>
-                <th className="py-2 px-2">Category</th><th className="py-2 px-2">Capitalisation</th>
+                <th className="py-2 px-2">Status</th><th className="py-2 px-2">Category</th><th className="py-2 px-2">Capitalisation</th>
                 <th className="py-2 px-2 text-right">Asset Cost</th><th className="py-2 px-2">Life</th>
                 {data.months.map((m) => <th key={m} className="py-2 px-2 text-right min-w-[70px] whitespace-nowrap">{fmtMonth(m)}</th>)}
               </tr>
             </thead>
             <tbody>
-              {data.rows.map((r, i) => (
+              {rows.map((r, i) => (
                 <tr key={i} className="border-b border-slate-100" data-testid={`planning-row-${r.project_code}-${r.asset_category}`}>
                   <td className="py-1.5 px-3 font-mono font-semibold text-[#0B1E3F] whitespace-nowrap">{r.project_code}</td>
                   <td className="py-1.5 px-2 whitespace-nowrap">{r.project_name}</td>
+                  <td className="py-1.5 px-2">
+                    <span className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
+                      r.is_existing ? "bg-slate-100 text-slate-500" : "bg-green-50 text-green-700"}`}>
+                      {r.is_existing ? "Existing" : "New"}
+                    </span>
+                  </td>
                   <td className="py-1.5 px-2">{r.asset_category}</td>
                   <td className="py-1.5 px-2 whitespace-nowrap font-medium">{r.capitalisation_date || "—"}</td>
                   <td className="py-1.5 px-2 text-right font-semibold">{fmtNum(r.asset_cost)}</td>
@@ -65,9 +84,9 @@ export const PlanningTab = () => {
                   ))}
                 </tr>
               ))}
-              {data.rows.length === 0 && (
-                <tr><td colSpan={6 + data.months.length} className="py-6 text-center text-slate-400">
-                  No WBS projects with tasks yet — depreciation will appear here automatically.
+              {rows.length === 0 && (
+                <tr><td colSpan={7 + data.months.length} className="py-6 text-center text-slate-400">
+                  No WBS projects with tasks match this filter yet.
                 </td></tr>
               )}
             </tbody>

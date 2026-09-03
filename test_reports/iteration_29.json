@@ -1,0 +1,48 @@
+{
+  "summary": "Full backend + frontend UAT verification of EPBCS Phase C/D round: NEW Driver Setup screen (Driver Master + Driver Based Budgeting Setup), Product-Based Revenue grid, driver-based grids, Grade Pay Scale redesign (POV+Year, no Position), New Hire Request redesign (auto Request ID, no Division/Position/Active Months), Capital Planning New/Existing filter and scenario (Actual/Forecast/Budget) month badges. Created new pytest suite /app/backend/tests/test_epbcs_phase_cd.py — 32/32 passing; Phase A regression suite still 33/33 (65 total green). Playwright verified every new screen renders and works end-to-end on the public preview URL. Two real defects found, both in frontend error/validation handling in WorkforceSection.jsx (no other functional issues).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /epbcs/driver-setup", "issue": "All 15 pre-seeded drivers (DRV01-08, FG_/RM_/VEH_) have no 'measure' attr, so the Driver Master card shows '(—)' for every existing driver and any edit of them via Dimension Masters now fails 400 until a Measure is chosen. Consider a one-off backfill of measure for seeded drivers."},
+      {"endpoint": "tests/test_epbcs_phase4_5.py", "issue": "Stale pre-existing test file: reads BASE_URL from env only (no /app/frontend/.env fallback) so all 19 tests ERROR on invalid URL, and it still asserts the removed Position pay-scale API. Not caused by this round, but should be deleted/rewritten to avoid false alarms."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "WorkforceSection.jsx > ScalesTab.saveCell", "issue": "No try/catch around POST /epbcs/pay-scales. Reproduced: set Basic Salary=0 and click the row save icon -> backend correctly returns 400 ('Basic Salary is mandatory...') but the promise rejection is unhandled: dev shows the CRA red 'Uncaught runtime errors' overlay and in production the save simply fails silently with no toast and no error state. Needs try/catch + toast.error(e?.response?.data?.detail).", "selector": "[data-testid=\"scale-save-G2-Contract\"]", "priority": "HIGH"},
+      {"component": "WorkforceSection.jsx > HiresTab", "issue": "(a) save() has no try/catch either, so any 400 from POST /epbcs/new-hires (locked section, unknown grade, etc.) is an unhandled rejection with no user feedback. (b) Headcounts validation is bypassed client-side: `headcounts: +draft.headcounts || 1` silently converts 0 (or non-numeric) to 1 — typing 0 and saving creates a request with Headcounts = 1 instead of showing the backend's 'Headcounts is mandatory and must be a positive whole number' error.", "selector": "[data-testid=\"hire-headcounts\"], [data-testid=\"hire-save\"]", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Budget grids (Revenue/Opex/Product)", "issues": ["When the grid is scrolled horizontally the non-sticky 'Method' <select> renders on top of the sticky Account/Driver first column (observed on Product Based: 'Premium Support Plan — Unit Price' overlapped by its Manual dropdown). z-index/sticky layering fix needed."]},
+      {"screen": "CapEx > Capital Planning", "issues": ["The All / New Only / Existing Only filter buttons sit at the far right of the POV bar, not 'above the table' as specified — works fine, purely placement."]},
+      {"screen": "Workforce > Pay Scales", "issues": ["Rate inputs are ~100px wide inside 400px-wide columns leaving very large empty gaps; table would read better with narrower columns/left-aligned inputs."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_epbcs_phase_cd.py",
+    "/app/backend/tests/test_epbcs_phase_a.py",
+    "/app/test_reports/pytest/pytest_results_iter30.xml"
+  ],
+  "action_items": [
+    "Add try/catch + toast.error to ScalesTab.saveCell in frontend/src/pages/epbcs/WorkforceSection.jsx (currently an unhandled AxiosError / silent save failure).",
+    "Add try/catch to HiresTab.save and stop coercing Headcounts 0/NaN to 1 — validate client-side or let the backend 400 surface.",
+    "Optional: backfill 'measure' on the 15 pre-seeded drivers so Driver Master doesn't show '(—)' and legacy drivers stay editable.",
+    "Optional: fix sticky-column z-index so the Method dropdown doesn't overlap the frozen account column when scrolling horizontally.",
+    "Optional: delete/repair the stale tests/test_epbcs_phase4_5.py (19 errors, asserts removed Position pay-scale API)."
+  ],
+  "critical_code_review_comments": [
+    "WorkforceSection.jsx is 619 lines with 6 tab components in one file — ScalesTab/HiresTab were the two rewritten this round and are the two missing error handling; consider splitting per tab.",
+    "backend/routes/epbcs.py is 3459 lines — well past the 700-line guidance; the workforce, capex and grid blocks are natural split points.",
+    "_validate_dim_attrs skips Measure validation whenever attrs.role is set (fg/rm/vehicle drivers) — intentional, but it also means a plain driver can bypass validation by sending an arbitrary 'role' value; consider whitelisting role in ('fg','rm','vehicle').",
+    "Verified all new/changed responses exclude MongoDB _id (driver-setup, pay-scales, new-hires/list, capital-planning)."
+  ],
+  "updated_files": ["/app/backend/tests/test_epbcs_phase_cd.py"],
+  "success_rate": {"backend": "100% (65/65 pytest: 32 new Phase C/D + 33 Phase A regression)", "frontend": "~90% (all new screens render and function; 2 error-handling/validation defects in Workforce tabs)"},
+  "seed_data_creation": "All test data cleaned up (TESTDRV* drivers, TESTLOBCD/TESTDEPTCD masters, TEST_CD_* and UITEST_* projects+tasks, UITEST new-hire requests, UITESTDRV driver). Two leftovers by design of the endpoints (no delete API for pay scales): pay scale rows for POV E100|LOB1|DEPT1|V1|2028 -> G3/Temporary = 777 on all 3 salary accounts, and G2/Contract partial (Housing 500, Basic 0 rejected so not saved); plus G1/Permanent = 1000 for POV E100|TESTLOBCD|TESTDEPTCD|V1|2028 (that LOB/Dept master was deleted). Harmless but can be zeroed manually if it bothers UAT.",
+  "should_call_test_agent_after_fix": false,
+  "should_main_agent_self_test": true,
+  "test_credentials": "admin@digitrans.partners / Karthik2030$ (used for all testing; login + session worked, the two 401s on /auth/me before login are expected)",
+  "context_for_next_testing_agent": "New regression suite: /app/backend/tests/test_epbcs_phase_cd.py (32 tests, run with `python -m pytest tests/test_epbcs_phase_cd.py -p no:xdist`). Verified in UI: /planning/setup/drivers (create driver, chip insert into account formula, save+reload persistence), /planning/revenue/product (Qty 20 x Price 3 => Rev 60 live), /planning/revenue/other + product (36 month badges, Actual grey / Forecast amber / Budget green matching actuals_through 2026-07, cy 2026, budget 2028-01..2029-12), /planning/workforce/scales (Year defaults 2028 = budget_start year, no Position anywhere, rate save persists, changing Year to 2099 shows empty set), /planning/workforce/hires (Request ID TBH_FY28_001, Division/Position/Active Months columns gone, Nationality Type is an INPUT), /planning/capex/planning (All=2 / New Only=1 / Existing Only=1 with NEW/EXISTING badges). Note capital-planning + pay-scale grids are empty for the default POV until projects/pay scales exist for that exact POV — create them first (see the pytest fixtures for payloads: project create ignores tasks, tasks must be POSTed to /epbcs/projects/{id}/tasks and need a valid division+asset_category combo).",
+  "rca_of_the_issue": "Both HIGH defects share one root cause: the two rewritten Workforce tab handlers (ScalesTab.saveCell, HiresTab.save) call api.post without try/catch, unlike every other handler in the module (DriverSetupTab, SetupSection, BudgetGrid all wrap in try/catch + toast). Backend validation is correct and returns clear 400 messages; they just never reach the user. Repro: Workforce > Pay Scales > set Basic Salary 0 > click save icon -> 400 /epbcs/pay-scales, no toast, uncaught AxiosError. Secondary: HiresTab's `+draft.headcounts || 1` masks the backend's headcount validation."
+}

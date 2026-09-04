@@ -1,0 +1,57 @@
+{
+  "summary": "Phase C remainder E2E verification (backend + frontend on the public preview URL). NEW pytest suite /app/backend/tests/test_epbcs_phase_c_remainder.py (27 tests, 27 passing) covering: opex_transport_setup in forms catalog, Transportation Expense CRUD + validation (blank name / blank+invalid account / duplicate name / fuel_type lowercasing), Vehicle CRUD with VEHnnn auto-code + dynamic propagation into Fuel/Fleet grids, Product master Type/Account-Mapping mandatory validation, row-based BOM master CRUD + FG/RM type enforcement, Material grid GL rows resolved from Product account_mapping (510001-3) with Qty x Price recalc, Fuel grid dynamic vehicle/fuel rows + derived-row write protection, Fleet grid '<Vehicle> — <Expense>' naming + 530001-4 rollups, FG-only Product Revenue grid with real mapped accounts (no _REV synthetic), Contract Method/Baseline/Increment + forecast_period, and Account master no longer carrying removed mapping attrs. Regression: test_epbcs_material_fuel_fleet.py + test_epbcs_phase_cd.py + test_epbcs_phase_a.py all green (109 passed alongside the new suite). Playwright verified all 8 requested screens end-to-end: Transportation Setup (6 seeded expenses w/ 520001/520002/530001-4, VEH001-3, add+delete expense, add vehicle -> VEH004 -> delete), BOM Master row-based grouped by FG with FG_BREAD 0.3/0.1/0.05 + delete icons + Add RM flow, Material Cost (Bread 100 x BOM 0.3 = 30 Qty Required, x price 5 = 150 on 510001), Fuel Cost (400+100 = 500 Total Diesel, x 4 = 2,000 on 520001), Fleet (VEH x expense rows, 530001 +1000), Product Based (Qty 10 x Price 7 = 70 on the real 40150 row), Contract Based OpEx+Revenue (Type Method dropdown, conditional Manual vs Calculated fields, 4 baseline options, Increment %, Forecast Months banner, both contracts created/listed/deleted), Products master (cascading account LOV: FG=6 Revenue accounts / RM=18 Expense accounts, Save disabled until Type+Account Mapping, create+delete), Accounts master (driver_formula / raw_material_code / fuel_type / fleet_expense_type fields confirmed removed). One real defect found (duplicate account rows in Product Based revenue) plus several minor issues; no backend 5xx anywhere.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/epbcs/budget-grid (revenue_product)", "issue": "Grid emits one account row PER FG product, so when several products share the same Account Mapping (all 4 seeded FGs map to 40150) the response contains 4 rows with the identical code '40150', each holding only that product's revenue instead of a single rolled-up row. Income Statement DOES aggregate them, so grid and P&L presentation are inconsistent."},
+      {"endpoint": "POST /api/epbcs/contracts", "issue": "The UI's mandatory 'Division *' (draft-cc) value is sent in body['division'] but never persisted on the contract doc, so the Division column in the contract table is always blank."},
+      {"endpoint": "POST /api/epbcs/contracts (method=calculated)", "issue": "Calculated contracts save with contract_value 0 and all-zero allocations for the budget window (baseline cy_budget / prior_month with no baseline data). Functionally accepted but the row shows '0 (calc)' — confirm this is the intended UX."},
+      {"endpoint": "POST /api/epbcs/budget-grid (opex_fleet)", "issue": "Row codes are '<VEH>_<expense-uuid>' and the raw UUID is rendered under the row name in the UI; a stable slug (e.g. VEH001_INSPECTION_FEE) would be cleaner and keeps saved budget lines readable."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "BudgetGrid / Product Based revenue", "issue": "4 rows share code 40150 -> React 'Encountered two children with the same key' errors (6 per render) and duplicate data-testid grid-row-revenue_product-40150 / ro-cell-revenue_product-40150-<month>. Revenue is NOT rolled up per account as intended.", "selector": "[data-testid=\"grid-row-revenue_product-40150\"]", "priority": "MEDIUM"},
+      {"component": "SetupSection MastersTab", "issue": "Race condition: clicking a dimension chip immediately after the page renders leaves the previous dimension's members displayed permanently (Versions tab showed 'Versions (3)' with E100/E200/E300 entity rows although only V1 exists). Unguarded async fetch with no stale-response guard/cancellation. Pre-existing, reproducible 100% when clicking before the initial fetch settles.", "selector": "[data-testid=\"epbcs-dim-chip-version\"]", "priority": "MEDIUM"},
+      {"component": "BomMasterTab", "issue": "Amber banner 'No Finished Good / Raw Material members found — add Products tagged Type = FG/RM' flashes on first paint (entity not yet selected / data null) before the real data loads — misleading empty-state during loading.", "selector": "[data-testid=\"bom-no-drivers\"]", "priority": "LOW"},
+      {"component": "EPBCS pages (all)", "issue": "Console error on every EPBCS page: 'In HTML, <option> cannot be a child of <span>. This will cause a hydration error.' — invalid DOM nesting in one of the Select usages.", "selector": "n/a (console)", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Transportation Fleet grid", "issues": ["Row sub-label shows a raw 36-char UUID (VEH001_e31c0fd3-0421-4971-9caa-63d318eb7aa5) wrapping over two lines and squeezing the account column"]},
+      {"screen": "Setup & Masters > Products", "issues": ["Product master no longer exposes a 'unit' attribute, yet Material/Product grids read attrs.unit (falls back to kg/units) — users cannot set the display unit anymore", "Driver master still exposes now-obsolete 'unit (FG/RM/Vehicle only)', 'role (fg/rm/vehicle)' and 'fuel_type (vehicles only)' attributes that were superseded by Products + Transportation Setup"]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_epbcs_phase_c_remainder.py",
+    "/app/backend/tests/test_epbcs_material_fuel_fleet.py",
+    "/app/backend/tests/test_epbcs_phase_cd.py"
+  ],
+  "action_items": [
+    "Product Based revenue grid: group FG products by their mapped account and emit ONE account row per account (sum of qty x price), matching the Income Statement rollup — fixes duplicate React keys + duplicate testids.",
+    "Persist the mandatory Division from the contract draft (body['division']) on the contract document so the Division column is populated.",
+    "Fix the MastersTab stale-data race (guard/cancel in-flight dimension fetches or key results by dim_type).",
+    "Only show the BOM 'no FG/RM members' banner after data has loaded (data !== null && entity selected).",
+    "Use a readable expense slug instead of the raw UUID in opex_fleet row codes.",
+    "Fix invalid DOM nesting causing 'option cannot be a child of span' console error.",
+    "Optional: re-add a 'unit' attribute to Product master and drop the obsolete unit/role/fuel_type attrs from Driver master.",
+    "Test debt (NOT regressions from this session, all pre-existing): tests/test_epbcs_phase_f.py (admin123 password), test_epbcs_phase_ae.py (wrong admin password), test_epbcs_phase3.py + test_epbcs_wbs_split.py + test_epbcs_workforce_increment_attrition.py (stale POV scenario 'BUD'/version 'V1'), test_epbcs.py::test_dimension_create_and_delete (removed 'cost_centre' dim_type), test_epbcs_hosp_product_sla.py, test_epbcs_phase4_5.py — ~52 errors / 22 failures. Recommend deleting or repairing."
+  ],
+  "critical_code_review_comments": [
+    "_compute_product_grid / _compute_material_grid emit one account row per product/RM; duplicate account codes produce duplicate row['code'] which is used as a React key AND as the budget-line identity — aggregate by account instead.",
+    "routes/epbcs.py is 3,653 lines — well over the 700-line guideline; split into epbcs/dimensions.py, epbcs/grids.py, epbcs/transport.py, epbcs/workforce.py etc.",
+    "upsert_contract silently drops unknown body keys (e.g. 'division') that the UI marks mandatory — validate and persist or remove the field from the form.",
+    "_compute_fleet_grid does one DB find_one per expense inside a loop (N+1); batch with $in like _compute_material_grid does."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_epbcs_phase_c_remainder.py (new)",
+    "/app/frontend/src/pages/epbcs/BudgetGrid.jsx (testability only: added data-testid=\"ro-cell-<form>-<code>-<month>\" to read-only/derived and actual month cells; no behaviour change)"
+  ],
+  "success_rate": {"backend": "100% (27/27 new Phase-C suite; 109/109 across new + material_fuel_fleet + phase_cd + phase_a)", "frontend": "92% (all 9 requested flows functional; 1 duplicate-account-row defect + 3 minor UI issues)"},
+  "seed_data_creation": "None persisted. Temporary artefacts (TEST_/UI_TEST_ transport expenses, VEH004, BOM PROD01-RM_SUGAR, product TEST_FG9/UI_TEST_FG, contracts UI_TEST_MAN/UI_TEST_CALC) were all deleted and verified clean via API. Budget-line driver values written during recalc verification remain in POV E100/D30/CC100/AED/Budget/Working for the first plannable month (2026-08) — harmless demo numbers.",
+  "should_call_test_agent_after_fix": true,
+  "should_main_agent_self_test": false,
+  "test_credentials": "admin@digitrans.partners / Karthik2030$ (login + session worked; the two 401s on /auth/me before login are expected). NOTE: login page is /login — the site root serves the marketing page.",
+  "context_for_next_testing_agent": "Run the new suite with: cd /app/backend && python -m pytest tests/test_epbcs_phase_c_remainder.py -q -p no:xdist. It deliberately uses the FIRST plannable month (later[0]) while tests/test_epbcs_material_fuel_fleet.py uses the LAST (later[-1]) — keep that split or the two suites clobber each other's VEH001/VEH002 fuel quantities. Legacy suites (phase_f, phase_ae, phase3, wbs_split, workforce_increment_attrition, epbcs.py, hosp_product_sla, phase4_5) fail on stale credentials/POV/dim types, not on this session's code — several also need REACT_APP_BACKEND_URL exported in the shell. Frontend: derived/read-only grid cells now expose data-testid=\"ro-cell-<form>-<code>-<month>\" (editable cells stay 'cell-...'); use ro-cell to assert derived math. Seeded facts: 4 FG products (PROD01-03, FG_BREAD) ALL map to account 40150, RMs map to 510001/2/3, fuel expenses to 520001/2, fleet expenses to 530001-4, vehicles VEH001-3 (diesel/diesel/petrol).",
+  "rca_of_the_issue": "Duplicate 40150 rows: _compute_product_grid (routes/epbcs.py ~line 927) builds rev_code = acct['code'] per product inside the per-product loop, so N products sharing one Account Mapping yield N rows with the same code. React uses row.code as key -> 'two children with the same key' warnings, duplicate data-testids, and no true per-account rollup (each row shows only that product's qty x price). _statement_data aggregates correctly with _add(), so the Income Statement total is right while the grid presentation is not. Same latent issue exists in _compute_material_grid if two RMs ever share an account. MastersTab stale rows: the dimension list fetch is fired per dim_type without cancelling/ordering, so a slower earlier response (entity) overwrites the newer one (version) — the header count and rows then disagree until the user switches tabs again."
+}

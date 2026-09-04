@@ -1,7 +1,7 @@
 /**
  * EPBCS Phase 1 — Setup: Dimension Masters, Budget Cycle, Role Matrix, User Access.
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import api from "@/lib/api";
 import { Plus, Trash, Sparkle, ArrowCounterClockwise, FloppyDisk, PencilSimple } from "@phosphor-icons/react";
 import { toast } from "sonner";
@@ -17,20 +17,13 @@ const DIM_CONFIG = {
   account:        { label: "Accounts",          attrs: [
     { k: "account_type", label: "Account Type", type: "select", options: ["Revenue", "Expense", "Asset", "Liability", "Equity"], required: true },
     { k: "budget_method", label: "Budget Method", type: "select", options: ["manual", "driver", "contract", "product", "other", "workforce", "capex", "material", "fuel", "fleet"] },
-    { k: "driver_formula", label: "Driver Formula (e.g. DRV01 * DRV02)", type: "text" },
-    { k: "raw_material_code", label: "Raw Material Code (material accounts)", type: "text" },
-    { k: "fuel_type", label: "Fuel Type (fuel accounts)", type: "select", options: ["diesel", "petrol"] },
-    { k: "fleet_expense_type", label: "Fleet Expense Type (fleet accounts)", type: "select", options: ["inspection", "renewal", "maintenance", "gps"] },
   ] },
   currency:       { label: "Currencies",        attrs: [{ k: "symbol", label: "Symbol", type: "text" }] },
   scenario:       { label: "Scenarios",         attrs: [] },
   version:        { label: "Versions",          attrs: [] },
   driver:         { label: "Drivers",           attrs: [
     { k: "measure", label: "Measure", type: "select", options: ["Units", "Amount", "Percentage", "Rate", "Count"] },
-    { k: "unit", label: "Unit (FG/RM/Vehicle only)", type: "select", options: ["count", "units", "amount", "percent", "kg", "liters"] },
     { k: "formula_hint", label: "Formula Hint", type: "text" },
-    { k: "role", label: "Role (FG/RM/Vehicle only)", type: "select", options: ["fg", "rm", "vehicle"] },
-    { k: "fuel_type", label: "Fuel Type (vehicles only)", type: "select", options: ["diesel", "petrol"] },
   ] },
   asset_category: { label: "Asset Categories",  attrs: [
     { k: "useful_life_months", label: "Useful Life (Months)", type: "number", integer: true, required: true },
@@ -41,7 +34,11 @@ const DIM_CONFIG = {
   ] },
   grade:          { label: "Grades",            attrs: [] },
   position:       { label: "Positions",         attrs: [] },
-  product:        { label: "Products",          attrs: [] },
+  product:        { label: "Products",          attrs: [
+    { k: "type", label: "Type", type: "select", options: ["FG", "RM"], required: true },
+    { k: "account_mapping", label: "Account Mapping", type: "account", required: true },
+    { k: "unit", label: "Unit", type: "select", options: ["units", "kg", "liters", "count"] },
+  ] },
 };
 
 const PERM_COLORS = {
@@ -80,16 +77,29 @@ const MastersTab = ({ isAdmin }) => {
   const [dimType, setDimType] = useState("entity");
   const [items, setItems] = useState([]);
   const [currencies, setCurrencies] = useState([]);
+  const [accounts, setAccounts] = useState([]);
   const emptyDraft = { code: "", name: "", parent_code: "", attrs: {} };
   const [draft, setDraft] = useState(emptyDraft);
   const [seeding, setSeeding] = useState(false);
   const cfg = DIM_CONFIG[dimType];
-  const load = () => api.get(`/epbcs/dimensions?dim_type=${dimType}`).then((r) => setItems(r.data));
-  useEffect(() => { load(); setDraft(emptyDraft); }, [dimType]); // eslint-disable-line
+  const dimTypeRef = useRef(dimType);
+  useEffect(() => { dimTypeRef.current = dimType; }, [dimType]);
+  const load = () => {
+    const reqType = dimType;
+    api.get(`/epbcs/dimensions?dim_type=${reqType}`).then((r) => {
+      if (reqType === dimTypeRef.current) setItems(r.data);
+    });
+  };
+  useEffect(() => { setItems([]); load(); setDraft(emptyDraft); }, [dimType]); // eslint-disable-line
   useEffect(() => {
     if (dimType === "entity")
       api.get("/epbcs/dimensions?dim_type=currency").then((r) => setCurrencies(r.data));
+    if (dimType === "product")
+      api.get("/epbcs/dimensions?dim_type=account").then((r) => setAccounts(r.data));
   }, [dimType]);
+
+  const accountOptionsFor = (type) => accounts.filter((a) =>
+    type === "FG" ? a.attrs?.account_type === "Revenue" : a.attrs?.account_type === "Expense");
 
   const missingRequired = cfg.attrs.some((a) => a.required && !String(draft.attrs[a.k] ?? "").trim());
 
@@ -150,6 +160,13 @@ const MastersTab = ({ isAdmin }) => {
                     onChange={(e) => setDraft({ ...draft, attrs: { ...draft.attrs, [a.k]: e.target.value } })}>
                     <option value="">— select currency —</option>
                     {currencies.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+                  </Select>
+                ) : a.type === "account" ? (
+                  <Select data-testid={`epbcs-dim-attr-${a.k}`} value={draft.attrs[a.k] || ""}
+                    disabled={!draft.attrs.type}
+                    onChange={(e) => setDraft({ ...draft, attrs: { ...draft.attrs, [a.k]: e.target.value } })}>
+                    <option value="">{draft.attrs.type ? "— select account —" : "— select Type first —"}</option>
+                    {accountOptionsFor(draft.attrs.type).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
                   </Select>
                 ) : a.type === "select" ? (
                   <Select data-testid={`epbcs-dim-attr-${a.k}`} value={draft.attrs[a.k] || ""}

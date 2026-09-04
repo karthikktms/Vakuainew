@@ -196,9 +196,11 @@ class TestProductRevenue:
         assert r.status_code == 200, r.text[:300]
         g = r.json()
         assert "scenario_by_month" in g
-        p = dims["product"][0]["code"]
+        p = next(d["code"] for d in dims["product"] if d.get("attrs", {}).get("type") == "FG")
         codes = {row["code"] for row in g["rows"]}
-        assert {f"{p}_QTY", f"{p}_PRICE", f"{p}_REV"} <= codes
+        assert {f"{p}_QTY", f"{p}_PRICE"} <= codes
+        rev_row = next(row for row in g["rows"] if row.get("formula") and f"{p}_QTY * {p}_PRICE" in row["formula"])
+        rev_code = rev_row["code"]
 
         fut = [m for m in g["months"] if m > g["actuals_through"]][:2]
         for code, val in ((f"{p}_QTY", 12), (f"{p}_PRICE", 7)):
@@ -209,16 +211,19 @@ class TestProductRevenue:
         g2 = requests.post(f"{API}/epbcs/budget-grid", headers=h,
                            json={"form": "revenue_product", "pov": pov}).json()
         qty = next(r for r in g2["rows"] if r["code"] == f"{p}_QTY")
-        rev = next(r for r in g2["rows"] if r["code"] == f"{p}_REV")
+        rev = next(r for r in g2["rows"] if r["code"] == rev_code)
         for m in fut:
             assert qty["values"][m] == pytest.approx(12), "qty did not persist"
             assert rev["values"][m] == pytest.approx(84), f"rev {m} = {rev['values'][m]}"
         assert rev["derived"] is True
 
     def test_calculated_rev_row_not_editable(self, h, pov, dims):
-        p = dims["product"][0]["code"]
+        p = next(d["code"] for d in dims["product"] if d.get("attrs", {}).get("type") == "FG")
+        g = requests.post(f"{API}/epbcs/budget-grid", headers=h,
+                          json={"form": "revenue_product", "pov": pov}).json()
+        rev_code = next(row["code"] for row in g["rows"] if row.get("formula") == f"{p}_QTY * {p}_PRICE")
         r = requests.post(f"{API}/epbcs/budget-line", headers=h, json={
-            "form": "revenue_product", "pov": pov, "code": f"{p}_REV",
+            "form": "revenue_product", "pov": pov, "code": rev_code,
             "method": "manual", "values": {}})
         assert r.status_code == 400
 

@@ -398,6 +398,7 @@ export default function AppLayout({ children }) {
                       ["contract", "Contract Based"], ["driver", "Driver Based"], ["other", "Other Expenses"],
                       ["hosp1", "Hospitality (CY Forecast)"], ["hosp2", "Hospitality (Budget Year)"],
                       ["material", "Material Cost"], ["bom", "Material BOM Master"],
+                      ["transport", "Transportation Setup"],
                       ["fuel", "Fuel Cost"], ["fleet", "Transportation Fleet"]]],
                     ["capex", "CapEx & Depreciation", BuildingsIcon, [
                       ["wbs_new", "New Projects"], ["wbs_existing", "Existing Projects"],

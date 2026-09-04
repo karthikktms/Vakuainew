@@ -1,3 +1,25 @@
+## Update — 04-Sep-2026 (Phase C remainder — Material BOM, Transportation Setup, Contract Method/Baseline, Product Revenue)
+Completed the Phase C items that were previously flagged NOT DONE in this file:
+- **Product master**: now requires Type (FG/RM) + Account Mapping (cascading LOV filtered by type: FG→Revenue accounts, RM→Expense accounts). Optional `unit` attribute restored.
+- **Material BOM Master**: redesigned frontend from matrix grid to row-based UI (Add BOM / Add RM buttons), driven by Product master instead of the old Driver master (backend already supported this).
+- **Transportation Expense Setup** (NEW screen, Planning & Budgeting > OpEx > Transportation Setup): full CRUD for Transportation Expenses (Expense Name, Account Mapping, optional Fuel Type) and Vehicles (auto-coded VEHnnn, Name, Type). New backend endpoints `/epbcs/transport-expenses[/list]`, `/epbcs/vehicles[/list]` + `opex_transport_setup` permission form key.
+- **Fuel Cost & Transportation Fleet grids**: now fully dynamic — derive vehicle/expense rows from Transportation Expense Setup instead of hardcoded lists. Fleet row codes use readable slugs (e.g. `VEH001_INSPECTION_FEE`) instead of raw UUIDs.
+- **Material Cost grid**: RM GL account resolved via the Product's `account_mapping` attribute (not a removed Account-level field).
+- **Product-Based Revenue grid**: only shows FG-type products; revenue rolls up to each product's own mapped GL account (demo seed now gives each of the 4 FG products (FG_BREAD/PROD01-03) a DISTINCT account — 40150/40151/40152/40153 — avoiding duplicate-row/React-key collisions when multiple products previously shared one account).
+- **Contract Based forms** (Revenue + OpEx): now expose Method (Manual Input/Calculated), Baseline Value dropdown (Prior Month/Current Year Budget/Average of CY Actuals/Prior Year Actual), Increment % field, and a Forecast Months banner — backend was ready, UI wiring was missing. Division field on contract now persisted (was silently dropped).
+- Account master UI no longer shows the now-obsolete Driver Formula / Raw Material Code / Fuel Type / Fleet Expense Type fields (superseded by Product / Transportation Setup / Driver Setup screens).
+- Fixed MastersTab race condition (stale dimension-type response could overwrite newer selection).
+- New backend test suite `tests/test_epbcs_phase_c_remainder.py` (27 tests) + fixed 3 pre-existing tests broken by the redesign. Full regression (phase_a, phase_cd, material_fuel_fleet, phase_c_remainder) = 110/110 passing.
+- Tested via testing_agent (iteration_30.json): 92% frontend pass rate pre-fixes; all reported MEDIUM/LOW issues fixed post-report (duplicate account rows, division persistence, UUID row codes, race condition, banner flash).
+- Known pre-existing test debt (unrelated to this session, not fixed): tests/test_epbcs_phase_f.py, test_epbcs_phase_ae.py, test_epbcs_phase3.py, test_epbcs_wbs_split.py, test_epbcs_workforce_increment_attrition.py, test_epbcs.py::test_dimension_create_and_delete, test_epbcs_hosp_product_sla.py, test_epbcs_phase4_5.py — stale credentials/POV/removed dim types, recommend deleting or repairing in a future session.
+
+## Next up (not started this session)
+- Phase D remainder: Existing Employees form/POV update, compensation forecast columns.
+- Task 3 remainder: deeper validation of Capital Planning new-vs-existing filter & Scenario Badges (backend done, needs frontend UX pass).
+- Minor: fix "option cannot be child of span" console warning (pre-existing, low priority, present on all EPBCS pages).
+
+---
+
 # Vaku — ERP/Treasury + EPBCS Platform
 
 ## Original problem statement

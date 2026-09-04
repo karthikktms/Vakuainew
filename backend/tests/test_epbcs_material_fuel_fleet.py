@@ -72,17 +72,19 @@ class TestCatalog:
             assert k in keys, f"{k} missing from forms catalog: {sorted(keys)}"
 
     def test_new_demo_dims_seeded(self, client):
-        r = client.get(f"{BASE_URL}/api/epbcs/dimensions", params={"dim_type": "driver"}, timeout=60)
+        r = client.get(f"{BASE_URL}/api/epbcs/dimensions", params={"dim_type": "product"}, timeout=60)
         assert r.status_code == 200, r.text[:300]
         rows = r.json()
         by_code = {d["code"]: d for d in rows}
-        for code, role in (("FG_BREAD", "fg"), ("RM_SUGAR", "rm"), ("RM_COFFEE", "rm"),
-                           ("RM_SPARES", "rm"), ("VEH001", "vehicle"),
-                           ("VEH002", "vehicle"), ("VEH003", "vehicle")):
-            assert code in by_code, f"driver {code} not seeded"
-            assert by_code[code].get("attrs", {}).get("role") == role
-        assert by_code["VEH001"]["attrs"].get("fuel_type") == "diesel"
-        assert by_code["VEH003"]["attrs"].get("fuel_type") == "petrol"
+        for code, ptype in (("FG_BREAD", "FG"), ("RM_SUGAR", "RM"), ("RM_COFFEE", "RM"), ("RM_SPARES", "RM")):
+            assert code in by_code, f"product {code} not seeded"
+            assert by_code[code].get("attrs", {}).get("type") == ptype
+        veh = client.post(f"{BASE_URL}/api/epbcs/vehicles/list", json={}, timeout=60).json()
+        veh_by_code = {v["code"]: v for v in veh["vehicles"]}
+        for code in ("VEH001", "VEH002", "VEH003"):
+            assert code in veh_by_code, f"vehicle {code} not seeded"
+        assert veh_by_code["VEH001"]["fuel_type"] == "diesel"
+        assert veh_by_code["VEH003"]["fuel_type"] == "petrol"
 
     def test_new_accounts_seeded(self, client):
         r = client.get(f"{BASE_URL}/api/epbcs/dimensions", params={"dim_type": "account"}, timeout=60)
@@ -269,7 +271,9 @@ class TestFleetGrid:
         assert sorted(accounts) == ["530001", "530002", "530003", "530004"], accounts
 
         m = _month(grid)
-        assert _save(client, "opex_fleet", "VEH001_inspection", m, 150).status_code == 200
+        exp = client.post(f"{BASE_URL}/api/epbcs/transport-expenses/list", json={}, timeout=60).json()
+        assert any(e["expense_name"] == "Inspection Fee" for e in exp["expenses"])
+        assert _save(client, "opex_fleet", "VEH001_INSPECTION_FEE", m, 150).status_code == 200
         rows = _rows(_grid(client, "opex_fleet"))
         assert rows["530001"]["values"].get(m) == 150, rows["530001"]["values"]
         assert rows["530002"]["values"].get(m) == 0

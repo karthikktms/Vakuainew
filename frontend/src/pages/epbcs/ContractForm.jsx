@@ -14,7 +14,14 @@ const EMPTY = {
   division: "", contract_number: "", description: "", supplier: "",
   start_date: "", end_date: "", currency: "", contract_value: "",
   spread_method: "even", allocations: {},
+  method: "manual", baseline: "prior_month", increment_pct: 0,
 };
+
+const BASELINE_LABELS = {
+  prior_month: "Prior Month", cy_budget: "Current Year Budget",
+  cy_actual: "Prior Year Actual", cy_avg: "Average of Current Year Actuals",
+};
+const BASELINE_OPTIONS = ["prior_month", "cy_budget", "cy_avg", "cy_actual"];
 
 export default function ContractForm({ form }) {
   const acctType = form.startsWith("revenue") ? "Revenue" : "Expense";
@@ -59,7 +66,7 @@ export default function ContractForm({ form }) {
   const save = async (c) => {
     try {
       await api.post("/epbcs/contracts", { form, pov, ...c,
-        contract_value: +c.contract_value || 0 });
+        contract_value: +c.contract_value || 0, increment_pct: +c.increment_pct || 0 });
       toast.success("Contract saved");
       setDraft(null);
       load();
@@ -84,6 +91,13 @@ export default function ContractForm({ form }) {
         { k: "department", label: "Department", options: dimOptions(dims, "department") },
         { k: "version", label: "Version", options: dimOptions(dims, "version") },
       ]} />
+
+      {!data ? <p className="text-sm text-slate-400">Loading…</p> : (
+        <p className="text-[11px] text-slate-500" data-testid={`contract-forecast-period-${form}`}>
+          Forecast Months: <b>{data.forecast_period || "—"}</b> — months designated Calculated use the
+          Baseline &amp; Increment % below to auto-project values.
+        </p>
+      )}
 
       {canEdit && !draft && (
         <button onClick={() => setDraft({ ...EMPTY, currency: dims.currency?.[0]?.code || "" })}
@@ -119,17 +133,41 @@ export default function ContractForm({ form }) {
                 {(dims.currency || []).map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
               </Select>
             </Field>
-            <Field label="Contract Value *"><Input type="number" min="0" data-testid={`draft-value-${form}`} value={draft.contract_value}
-              onChange={(e) => setDraft({ ...draft, contract_value: e.target.value })} /></Field>
-            <Field label="Spread Method *">
-              <Select value={draft.spread_method} data-testid={`draft-spread-${form}`}
-                onChange={(e) => setDraft({ ...draft, spread_method: e.target.value })}>
-                <option value="even">Even Spread</option>
-                <option value="manual">Manual Spread</option>
+            <Field label="Type Method *">
+              <Select value={draft.method} data-testid={`draft-method-${form}`}
+                onChange={(e) => setDraft({ ...draft, method: e.target.value })}>
+                <option value="manual">Manual Input</option>
+                <option value="calculated">Calculated</option>
               </Select>
             </Field>
+            {draft.method === "calculated" ? (
+              <>
+                <Field label="Baseline Value – Forecasting *">
+                  <Select value={draft.baseline} data-testid={`draft-baseline-${form}`}
+                    onChange={(e) => setDraft({ ...draft, baseline: e.target.value })}>
+                    {BASELINE_OPTIONS.map((b) => <option key={b} value={b}>{BASELINE_LABELS[b]}</option>)}
+                  </Select>
+                </Field>
+                <Field label="Increment % – Forecasting">
+                  <Input type="number" data-testid={`draft-increment-${form}`} value={draft.increment_pct}
+                    onChange={(e) => setDraft({ ...draft, increment_pct: e.target.value })} />
+                </Field>
+              </>
+            ) : (
+              <>
+                <Field label="Contract Value *"><Input type="number" min="0" data-testid={`draft-value-${form}`} value={draft.contract_value}
+                  onChange={(e) => setDraft({ ...draft, contract_value: e.target.value })} /></Field>
+                <Field label="Spread Method *">
+                  <Select value={draft.spread_method} data-testid={`draft-spread-${form}`}
+                    onChange={(e) => setDraft({ ...draft, spread_method: e.target.value })}>
+                    <option value="even">Even Spread</option>
+                    <option value="manual">Manual Spread</option>
+                  </Select>
+                </Field>
+              </>
+            )}
           </div>
-          {draft.spread_method === "manual" && (() => {
+          {draft.method === "manual" && draft.spread_method === "manual" && (() => {
             const s = draft.start_date?.slice(0, 7), e = draft.end_date?.slice(0, 7);
             if (!s || !e) return <p className="mt-3 text-[11px] text-amber-700" data-testid={`contract-needs-dates-${form}`}>Set the Contract Start and End Date to enter monthly values.</p>;
             const cms = (data?.months || []).filter((m) => m >= s && m <= e);
@@ -161,8 +199,8 @@ export default function ContractForm({ form }) {
           <div className="mt-3 flex gap-2 justify-end">
             <button onClick={() => setDraft(null)} className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
             <Btn onClick={() => save(draft)} data-testid={`draft-save-${form}`}
-              disabled={!draft.division || !draft.contract_number || !draft.contract_value ||
-                !draft.start_date || !draft.end_date || !draft.currency}>
+              disabled={!draft.division || !draft.contract_number || !draft.start_date || !draft.end_date ||
+                !draft.currency || (draft.method === "manual" && !draft.contract_value)}>
               Create contract
             </Btn>
           </div>
@@ -181,6 +219,9 @@ export default function ContractForm({ form }) {
                 <th className="py-2 px-2 min-w-[95px]">Start</th>
                 <th className="py-2 px-2 min-w-[95px]">End</th>
                 <th className="py-2 px-2">Ccy</th>
+                <th className="py-2 px-2 min-w-[85px]">Method</th>
+                <th className="py-2 px-2 min-w-[110px]">Baseline</th>
+                <th className="py-2 px-2 text-right min-w-[70px]">Incr %</th>
                 <th className="py-2 px-2 text-right min-w-[90px]">Value</th>
                 <th className="py-2 px-2 min-w-[80px]">Spread</th>
                 {data.months.map((m) => <th key={m} className="py-2 px-2 text-right min-w-[76px] whitespace-nowrap">{fmtMonth(m)}</th>)}
@@ -196,7 +237,7 @@ export default function ContractForm({ form }) {
                     count={commentCounts.counts[c.contract_number] || 0} onChanged={commentCounts.refresh} />} />
               ))}
               {data.contracts.length === 0 && (
-                <tr><td colSpan={10 + data.months.length} className="py-6 text-center text-slate-400">
+                <tr><td colSpan={13 + data.months.length} className="py-6 text-center text-slate-400">
                   No contracts for this POV yet.{canEdit ? " Create one above." : ""}
                 </td></tr>
               )}
@@ -204,7 +245,7 @@ export default function ContractForm({ form }) {
             {data.contracts.length > 0 && (
               <tfoot>
                 <tr className="border-t-2 border-slate-300 bg-slate-50 font-bold">
-                  <td className="py-2 px-3 sticky left-0 bg-slate-50 z-10" colSpan={7}>Total</td>
+                  <td className="py-2 px-3 sticky left-0 bg-slate-50 z-10" colSpan={10}>Total</td>
                   <td className="py-2 px-2 text-right" data-testid={`contract-total-value-${form}`}>
                     {fmtNum(data.contracts.reduce((s, c) => s + (c.contract_value || 0), 0))}
                   </td>
@@ -227,7 +268,7 @@ const ContractRow = ({ c, months, canEdit, form, onSave, onDelete, comments }) =
   useEffect(() => { setRow(c); setDirty(false); }, [c]);
   const upd = (k, v) => { setRow({ ...row, [k]: v }); setDirty(true); };
   const updAlloc = (m, v) => { setRow({ ...row, allocations: { ...row.allocations, [m]: +v || 0 } }); setDirty(true); };
-  const manual = row.spread_method === "manual";
+  const manual = row.method !== "calculated" && row.spread_method === "manual";
   const cell = "border border-slate-200 px-1 py-0.5 text-[11px] rounded w-full";
   return (
     <tr className="border-b border-slate-100 hover:bg-slate-50/60" data-testid={`contract-row-${form}-${c.contract_number}`}>
@@ -239,11 +280,40 @@ const ContractRow = ({ c, months, canEdit, form, onSave, onDelete, comments }) =
       <td className="py-1 px-1">{canEdit ? <input type="date" className={cell} value={row.end_date} onChange={(e) => upd("end_date", e.target.value)} /> : row.end_date}</td>
       <td className="py-1.5 px-2">{row.currency}</td>
       <td className="py-1 px-1">
-        {canEdit ? <input type="number" className={`${cell} text-right`} data-testid={`contract-value-${form}-${c.contract_number}`}
+        {canEdit ? (
+          <select className={`${cell} bg-white`} data-testid={`contract-method-${form}-${c.contract_number}`}
+            value={row.method || "manual"} onChange={(e) => upd("method", e.target.value)}>
+            <option value="manual">Manual Input</option>
+            <option value="calculated">Calculated</option>
+          </select>
+        ) : (row.method === "calculated" ? "Calculated" : "Manual Input")}
+      </td>
+      <td className="py-1 px-1">
+        {row.method === "calculated" ? (
+          canEdit ? (
+            <select className={`${cell} bg-white`} data-testid={`contract-baseline-${form}-${c.contract_number}`}
+              value={row.baseline || "prior_month"} onChange={(e) => upd("baseline", e.target.value)}>
+              {BASELINE_OPTIONS.map((b) => <option key={b} value={b}>{BASELINE_LABELS[b]}</option>)}
+            </select>
+          ) : BASELINE_LABELS[row.baseline] || row.baseline
+        ) : "—"}
+      </td>
+      <td className="py-1 px-1 text-right">
+        {row.method === "calculated" ? (
+          canEdit ? (
+            <input type="number" className={`${cell} text-right`} data-testid={`contract-increment-${form}-${c.contract_number}`}
+              value={row.increment_pct ?? 0} onChange={(e) => upd("increment_pct", +e.target.value || 0)} />
+          ) : `${row.increment_pct || 0}%`
+        ) : "—"}
+      </td>
+      <td className="py-1 px-1">
+        {row.method === "calculated" ? (
+          <span className="text-slate-500" data-testid={`contract-value-${form}-${c.contract_number}`}>{fmtNum(row.contract_value)} (calc)</span>
+        ) : canEdit ? <input type="number" className={`${cell} text-right`} data-testid={`contract-value-${form}-${c.contract_number}`}
           value={row.contract_value} onChange={(e) => upd("contract_value", +e.target.value || 0)} /> : fmtNum(row.contract_value)}
       </td>
       <td className="py-1 px-1">
-        {canEdit ? (
+        {row.method === "calculated" ? "—" : canEdit ? (
           <select className={`${cell} bg-white`} value={row.spread_method} onChange={(e) => upd("spread_method", e.target.value)}>
             <option value="even">Even</option><option value="manual">Manual</option>
           </select>

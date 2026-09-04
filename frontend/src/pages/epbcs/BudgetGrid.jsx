@@ -273,7 +273,7 @@ const GridRow = ({ row, grid, canEdit, onLocal, onCell, onSave, form, pov, comme
         const inCy = +m.slice(0, 4) === grid.cy_year;
         const v = row.values[m];
         if (isActual) {
-          return <td key={m} className="py-1.5 px-2 text-right text-slate-400 bg-slate-100/70 whitespace-nowrap font-tabular-nums">{fmtNum(v)}</td>;
+          return <td key={m} data-testid={`ro-cell-${form}-${row.code}-${m}`} className="py-1.5 px-2 text-right text-slate-400 bg-slate-100/70 whitespace-nowrap font-tabular-nums">{fmtNum(v)}</td>;
         }
         const cellEditable = editableCells ||
           (canEdit && !row.derived && isCalc && inCy &&
@@ -289,7 +289,7 @@ const GridRow = ({ row, grid, canEdit, onLocal, onCell, onSave, form, pov, comme
           );
         }
         return (
-          <td key={m} className={`py-1.5 px-2 text-right whitespace-nowrap font-medium font-tabular-nums ${row.derived || isCalc ? "text-[#0B1E3F]" : "text-slate-700"}`}>
+          <td key={m} data-testid={`ro-cell-${form}-${row.code}-${m}`} className={`py-1.5 px-2 text-right whitespace-nowrap font-medium font-tabular-nums ${row.derived || isCalc ? "text-[#0B1E3F]" : "text-slate-700"}`}>
             {fmtNum(v)}
           </td>
         );

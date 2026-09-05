@@ -1,3 +1,11 @@
+## Update — 05-Sep-2026 (Planning AI Assistant — full module coverage)
+- User request: "planning AI assistant needs to work with all planning and budgeting functionalities" — clarified via ask_human: AI must both FETCH and ENTER data, across ALL modules, in one pass.
+- Added READ tools: `get_budget_grid` extended to cover revenue_product/opex_material/opex_fuel/opex_fleet (previously only 5 basic forms); new `get_hospitality_grid`, `get_driver_setup`, `list_bom_master`, `list_transport_setup`, `get_pay_scales`; `get_context` now also returns `custom_grid_forms`/`hosp_forms`; `list_workforce` now enriched with forecast_total/budget_total/new_hires (reuses real endpoint functions instead of raw DB query).
+- Added WRITE (propose_*) tools: `propose_hospitality_update`, `propose_bom_line`, `propose_transport_expense`, `propose_vehicle`, `propose_contract`, `propose_employee`, `propose_employee_increment`, `propose_employee_attrition`, `propose_new_hire`, `propose_pay_scale` — all follow the existing propose→confirm pattern (pending proposal card, user must confirm, real endpoint does authoritative validation+write at confirm time).
+- Rewrote `epbcs_ai.py` SYSTEM_PROMPT top to bottom to document every new tool, POV shape per module, and guided-creation rules.
+- Verified via `testing_agent` (iteration_32): new backend suite `test_epbcs_ai_planning_full.py` 13/13 passing against real LLM chat; frontend E2E confirmed proposal card → Confirm button → applied → persisted in DB (tested via vehicle creation through the actual AI chat widget). No regressions on existing AI tools (get_context/list_capex/list_workforce/etc). Zero issues found.
+- Code review note (non-blocking, carried over): `routes/epbcs.py` now ~3990 lines — recommend future split into epbcs/{dimensions,grids,hospitality,workforce,ai}.py.
+
 ## Update — 05-Sep-2026 (Hospitality UAT — Vaku_MHI_Testing_Part 3.docx)
 - Fixed stale Hospitality POV (was Division/Scenario) → now Entity/Line of Business/Department/Version, matching the rest of Phase A.
 - Fixed Budget Year Hospitality form showing 36 months → now correctly shows 12 months (Jan-Dec of next FY).

@@ -3250,18 +3250,23 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
 
     async def _ai_validate_budget(tid: str, args: dict) -> tuple[dict, str]:
         form = str(args.get("form") or "")
-        if form not in GRID_FORMS:
-            raise HTTPException(400, f"form must be one of {list(GRID_FORMS)}")
+        if form not in GRID_FORMS and form not in CUSTOM_GRID_FORMS:
+            raise HTTPException(400, f"form must be one of {list(GRID_FORMS) + list(CUSTOM_GRID_FORMS)}")
         pov = _ai_pov(args)
         codes = await _ai_dim_codes(tid)
         for k in POV_KEYS:
             if pov[k] not in codes.get(k, set()):
                 raise HTTPException(400, f"Unknown {k.replace('_', ' ')} '{pov[k]}'")
         account = str(args.get("account") or "")
-        acct = await db.epbcs_dimensions.find_one(
-            {"tenant_id": tid, "dim_type": "account", "code": account})
-        if not acct:
-            raise HTTPException(400, f"Unknown account '{account}'")
+        if not account:
+            raise HTTPException(400, "account (row code) is required")
+        acct_name = account
+        if form in GRID_FORMS:
+            acct = await db.epbcs_dimensions.find_one(
+                {"tenant_id": tid, "dim_type": "account", "code": account})
+            if not acct:
+                raise HTTPException(400, f"Unknown account '{account}'")
+            acct_name = acct["name"]
         cyc = await _cycle(tid)
         plannable = {m for m in cyc["months"] if m > cyc["actuals_through"]}
         values = {}
@@ -3281,7 +3286,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                  "reason": str(args.get("reason") or "")}
         vals_txt = "; ".join(f"{m}: {v:,.0f}" for m, v in sorted(values.items())[:6])
         more = f" (+{len(values) - 6} more)" if len(values) > 6 else ""
-        summary = (f"Set {len(values)} month(s) on account {account} — {acct['name']} in {form} "
+        summary = (f"Set {len(values)} month(s) on {account} — {acct_name} in {form} "
                    f"[{pov['entity']}/{pov['division']}/{pov['line_of_business']}/{pov['department']} "
                    f"{pov['version']}]: {vals_txt}{more}")
         return clean, summary
@@ -3433,6 +3438,215 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                    f"capitalizing from {args['capitalization_start']}")
         return clean, summary
 
+    async def _ai_validate_hosp_update(tid: str, args: dict) -> tuple[dict, str]:
+        form = str(args.get("form") or "")
+        if form not in HOSP_FORMS:
+            raise HTTPException(400, f"form must be one of {list(HOSP_FORMS)}")
+        pov = {k: str((args.get("pov") or {}).get(k) or "").strip() for k in HOSP_POV_KEYS}
+        codes = await _ai_dim_codes(tid)
+        for k in HOSP_POV_KEYS:
+            if pov[k] not in codes.get(k, set()):
+                raise HTTPException(400, f"Unknown {k.replace('_', ' ')} '{pov[k]}'")
+        code, month = str(args.get("code") or ""), str(args.get("month") or "")
+        row = next((r for r in HOSP_ROW_DEFS if r["code"] == code), None)
+        if not row or row["kind"] == "derived":
+            raise HTTPException(400, f"Invalid or non-editable row code '{code}'")
+        yrs = await _hosp_years(tid)
+        if not is_hosp_manual(row, month, yrs):
+            raise HTTPException(400, f"{month} is auto-calculated for this row and cannot be edited")
+        try:
+            value = float(args.get("value", 0) or 0)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "value must be a number")
+        if value < 0:
+            raise HTTPException(400, "value must be a positive number")
+        clean = {"form": form, "pov": pov, "code": code, "month": month, "value": value,
+                 "reason": str(args.get("reason") or "")}
+        summary = (f"Set Hospitality {form} row '{row['label']}' for {month} = {value:,.2f} "
+                   f"[{pov['entity']}/{pov['line_of_business']}/{pov['department']} {pov['version']}]")
+        return clean, summary
+
+    async def _ai_validate_bom(tid: str, args: dict) -> tuple[dict, str]:
+        entity = str(args.get("entity") or "").strip()
+        fg = str(args.get("finished_good") or "").strip()
+        rm = str(args.get("raw_material") or "").strip()
+        if not (entity and fg and rm):
+            raise HTTPException(400, "entity, finished_good and raw_material are required")
+        fg_codes = {d["code"] for d in await _products_by_type(tid, "FG")}
+        rm_codes = {d["code"] for d in await _products_by_type(tid, "RM")}
+        if fg not in fg_codes:
+            raise HTTPException(400, f"'{fg}' is not a Product master member with Type = FG")
+        if rm not in rm_codes:
+            raise HTTPException(400, f"'{rm}' is not a Product master member with Type = RM")
+        try:
+            qty = float(args.get("qty", 0) or 0)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "qty must be a valid number")
+        if qty <= 0:
+            raise HTTPException(400, "qty must be greater than zero")
+        clean = {"entity": entity, "finished_good": fg, "raw_material": rm, "qty": qty,
+                 "reason": str(args.get("reason") or "")}
+        return clean, f"Add BOM line: {qty:g} unit(s) of {rm} per {fg} in entity {entity}"
+
+    async def _ai_validate_transport_expense(tid: str, args: dict) -> tuple[dict, str]:
+        name = str(args.get("expense_name") or "").strip()
+        acct = str(args.get("account_code") or "").strip()
+        if not name or not acct:
+            raise HTTPException(400, "expense_name and account_code are required")
+        clean = {"expense_name": name, "account_code": acct,
+                 "fuel_type": str(args.get("fuel_type") or "").strip(),
+                 "reason": str(args.get("reason") or "")}
+        fuel_txt = f" (fuel type: {clean['fuel_type']})" if clean["fuel_type"] else ""
+        return clean, f"Create Transportation Expense '{name}' mapped to account {acct}{fuel_txt}"
+
+    async def _ai_validate_vehicle(tid: str, args: dict) -> tuple[dict, str]:
+        name = str(args.get("name") or "").strip()
+        fuel_type = str(args.get("fuel_type") or "").strip()
+        if not name or not fuel_type:
+            raise HTTPException(400, "name and fuel_type are required")
+        clean = {"name": name, "fuel_type": fuel_type, "reason": str(args.get("reason") or "")}
+        return clean, f"Add vehicle '{name}' (fuel type: {fuel_type})"
+
+    async def _ai_validate_contract(tid: str, args: dict) -> tuple[dict, str]:
+        form = str(args.get("form") or "")
+        if form not in CONTRACT_FORMS:
+            raise HTTPException(400, f"form must be one of {list(CONTRACT_FORMS)}")
+        pov = _ai_pov(args)
+        codes = await _ai_dim_codes(tid)
+        for k in POV_KEYS:
+            if pov[k] not in codes.get(k, set()):
+                raise HTTPException(400, f"Unknown {k.replace('_', ' ')} '{pov[k]}'")
+        pov["account"] = str(args.get("account") or "").strip()
+        for k, lbl in (("start_date", "Contract Start Date"), ("end_date", "End Date"),
+                       ("currency", "Currency")):
+            if not str(args.get(k) or "").strip():
+                raise HTTPException(400, f"{lbl} is mandatory")
+        method = args.get("method", "manual")
+        if method not in ("manual", "calculated"):
+            raise HTTPException(400, "method must be 'manual' or 'calculated'")
+        if method == "manual" and float(args.get("contract_value", 0) or 0) <= 0 and not args.get("allocations"):
+            raise HTTPException(400, "contract_value (for even spread) or allocations (for manual "
+                                     "spread) is required for a manual-method contract")
+        clean = {"form": form, "pov": pov, "division": str(args.get("division") or ""),
+                 "contract_number": str(args.get("contract_number") or ""),
+                 "description": str(args.get("description") or ""),
+                 "supplier": str(args.get("supplier") or ""),
+                 "start_date": str(args["start_date"]), "end_date": str(args["end_date"]),
+                 "currency": str(args["currency"]), "method": method,
+                 "spread_method": args.get("spread_method", "even"),
+                 "contract_value": args.get("contract_value", 0),
+                 "allocations": args.get("allocations") or {},
+                 "baseline": args.get("baseline", "prior_month"),
+                 "increment_pct": args.get("increment_pct", 0),
+                 "reason": str(args.get("reason") or "")}
+        summary = (f"Create {form.replace('_', ' ')} contract "
+                   f"[{pov['entity']}/{pov['division']}/{pov['line_of_business']}/{pov['department']} "
+                   f"{pov['version']}] {clean['start_date']} to {clean['end_date']}, method={method}")
+        return clean, summary
+
+    async def _ai_validate_employee(tid: str, args: dict) -> tuple[dict, str]:
+        pov = await _ai_capex_pov(tid, args)
+        codes = await _ai_dim_codes(tid)
+        code = str(args.get("employee_code") or "").strip()
+        if not code:
+            raise HTTPException(400, "employee_code is mandatory")
+        for k, lbl in (("employee_name", "Employee Name"), ("division", "Division"),
+                       ("position", "Position"), ("grade", "Grade"),
+                       ("employee_category", "Employee Category")):
+            if not str(args.get(k) or "").strip():
+                raise HTTPException(400, f"{lbl} is mandatory")
+        if str(args["division"]) not in codes.get("division", set()):
+            raise HTTPException(400, f"Unknown division '{args['division']}'")
+        if str(args["grade"]) not in codes.get("grade", set()):
+            raise HTTPException(400, f"Unknown grade '{args['grade']}'")
+        clean = {"pov": pov, "employee_code": code, "employee_name": str(args["employee_name"]),
+                 "division": str(args["division"]), "position": str(args["position"]),
+                 "grade": str(args["grade"]), "employee_category": str(args["employee_category"]),
+                 "monthly": args.get("monthly") or {}, "reason": str(args.get("reason") or "")}
+        summary = (f"Create employee {code} — {clean['employee_name']} (Grade {clean['grade']}, "
+                   f"{clean['position']}) in division {clean['division']} "
+                   f"[{pov['entity']}/{pov['line_of_business']}/{pov['department']} {pov['version']}]")
+        return clean, summary
+
+    async def _ai_validate_increment(tid: str, args: dict) -> tuple[dict, str]:
+        code = str(args.get("employee_code") or "").strip()
+        if not code:
+            raise HTTPException(400, "employee_code is mandatory")
+        emp = await db.epbcs_employees.find_one({"tenant_id": tid, "employee_code": code})
+        if not emp:
+            raise HTTPException(400, f"Unknown employee_code '{code}'")
+        try:
+            inc = float(args.get("increment_pct", 0) or 0)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "increment_pct must be a valid number")
+        eff = str(args.get("effective_from") or "").strip()
+        if inc and not eff:
+            raise HTTPException(400, "effective_from is required when increment_pct is set")
+        clean = {"id": emp["id"], "increment_pct": inc, "effective_from": eff,
+                 "comments": str(args.get("comments") or ""), "reason": str(args.get("reason") or "")}
+        return clean, f"Set {inc:g}% increment for employee {code} effective {eff or 'N/A'}"
+
+    async def _ai_validate_attrition(tid: str, args: dict) -> tuple[dict, str]:
+        code = str(args.get("employee_code") or "").strip()
+        if not code:
+            raise HTTPException(400, "employee_code is mandatory")
+        emp = await db.epbcs_employees.find_one({"tenant_id": tid, "employee_code": code})
+        if not emp:
+            raise HTTPException(400, f"Unknown employee_code '{code}'")
+        serving = bool(args.get("serving_notice"))
+        lwd = str(args.get("last_working_date") or "").strip() if serving else ""
+        if serving and not lwd:
+            raise HTTPException(400, "last_working_date is required when serving_notice is true")
+        clean = {"id": emp["id"], "serving_notice": serving, "last_working_date": lwd,
+                 "comments": str(args.get("comments") or ""), "reason": str(args.get("reason") or "")}
+        summary = (f"Mark employee {code} as serving notice, last working date {lwd}" if serving
+                   else f"Clear attrition/notice status for employee {code}")
+        return clean, summary
+
+    async def _ai_validate_new_hire(tid: str, args: dict) -> tuple[dict, str]:
+        pov = await _ai_capex_pov(tid, args)
+        codes = await _ai_dim_codes(tid)
+        for k, lbl in (("grade", "Grade"), ("start_date", "Start Date"),
+                       ("nationality_type", "Nationality Type"), ("employee_category", "Employee Category")):
+            if not str(args.get(k) or "").strip():
+                raise HTTPException(400, f"{lbl} is mandatory")
+        if str(args["grade"]) not in codes.get("grade", set()):
+            raise HTTPException(400, f"Unknown grade '{args['grade']}'")
+        try:
+            hc = float(args.get("headcounts", 0) or 0)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "headcounts must be a valid number")
+        if hc <= 0 or hc != int(hc):
+            raise HTTPException(400, "headcounts must be a positive whole number")
+        clean = {"pov": pov, "grade": str(args["grade"]), "start_date": str(args["start_date"]),
+                 "nationality_type": str(args["nationality_type"]),
+                 "employee_category": str(args["employee_category"]), "headcounts": int(hc),
+                 "reason": str(args.get("reason") or "")}
+        summary = (f"Create New Hire request: {int(hc)} headcount(s), Grade {clean['grade']}, "
+                   f"starting {clean['start_date']} "
+                   f"[{pov['entity']}/{pov['line_of_business']}/{pov['department']} {pov['version']}]")
+        return clean, summary
+
+    async def _ai_validate_pay_scale(tid: str, args: dict) -> tuple[dict, str]:
+        pov = await _ai_capex_pov(tid, args)
+        year = str(args.get("year") or "").strip()
+        if not year:
+            raise HTTPException(400, "year is mandatory")
+        codes = await _ai_dim_codes(tid)
+        code = str(args.get("code") or "").strip()
+        cat = str(args.get("employee_category") or "").strip()
+        if not code or not cat:
+            raise HTTPException(400, "code (Grade) and employee_category are mandatory")
+        if code not in codes.get("grade", set()):
+            raise HTTPException(400, f"Unknown grade '{code}'")
+        rates = {a: float(v or 0) for a, v in (args.get("rates") or {}).items()}
+        clean = {"pov": {**pov, "year": year}, "code": code, "employee_category": cat,
+                 "rates": rates, "reason": str(args.get("reason") or "")}
+        summary = (f"Set pay scale for Grade {code} ({cat}), year {year} "
+                   f"[{pov['entity']}/{pov['line_of_business']}/{pov['department']} {pov['version']}]")
+        return clean, summary
+
+
     async def _ai_tool(tid: str, user: dict, name: str, args: dict, proposals: list) -> dict:
         pov = _ai_pov(args)
         if name == "get_context":
@@ -3447,14 +3661,47 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                      **({"attrs": d["attrs"]} if d.get("attrs") else {})})
             return {"cycle": cyc, "settings": await get_settings(user=user),
                     "dimensions": dims, "grid_forms": list(GRID_FORMS),
+                    "custom_grid_forms": list(CUSTOM_GRID_FORMS), "hosp_forms": list(HOSP_FORMS),
                     "contract_forms": list(CONTRACT_FORMS), "your_role": await _get_role(user)}
         if name == "get_budget_grid":
             form = str(args.get("form") or "")
+            custom_fns = {"revenue_product": _compute_product_grid, "opex_material": _compute_material_grid,
+                         "opex_fuel": _compute_fuel_grid, "opex_fleet": _compute_fleet_grid}
+            if form in custom_fns:
+                grid = await custom_fns[form](tid, pov)
+                return {"months": grid["months"], "actuals_through": grid["actuals_through"],
+                        "rows": _compact_rows(grid["rows"], grid["months"])}
             if form not in GRID_FORMS:
-                return {"error": f"form must be one of {list(GRID_FORMS)}"}
+                return {"error": f"form must be one of {list(GRID_FORMS) + list(custom_fns)}"}
             grid = await _compute_grid(tid, form, pov)
             return {"months": grid["months"], "actuals_through": grid["actuals_through"],
                     "rows": _compact_rows(grid["rows"], grid["months"])}
+        if name == "get_hospitality_grid":
+            form = str(args.get("form") or "revenue_hosp_form1")
+            if form not in HOSP_FORMS:
+                return {"error": f"form must be one of {list(HOSP_FORMS)}"}
+            hpov = {k: str((args.get("pov") or {}).get(k) or "").strip() for k in HOSP_POV_KEYS}
+            grid = await _compute_hosp_grid(tid, form, hpov)
+            return {"months": grid["months"], "scenario_by_month": grid["scenario_by_month"],
+                    "py_year": grid["py_year"], "cy_year": grid["cy_year"], "by_year": grid["by_year"],
+                    "groups": grid["groups"]}
+        if name == "get_driver_setup":
+            return await driver_setup(user=user)
+        if name == "list_bom_master":
+            return await list_bom(body={"entity": str(args.get("entity") or "")}, user=user)
+        if name == "list_transport_setup":
+            expenses = await list_transport_expenses(user=user)
+            vehicles = await list_vehicles_setup(user=user)
+            return {"expenses": expenses["expenses"], "expense_accounts": expenses["accounts"],
+                    "vehicles": vehicles["vehicles"], "fuel_types": vehicles["fuel_types"]}
+        if name == "get_pay_scales":
+            p = args.get("pov") or {}
+            rows = await list_pay_scales(entity=str(p.get("entity") or ""),
+                                         line_of_business=str(p.get("line_of_business") or ""),
+                                         department=str(p.get("department") or ""),
+                                         version=str(p.get("version") or ""),
+                                         year=str(p.get("year") or ""), user=user)
+            return {"pay_scales": rows}
         if name == "list_contracts":
             form = str(args.get("form") or "")
             if form not in CONTRACT_FORMS:
@@ -3493,10 +3740,11 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             return {"valid_combinations": combos}
         if name == "list_workforce":
             pk = _capex_pk(pov)
-            emps = await db.epbcs_employees.find({"tenant_id": tid, "pov_key": pk}, {"_id": 0}).to_list(300)
-            hires = await db.epbcs_new_hires.find({"tenant_id": tid, "pov_key": pk}, {"_id": 0}).to_list(300)
-            scales = await db.epbcs_pay_scales.find({"tenant_id": tid}, {"_id": 0}).to_list(300)
-            return {"employees": emps, "new_hires": hires, "pay_scales": scales}
+            emp_resp = await list_employees(body={"form": "wf_existing", "pov": pov}, user=user)
+            hire_resp = await list_new_hires(body={"pov": pov}, user=user)
+            return {"employees": emp_resp["employees"], "salary_accounts": emp_resp["salary_accounts"],
+                    "forecast_months": emp_resp["forecast_months"], "budget_year_months": emp_resp["budget_year_months"],
+                    "new_hires": hire_resp["hires"]}
         if name == "list_approvals":
             return await list_approvals(body={"pov": pov}, user=user)
         if name == "get_dashboard":
@@ -3507,14 +3755,28 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             return {"matrix": (saved or {}).get("matrix") or _default_matrix(),
                     "user_roles": assigned}
         if name in ("propose_budget_update", "propose_master_create", "propose_master_update",
-                    "propose_project_create", "propose_asset_create", "propose_cycle_update"):
+                    "propose_project_create", "propose_asset_create", "propose_cycle_update",
+                    "propose_hospitality_update", "propose_bom_line", "propose_transport_expense",
+                    "propose_vehicle", "propose_contract", "propose_employee",
+                    "propose_employee_increment", "propose_employee_attrition",
+                    "propose_new_hire", "propose_pay_scale"):
             kind = name.replace("propose_", "")
             validate = {"budget_update": _ai_validate_budget,
                         "master_create": _ai_validate_master_create,
                         "master_update": _ai_validate_master,
                         "project_create": _ai_validate_project_create,
                         "asset_create": _ai_validate_asset_create,
-                        "cycle_update": _ai_validate_cycle}[kind]
+                        "cycle_update": _ai_validate_cycle,
+                        "hospitality_update": _ai_validate_hosp_update,
+                        "bom_line": _ai_validate_bom,
+                        "transport_expense": _ai_validate_transport_expense,
+                        "vehicle": _ai_validate_vehicle,
+                        "contract": _ai_validate_contract,
+                        "employee": _ai_validate_employee,
+                        "employee_increment": _ai_validate_increment,
+                        "employee_attrition": _ai_validate_attrition,
+                        "new_hire": _ai_validate_new_hire,
+                        "pay_scale": _ai_validate_pay_scale}[kind]
             clean, summary = await validate(tid, args)
             doc = {"id": new_id(), "tenant_id": tid, "user_email": user.get("email", ""),
                    "kind": kind, "args": clean, "summary": summary, "reason": clean.get("reason", ""),
@@ -3624,6 +3886,34 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         elif p["kind"] == "cycle_update":
             s = await get_settings(user=user)
             await save_settings(body={**{k: s.get(k) for k in _CYCLE_KEYS}, **a["changes"]}, user=user)
+        elif p["kind"] == "hospitality_update":
+            await save_hospitality_line(body={"form": a["form"], "pov": a["pov"], "code": a["code"],
+                                              "month": a["month"], "value": a["value"]}, user=user)
+        elif p["kind"] == "bom_line":
+            await upsert_bom(body={"entity": a["entity"], "finished_good": a["finished_good"],
+                                   "raw_material": a["raw_material"], "qty": a["qty"]}, user=user)
+        elif p["kind"] == "transport_expense":
+            await upsert_transport_expense(body={"expense_name": a["expense_name"],
+                                                 "account_code": a["account_code"],
+                                                 "fuel_type": a.get("fuel_type", "")}, user=user)
+        elif p["kind"] == "vehicle":
+            await upsert_vehicle(body={"name": a["name"], "fuel_type": a["fuel_type"]}, user=user)
+        elif p["kind"] == "contract":
+            await upsert_contract(body={k: v for k, v in a.items() if k != "reason"}, user=user)
+        elif p["kind"] == "employee":
+            await upsert_employee(body={k: v for k, v in a.items() if k != "reason"}, user=user)
+        elif p["kind"] == "employee_increment":
+            await upsert_increment(body={"id": a["id"], "increment_pct": a["increment_pct"],
+                                         "effective_from": a["effective_from"],
+                                         "comments": a.get("comments", "")}, user=user)
+        elif p["kind"] == "employee_attrition":
+            await upsert_attrition(body={"id": a["id"], "serving_notice": a["serving_notice"],
+                                         "last_working_date": a["last_working_date"],
+                                         "comments": a.get("comments", "")}, user=user)
+        elif p["kind"] == "new_hire":
+            await upsert_new_hire(body={k: v for k, v in a.items() if k != "reason"}, user=user)
+        elif p["kind"] == "pay_scale":
+            await upsert_pay_scale(body={k: v for k, v in a.items() if k != "reason"}, user=user)
         else:
             raise HTTPException(400, "Unknown proposal kind")
         await db.epbcs_ai_proposals.update_one(

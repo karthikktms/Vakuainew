@@ -17,7 +17,7 @@ ROW_DEFS = [
     {"code": "room_nights", "label": "Room Nights Loaded", "group": "room", "kind": "flat", "unit": "nights"},
     {"code": "avg_room_rate", "label": "Avg. Room Rate Loaded", "group": "room", "kind": "flat", "unit": "rate"},
     {"code": "guests", "label": "Guests Loaded", "group": "room", "kind": "ratio",
-     "base": "room_nights", "window": "py_cy", "by_mode": "cy_same", "unit": "count"},
+     "base": "room_nights", "window": "py_cy", "fc_mode": "avg_actual_ratio", "by_mode": "avg_py_cy", "unit": "count"},
     {"code": "guests_per_room_night", "label": "Guests / Room Night", "group": "room", "kind": "derived", "unit": "ratio"},
 
     {"code": "cc_desert_gate", "label": "Desert Gate Cover Count Loaded", "group": "fnb_driver", "kind": "ratio",
@@ -32,9 +32,10 @@ ROW_DEFS = [
      "base": "guests", "window": "py_cy", "by_mode": "avg_py_cy", "unit": "count"},
     {"code": "total_cc", "label": "Total Cover Count", "group": "fnb_driver", "kind": "derived", "unit": "count"},
 
-    {"code": "rooms_revenue", "label": "Rooms Revenue Loaded", "group": "room_rev", "kind": "derived", "unit": "amount"},
+    {"code": "rooms_revenue", "label": "Rooms Revenue Loaded", "group": "room_rev", "kind": "hybrid",
+     "window": "py_cy", "unit": "amount"},
     {"code": "gt_revenue", "label": "GT Revenue Loaded", "group": "room_rev", "kind": "ratio",
-     "base": "guests", "window": "cy_only", "by_mode": "cy_same", "unit": "amount"},
+     "base": "guests", "window": "cy_only", "fc_mode": "fixed_share", "by_mode": "annual_total", "unit": "amount"},
     {"code": "room_service_charge", "label": "Service Charge", "group": "room_rev", "kind": "derived", "unit": "amount"},
     {"code": "total_rooms_revenue", "label": "Total Rooms Revenue", "group": "room_rev", "kind": "derived", "unit": "amount"},
 
@@ -86,27 +87,29 @@ ROW_DEFS = [
      "unit": "ratio", "domain": "expense"},
 
     {"code": "rooms_expense", "label": "Rooms Expense Loaded", "group": "exp_rooms", "kind": "ratio",
-     "base": "guests", "window": "cy_only", "by_mode": "cy_same", "unit": "amount", "domain": "expense"},
+     "base": "guests", "window": "cy_only", "fc_mode": "ytd_share", "by_mode": "annual_total", "unit": "amount", "domain": "expense"},
     {"code": "fnb_expense", "label": "F&B Expense Loaded", "group": "exp_fnb", "kind": "ratio",
-     "base": "total_cc", "window": "cy_only", "by_mode": "cy_same", "unit": "amount", "domain": "expense"},
+     "base": "total_cc", "window": "cy_only", "fc_mode": "ytd_share", "by_mode": "annual_total", "unit": "amount", "domain": "expense"},
     {"code": "hv_rooms_expense", "label": "Heritage Village Rooms Expense Loaded", "group": "exp_hv", "kind": "ratio",
-     "base": "guests", "window": "cy_only", "by_mode": "cy_same", "unit": "amount", "domain": "expense"},
+     "base": "guests", "window": "cy_only", "fc_mode": "ytd_share", "by_mode": "annual_total", "unit": "amount", "domain": "expense"},
     {"code": "hc_rooms_expense", "label": "Health Club Rooms Expense Loaded", "group": "exp_hc", "kind": "ratio",
-     "base": "guests", "window": "cy_only", "by_mode": "cy_same", "unit": "amount", "domain": "expense"},
+     "base": "guests", "window": "cy_only", "fc_mode": "ytd_share", "by_mode": "annual_total", "unit": "amount", "domain": "expense"},
 
-    {"code": "admin_general_expense", "label": "Admin & General Expense", "group": "exp_other", "kind": "flat",
-     "unit": "amount", "domain": "expense"},
-    {"code": "security_expense", "label": "Security Expense", "group": "exp_other", "kind": "flat",
-     "unit": "amount", "domain": "expense"},
-    {"code": "sales_marketing_expense", "label": "Sales & Marketing Expense", "group": "exp_other", "kind": "flat",
-     "unit": "amount", "domain": "expense"},
-    {"code": "hr_expense", "label": "Human Resources Expense", "group": "exp_other", "kind": "flat",
-     "unit": "amount", "domain": "expense"},
+    {"code": "admin_general_expense", "label": "Admin & General Expense", "group": "exp_other", "kind": "ratio",
+     "window": "py_cy", "fc_mode": "ytd_avg", "by_mode": "cy_avg_flat", "unit": "amount", "domain": "expense"},
+    {"code": "security_expense", "label": "Security Expense", "group": "exp_other", "kind": "ratio",
+     "window": "py_cy", "fc_mode": "ytd_avg", "by_mode": "cy_avg_flat", "unit": "amount", "domain": "expense"},
+    {"code": "sales_marketing_expense", "label": "Sales & Marketing Expense", "group": "exp_other", "kind": "ratio",
+     "window": "py_cy", "fc_mode": "ytd_avg", "by_mode": "cy_avg_flat", "unit": "amount", "domain": "expense"},
+    {"code": "hr_expense", "label": "Human Resources Expense", "group": "exp_other", "kind": "ratio",
+     "window": "py_cy", "fc_mode": "ytd_avg", "by_mode": "cy_avg_flat", "unit": "amount", "domain": "expense"},
 
     {"code": "is_expense", "label": "Information System Expense Loaded", "group": "exp_is_eng", "kind": "ratio",
-     "base": "occupancy_rate", "window": "cy_only", "by_mode": "cy_same", "unit": "amount", "domain": "expense"},
+     "base": "occupancy_rate", "by_base": "guests", "window": "cy_only", "fc_mode": "ytd_share", "by_mode": "annual_total",
+     "unit": "amount", "domain": "expense"},
     {"code": "engineering_expense", "label": "Engineering Expense Loaded", "group": "exp_is_eng", "kind": "ratio",
-     "base": "occupancy_rate", "window": "cy_only", "by_mode": "cy_same", "unit": "amount", "domain": "expense"},
+     "base": "occupancy_rate", "by_base": "guests", "window": "cy_only", "fc_mode": "ytd_share", "by_mode": "annual_total",
+     "unit": "amount", "domain": "expense"},
 
     {"code": "total_hospitality_expense", "label": "TOTAL HOSPITALITY EXPENSE", "group": "exp_total",
      "kind": "derived", "unit": "amount", "domain": "expense"},
@@ -134,6 +137,9 @@ def is_hosp_manual(row: dict, month: str, yrs: dict) -> bool:
     """Whether this (row, month) is user-editable (else it's auto-calculated)."""
     if row["kind"] == "flat":
         return True
+    if row["kind"] == "hybrid":
+        y = int(month[:4])
+        return y == yrs["py"] or (y == yrs["cy"] and month <= yrs["actuals_through"])
     if row["kind"] != "ratio":
         return False
     y = int(month[:4])
@@ -149,10 +155,21 @@ def _ratio(own: dict, base: dict, month: str) -> float:
     return (own.get(month, 0) / b) if b else 0.0
 
 
-def _compute_derived_month(values: dict, m: str) -> None:
+def _sum_range(series: dict, months: list) -> float:
+    return sum(series.get(m, 0) for m in months)
+
+
+def _annual_ratio(own: dict, base: dict, months: list) -> float:
+    b = _sum_range(base, months)
+    return (_sum_range(own, months) / b) if b else 0.0
+
+
+def _compute_derived_month(values: dict, m: str, yrs: dict) -> None:
     g = lambda c: values[c].get(m, 0)  # noqa: E731
     values["guests_per_room_night"][m] = round(g("guests") / g("room_nights"), 4) if g("room_nights") else 0
-    values["rooms_revenue"][m] = round(g("room_nights") * g("avg_room_rate"), 2)
+    y = int(m[:4])
+    if not (y == yrs["py"] or (y == yrs["cy"] and m <= yrs["actuals_through"])):
+        values["rooms_revenue"][m] = round(g("room_nights") * g("avg_room_rate"), 2)
     values["room_service_charge"][m] = round(g("rooms_revenue") * 0.10, 2)
     values["total_rooms_revenue"][m] = round(g("rooms_revenue") + g("gt_revenue") + g("room_service_charge"), 2)
     values["fnb_service_charge"][m] = round(g("fnb_revenue") * 0.10, 2)
@@ -173,6 +190,9 @@ def _compute_derived_month(values: dict, m: str) -> None:
 def compute_hospitality(*, stored: dict, months: list, py_year: int, cy_year: int,
                         by_year: int, actuals_through: str) -> dict:
     yrs = {"py": py_year, "cy": cy_year, "by": by_year, "actuals_through": actuals_through}
+    py_months = month_range(f"{py_year}-01", f"{py_year}-12")
+    cy_months = month_range(f"{cy_year}-01", f"{cy_year}-12")
+    cy_actual_months = [x for x in cy_months if x <= actuals_through]
     values = {r["code"]: {} for r in ROW_DEFS}
     for m in sorted(months):
         y = int(m[:4])
@@ -190,23 +210,49 @@ def compute_hospitality(*, stored: dict, months: list, py_year: int, cy_year: in
             if is_hosp_manual(r, m, yrs):
                 values[code][m] = round(float((stored.get(code) or {}).get(m, 0) or 0), 2)
                 continue
-            base_series = values[r["base"]]
+            if r["kind"] == "hybrid":
+                continue  # non-manual months computed in the derived pass below
             own_series = values[code]
+            base_code = (r.get("by_base") or r.get("base")) if y == by_year else r.get("base")
+            base_series = values.get(base_code) if base_code else None
             if y == by_year:
-                cy_m, py_m = f"{cy_year}-{m[5:7]}", f"{py_year}-{m[5:7]}"
                 mode = r.get("by_mode", "cy_same")
-                if mode == "avg_py_cy":
-                    ratios = [_ratio(own_series, base_series, rm) for rm in (py_m, cy_m) if base_series.get(rm)]
+                if mode == "cy_avg_flat":
+                    values[code][m] = round(_sum_range(own_series, cy_months) / 12.0, 2)
+                    continue
+                if mode == "annual_total":
+                    ratio = _annual_ratio(own_series, base_series, cy_months)
+                elif mode == "avg_py_cy":
+                    r_py, r_cy = _annual_ratio(own_series, base_series, py_months), _annual_ratio(own_series, base_series, cy_months)
+                    ratios = [x for x in (r_py, r_cy) if x]
                     ratio = sum(ratios) / len(ratios) if ratios else 0
                 elif mode == "max_py_cy":
+                    cy_m, py_m = f"{cy_year}-{m[5:7]}", f"{py_year}-{m[5:7]}"
                     ratios = [_ratio(own_series, base_series, rm) for rm in (py_m, cy_m) if base_series.get(rm)]
                     ratio = max(ratios) if ratios else 0
-                else:
+                else:  # cy_same
+                    cy_m = f"{cy_year}-{m[5:7]}"
                     ratio = _ratio(own_series, base_series, cy_m)
+                values[code][m] = round(ratio * base_series.get(m, 0), 2)
             else:
-                ratio = _ratio(own_series, base_series, prev_month(m))
-            values[code][m] = round(ratio * base_series.get(m, 0), 2)
-        _compute_derived_month(values, m)
+                mode = r.get("fc_mode", "prev_month")
+                ytd = [x for x in cy_months if x <= prev_month(m)]
+                if mode == "ytd_avg":
+                    values[code][m] = round((_sum_range(own_series, ytd) / len(ytd)) if ytd else 0, 2)
+                elif mode == "ytd_share":
+                    b_sum = _sum_range(base_series, ytd)
+                    values[code][m] = round((base_series.get(m, 0) / b_sum * _sum_range(own_series, ytd)) if b_sum else 0, 2)
+                elif mode == "fixed_share":
+                    b_sum = _sum_range(base_series, cy_actual_months)
+                    values[code][m] = round((base_series.get(m, 0) / b_sum * _sum_range(own_series, cy_actual_months)) if b_sum else 0, 2)
+                elif mode == "avg_actual_ratio":
+                    ratios = [_ratio(own_series, base_series, am) for am in cy_actual_months if base_series.get(am)]
+                    ratio = sum(ratios) / len(ratios) if ratios else 0
+                    values[code][m] = round(ratio * base_series.get(m, 0), 2)
+                else:  # prev_month
+                    ratio = _ratio(own_series, base_series, prev_month(m))
+                    values[code][m] = round(ratio * base_series.get(m, 0), 2)
+        _compute_derived_month(values, m, yrs)
     return values
 
 
@@ -217,6 +263,7 @@ def _demo_val(code: str, month: str, base: float, spread: float) -> float:
 
 DEMO_BASE = {
     "room_nights": (450, 250), "avg_room_rate": (220, 120), "guests": (700, 400),
+    "rooms_revenue": (95000, 60000),
     "cc_desert_gate": (180, 120), "cc_pool_bar": (140, 100), "cc_room_service": (90, 60),
     "cc_minibar": (60, 40), "cc_banquet": (70, 90),
     "gt_revenue": (8000, 6000), "fnb_revenue": (60000, 40000), "fnb_other_income": (4000, 3000),

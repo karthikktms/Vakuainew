@@ -1,3 +1,9 @@
+## Update — 05-Sep-2026 (Hospitality UAT — Vaku_MHI_Testing_Part 3.docx)
+- Fixed stale Hospitality POV (was Division/Scenario) → now Entity/Line of Business/Department/Version, matching the rest of Phase A.
+- Fixed Budget Year Hospitality form showing 36 months → now correctly shows 12 months (Jan-Dec of next FY).
+- Rewrote row formulas in `epbcs_hospitality.py` (ROW_DEFS): CY Forecast uses `ytd_avg` (admin/security/S&M/HR) and `ytd_share` (rooms/f&b/heritage-village/health-club/IS&eng) modes; Budget Year uses `cy_avg_flat` and `annual_total` modes. Occupancy Rate remains a read-only CALC row.
+- Verified via `testing_agent` (iteration_31): backend 24/24 pytest passing, all 4 frontend routes (hosp1/hosp2 under revenue & opex) load correctly, correct POV/month-count/scenario badges, Seed Demo Data + spot-checked math all correct. No regressions on Capital Planning filters or Existing Employees Forecast/Budget Total column. Zero issues reported.
+
 ## Update — 05-Sep-2026 (Capital Planning — Scenario Badges)
 - Discovered the "New vs Existing" project/asset filter toggle was ALREADY fully implemented (WBS tab tabs, Assets tab tabs, Planning tab All/New/Existing buttons) — no work needed there.
 - Added the missing piece: Scenario colour badges (Actual=grey / Forecast=amber / Budget=emerald) on month column headers, matching the existing pattern already used in `BudgetGrid.jsx`. New shared `ScenarioTh` helper in `povUtils.jsx`, wired into WBS task table (CapexSection.jsx), Capital Planning grid, Assets grid, and CapEx Review grid (all in CapexAnalysis.jsx). Backend now returns `scenario_by_month` on `/epbcs/projects/list`, `/epbcs/capital-planning`, `/epbcs/assets/list`, `/epbcs/capex-review`.
@@ -145,9 +151,6 @@ Production deployment DB mismatch — production tenant is on an older legacy DB
 Preview container. BLOCKED on Emergent Support; do not attempt to fix from code.
 
 ## Backlog (not yet started)
-- P0: Material Cost BOM redesign (FG/RM row-based) — Phase C remainder
-- P0: Transportation Expense Setup redesign — Phase C remainder
-- P1: Contract forms Type/Method/Baseline Value columns — Phase C remainder
 - P1: Session security — sign out other devices on password change/reset
 - P1: Login lockout after repeated failed attempts
 - P2: Chat model badge in Planning AI header

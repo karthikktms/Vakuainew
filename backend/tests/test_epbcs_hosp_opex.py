@@ -17,7 +17,7 @@ if not base_url:
 BASE_URL = base_url.rstrip("/")
 
 ADMIN = {"email": "admin@digitrans.partners", "password": "Karthik2030$"}
-POV = {"entity": "E300", "division": "D40", "currency": "AED"}
+POV = {"entity": "E300", "line_of_business": "LOB1", "department": "DEPT1", "version": "V1"}
 
 EXPENSE_TOTAL_CODES = ["rooms_expense", "fnb_expense", "hv_rooms_expense", "hc_rooms_expense",
                        "admin_general_expense", "security_expense", "sales_marketing_expense",
@@ -33,6 +33,8 @@ EXPECTED_GROUPS = [
     ("exp_is_eng", "G. IS & Engineering Expense"),
     ("exp_total", "Total Hospitality Expense"),
 ]
+
+EXPECTED_GROUPS_FORM2 = [g for g in EXPECTED_GROUPS if g[0] != "exp_occ"]
 
 REVENUE_GROUP_KEYS = ["room", "fnb_driver", "room_rev", "fnb_rev", "hv_rev", "hc_rev", "other_rev", "total"]
 
@@ -131,9 +133,11 @@ class TestOpexHospForm1:
     def test_flat_rows_editable_all_months(self, client):
         grid = _grid(client, "opex_hosp_form1")
         rows = _rows(grid)
-        for c in ("occupancy_rooms", "available_rooms", "admin_general_expense",
-                  "security_expense", "sales_marketing_expense", "hr_expense"):
+        for c in ("occupancy_rooms", "available_rooms"):
             assert set(rows[c]["manual_months"]) == set(grid["months"]), f"{c} not editable in all months"
+        actual_months = [m for m in grid["months"] if m <= grid["actuals_through"]]
+        for c in ("admin_general_expense", "security_expense", "sales_marketing_expense", "hr_expense"):
+            assert set(rows[c]["manual_months"]) == set(actual_months), f"{c} should only be editable in actual months"
 
     def test_derived_rows_not_editable(self, client):
         rows = _rows(_grid(client, "opex_hosp_form1"))
@@ -205,8 +209,9 @@ class TestEditPersist:
 class TestOpexHospForm2:
     def test_36_months_and_same_groups(self, client):
         grid = _grid(client, "opex_hosp_form2")
-        assert len(grid["months"]) == 36, len(grid["months"])
-        assert [(g["key"], g["label"]) for g in grid["groups"]] == EXPECTED_GROUPS
+        assert len(grid["months"]) == 12, len(grid["months"])
+        assert grid["months"][0].startswith(str(grid["by_year"])), grid["months"]
+        assert [(g["key"], g["label"]) for g in grid["groups"]] == EXPECTED_GROUPS_FORM2
 
     def test_budget_year_total_positive(self, client):
         grid = _grid(client, "opex_hosp_form2")

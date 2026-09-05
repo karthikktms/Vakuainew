@@ -7,25 +7,16 @@ import React, { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { toast } from "sonner";
 import { Sparkle } from "@phosphor-icons/react";
-import { PovBar, useDims, defaultPov, dimOptions, fmtMonth, fmtNum } from "./povUtils";
+import { PovBar, useDims, fmtMonth, fmtNum, ScenarioTh } from "./povUtils";
+import { useCapexPov, capexPovFields } from "./CapexSection";
 import { ActionButton, sectionForForm } from "./WorkflowActions";
-
-const POV_KEYS = ["entity", "division", "currency"];
 
 export default function HospitalityGrid({ form }) {
   const dims = useDims();
-  const [pov, setPov] = useState(null);
+  const [pov, setPov] = useCapexPov(dims);
   const [grid, setGrid] = useState(null);
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
-  useEffect(() => {
-    if (dims && !pov) {
-      const hosp = (dims.entity || []).find((e) => e.code === "E300");
-      setPov(hosp
-        ? { entity: "E300", division: "D40", currency: (dims.currency || []).find((c) => c.code === "AED")?.code || dims.currency?.[0]?.code || "" }
-        : defaultPov(dims, POV_KEYS));
-    }
-  }, [dims]); // eslint-disable-line
 
   const load = () => {
     if (!pov) return;
@@ -77,22 +68,19 @@ export default function HospitalityGrid({ form }) {
 
   return (
     <div className="space-y-4" data-testid={`hospitality-grid-${form}`}>
-      <PovBar testid={`pov-${form}`} pov={pov} setPov={setPov} fields={[
-        { k: "entity", label: "Entity", options: dimOptions(dims, "entity") },
-        { k: "division", label: "Division", options: dimOptions(dims, "division") },
-        { k: "currency", label: "Currency", options: dimOptions(dims, "currency") },
-      ]} extra={<ActionButton section={sectionForForm(form)} pov={pov} onChanged={load} />} />
+      <PovBar testid={`pov-${form}`} pov={pov} setPov={setPov} fields={capexPovFields(dims)}
+        extra={<ActionButton section={sectionForForm(form)} pov={pov} onChanged={load} />} />
 
       {!grid ? <p className="text-sm text-slate-400">Loading grid…</p> : (
         <div className="rounded-sm border border-slate-200 bg-white shadow-sm">
           <div className="flex items-center gap-3 px-4 py-2.5 border-b border-slate-100">
             <span className="text-[11px] text-slate-500">
               {form.startsWith("opex")
-                ? "Occupancy & expense drivers shared with the revenue module — expense lines follow the same guest/cover-count/occupancy ratios."
+                ? "Occupancy & expense drivers shared with the revenue module — expense lines follow guest/cover-count/occupancy ratios."
                 : ""}
               {form === "revenue_hosp_form1" || form === "opex_hosp_form1"
-                ? " Actual months (grey) are entered directly; forecast months auto-calculate from prior-month ratios."
-                : " PY + CY history (grey/editable) drive the Budget Year via same-month ratios."}
+                ? " Actual months (grey) are entered directly; forecast months auto-calculate from each row's own driver formula."
+                : " Only Budget Year months are shown — each row derives from PY/CY actual & forecast history using its own ratio rule."}
               {saving && <span className="ml-2 text-[#0B1E3F] font-semibold">Saving…</span>}
             </span>
             <span className="ml-auto flex items-center gap-2.5">
@@ -113,9 +101,8 @@ export default function HospitalityGrid({ form }) {
                     {form.startsWith("opex") ? "Driver / Expense Line" : "Driver / Revenue Line"}
                   </th>
                   {grid.months.map((m) => (
-                    <th key={m} className={`py-2.5 px-2 text-right min-w-[80px] whitespace-nowrap sticky top-0 bg-[#F1F5F9] z-20 border-b border-slate-200 ${m <= grid.actuals_through ? "text-slate-400" : ""}`}>
-                      {fmtMonth(m)}
-                    </th>
+                    <ScenarioTh key={m} m={m} scenarioByMonth={grid.scenario_by_month} testid={`scenario-badge-${form}-${m}`}
+                      className="sticky top-0 bg-[#F1F5F9] z-20 border-b border-slate-200" />
                   ))}
                 </tr>
               </thead>

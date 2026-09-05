@@ -1102,7 +1102,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
 
     # ===== Hospitality Revenue + Expense Budgeting (Form I: CY Forecast, Form II: Budget Year) ====
     HOSP_FORMS = ("revenue_hosp_form1", "revenue_hosp_form2", "opex_hosp_form1", "opex_hosp_form2")
-    HOSP_POV_KEYS = ("entity", "division", "currency")
+    HOSP_POV_KEYS = ("entity", "line_of_business", "department", "version")
 
     def _hosp_pk(pov: dict) -> str:
         return "|".join((pov.get(k) or "") for k in HOSP_POV_KEYS)
@@ -1125,10 +1125,15 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         values = compute_hospitality(stored=stored, months=all_months,
                                      py_year=yrs["py"], cy_year=yrs["cy"], by_year=yrs["by"],
                                      actuals_through=yrs["actuals_through"])
-        display_months = cy_months if form in ("revenue_hosp_form1", "opex_hosp_form1") else all_months
+        display_months = cy_months if form in ("revenue_hosp_form1", "opex_hosp_form1") else by_months
+        scenario_by_month = ({m: ("Actual" if m <= yrs["actuals_through"] else "Forecast") for m in display_months}
+                             if form in ("revenue_hosp_form1", "opex_hosp_form1")
+                             else {m: "Budget" for m in display_months})
         domain = "expense" if form.startswith("opex_hosp") else "revenue"
         groups = []
         for g_key, g_label in HOSP_GROUP_LABELS.items():
+            if form == "opex_hosp_form2" and g_key == "exp_occ":
+                continue
             rows = []
             for r in HOSP_ROW_DEFS:
                 if r["group"] != g_key or r.get("domain", "revenue") != domain:
@@ -1139,7 +1144,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                             "values": {m: values[r["code"]].get(m, 0) for m in display_months}})
             if rows:
                 groups.append({"key": g_key, "label": g_label, "rows": rows})
-        return {"months": display_months, "actuals_through": yrs["actuals_through"],
+        return {"months": display_months, "scenario_by_month": scenario_by_month, "actuals_through": yrs["actuals_through"],
                "py_year": yrs["py"], "cy_year": yrs["cy"], "by_year": yrs["by"], "groups": groups}
 
     @api.post("/epbcs/hospitality/grid")

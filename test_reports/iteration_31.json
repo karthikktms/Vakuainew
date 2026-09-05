@@ -1,0 +1,30 @@
+{
+  "summary": "Hospitality module fix verification (Vaku UAT Part 3): POV bar restructured to Entity/LOB/Department/Version (old Division/Scenario removed), Budget Year forms restored to 12 months (was 36 - FIXED), row formulas per epbcs_hospitality.py (ytd_avg/ytd_share/fixed_share/annual_total/cy_avg_flat modes) verified via both pytest and live UI. Backend suite tests/test_epbcs_hosp_opex.py: 24/24 passing in 2.5s. Frontend E2E on preview URL: all 4 pages (/planning/opex/hosp1, /planning/opex/hosp2, /planning/revenue/hosp1, /planning/revenue/hosp2) load without console errors, correct POV bar (Entity/LOB/Dept/Version), correct month counts (12 each), correct scenario badges (CY: Jan-Jul 2026=Actual grey, Aug-Dec 2026=Forecast amber; BY: Jan-Dec 2027=Budget green). Seed Demo Data button works and populates non-zero computed values. Spot-check math verified: OPEX hosp1 admin_general_expense=ytd_avg formula produces constant 19,461 across all forecast months (correct), hosp2 admin same 19,461 flat across BY (cy_avg_flat mode correct), rooms_expense on BY varies per month via annual_total ratio × BY guests (correct), occupancy_rate CALC row computes non-zero read-only values from occupancy_rooms/available_rooms. Regression sanity: Capital Planning tab (New/Existing filter + scenario badges) and Existing Employees Forecast/Budget Total column both still render correctly, no regressions from routes/epbcs.py touch.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_epbcs_hosp_opex.py",
+    "/app/test_reports/pytest/hosp_opex.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "routes/epbcs.py is 3600+ lines - well over 700-line guideline; still recommend splitting into epbcs/dimensions.py, epbcs/grids.py, epbcs/hospitality.py, epbcs/workforce.py etc. Carried over from iteration_30 unresolved.",
+    "epbcs_hospitality.py is clean and well-organised (306 lines) with ROW_DEFS driving both compute + seed - good pattern.",
+    "Non-blocking pre-existing issue from iter 30 (MastersTab race + product-grid duplicate 40150 rows + option-in-span hydration warning) still present but out of scope for this hospitality fix."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (24/24 hosp_opex tests)", "frontend": "100% (all 4 hospitality pages + 2 regression pages verified)"},
+  "test_credentials": "admin@digitrans.partners / Karthik2030$ (from /app/memory/test_credentials.md; 2 pre-login 401s on /auth/me are expected)",
+  "seed_data_creation": "Seeded demo POV E100/LOB1/DEPT1/V1 for hospitality via UI Seed Demo Data button - creates plausible occupancy_rooms/available_rooms/expense actual values in PY+CY_actual window, allowing formula-driven forecast + BY numbers to compute. Data left in DB; harmless demo data on default POV.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Hospitality module fix is fully verified end-to-end. Run backend regression with: cd /app/backend && python -m pytest tests/test_epbcs_hosp_opex.py -q. Frontend routes for module: /planning/opex/hosp1 (CY Forecast), /planning/opex/hosp2 (Budget Year), same under /planning/revenue/. POV keys: entity, line_of_business, department, version. Seeded POV E100/LOB1/DEPT1/V1 has demo data. If retesting, remember opex_hosp_form2 shows 12 BY months (was 36 pre-fix). Formula modes live in epbcs_hospitality.py ROW_DEFS: ytd_avg (admin/security/S&M/HR forecast), ytd_share (rooms/fnb/hv/hc/is/eng forecast), cy_avg_flat (admin/security/S&M/HR BY), annual_total (rooms/fnb/hv/hc/is/eng BY).",
+  "rca_of_the_issue": "N/A - all originally reported issues (stale POV, 36-month BY grid, incorrect formulas, flat carry-forward) are resolved in this session's code. Verified both via backend pytest math assertions and live UI numerical spot-checks."
+}

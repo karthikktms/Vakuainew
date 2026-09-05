@@ -1630,7 +1630,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             {"tenant_id": tid, "pov_key": _capex_pk(body.get("pov") or {})}, {"_id": 0}).to_list(1000)
         for p in projects:
             p["is_existing"] = _project_is_existing(p, cyc["actuals_through"])
-        return {"months": cyc["budget_months"], "projects": projects, "perm": perm}
+        return {"months": cyc["budget_months"], "scenario_by_month": cyc["scenario_by_month"],
+                "projects": projects, "perm": perm}
 
     @api.post("/epbcs/projects")
     async def upsert_project(body: dict = Body(...), user: dict = Depends(get_current_user)):
@@ -1823,7 +1824,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         projects = await db.epbcs_projects.find(
             {"tenant_id": tid, "pov_key": _capex_pk(body.get("pov") or {})}, {"_id": 0}).to_list(1000)
         cats = await _asset_cats(tid)
-        return {"months": cyc["budget_months"],
+        return {"months": cyc["budget_months"], "scenario_by_month": cyc["scenario_by_month"],
                 "rows": _planning_rows(projects, cats, cyc["budget_months"], cyc["actuals_through"]),
                 "perm": perm}
 
@@ -1848,7 +1849,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         views = [_asset_view(a, cyc["budget_months"]) for a in assets]
         for a, v in zip(assets, views):
             v["is_existing"] = _asset_is_existing(a, cyc["actuals_through"])
-        return {"months": cyc["budget_months"], "assets": views, "perm": perm}
+        return {"months": cyc["budget_months"], "scenario_by_month": cyc["scenario_by_month"],
+                "assets": views, "perm": perm}
 
     @api.post("/epbcs/assets")
     async def upsert_asset(body: dict = Body(...), user: dict = Depends(get_current_user)):
@@ -1991,7 +1993,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                 "depreciation": view["depreciation"],
             })
         rows.sort(key=lambda r: (r["source"], r["code"]))
-        return {"months": window, "rows": rows}
+        return {"months": window, "scenario_by_month": cyc["scenario_by_month"], "rows": rows}
 
     @api.post("/epbcs/capex-review")
     async def capex_review(body: dict = Body(...), user: dict = Depends(get_current_user)):

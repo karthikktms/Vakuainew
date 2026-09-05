@@ -6,7 +6,7 @@ import api from "@/lib/api";
 import { Plus, Trash, PencilSimple } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Field, Input, Select, Btn } from "./common";
-import { PovBar, useDims, fmtMonth, fmtNum, ExportButton } from "./povUtils";
+import { PovBar, useDims, fmtNum, ExportButton, ScenarioTh } from "./povUtils";
 import { useCapexPov, capexPovFields } from "./CapexSection";
 import { ItemComments, useCommentCounts } from "./ItemComments";
 
@@ -59,7 +59,7 @@ export const PlanningTab = () => {
                 <th className="py-2 px-3 min-w-[110px]">Project</th><th className="py-2 px-2 min-w-[130px]">Name</th>
                 <th className="py-2 px-2">Status</th><th className="py-2 px-2">Category</th><th className="py-2 px-2">Capitalisation</th>
                 <th className="py-2 px-2 text-right">Asset Cost</th><th className="py-2 px-2">Life</th>
-                {data.months.map((m) => <th key={m} className="py-2 px-2 text-right min-w-[70px] whitespace-nowrap">{fmtMonth(m)}</th>)}
+                {data.months.map((m) => <ScenarioTh key={m} m={m} scenarioByMonth={data.scenario_by_month} testid={`scenario-badge-planning-${m}`} />)}
               </tr>
             </thead>
             <tbody>
@@ -218,7 +218,7 @@ export const AssetsTab = ({ mode }) => {
                 <th className="py-2 px-2">Cap. Start</th><th className="py-2 px-2 text-right">Units</th>
                 <th className="py-2 px-2 text-right">Rate</th><th className="py-2 px-2 text-right">Salvage</th>
                 <th className="py-2 px-2 text-right">Asset Cost</th>
-                {data.months.map((m) => <th key={m} className="py-2 px-2 text-right min-w-[70px] whitespace-nowrap">{fmtMonth(m)}</th>)}
+                {data.months.map((m) => <ScenarioTh key={m} m={m} scenarioByMonth={data.scenario_by_month} testid={`scenario-badge-assets-${m}`} />)}
                 {canEdit && isNew && <th className="w-8" />}
               </tr>
             </thead>
@@ -361,7 +361,7 @@ export const ReviewTab = () => {
                 <th className="py-2 px-2">Division</th><th className="py-2 px-2">Category</th>
                 <th className="py-2 px-2">Measure</th>
                 <th className="py-2 px-2 text-right">Total Asset Cost</th>
-                {data.months.map((m) => <th key={m} className="py-2 px-2 text-right min-w-[70px] whitespace-nowrap">{fmtMonth(m)}</th>)}
+                {data.months.map((m) => <ScenarioTh key={m} m={m} scenarioByMonth={data.scenario_by_month} testid={`scenario-badge-review-${m}`} />)}
               </tr>
             </thead>
             <tbody>

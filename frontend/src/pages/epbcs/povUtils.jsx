@@ -57,6 +57,26 @@ export const fmtNum = (v) =>
   (v === null || v === undefined || v === "") ? "—" :
     Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 });
 
+const SCENARIO_COLOR = {
+  Actual: "bg-slate-200 text-slate-600",
+  Forecast: "bg-amber-100 text-amber-700",
+  Budget: "bg-emerald-100 text-emerald-700",
+};
+
+export function ScenarioTh({ m, scenarioByMonth, testid, className = "" }) {
+  const sc = scenarioByMonth?.[m];
+  return (
+    <th className={`py-2 px-2 text-right min-w-[76px] whitespace-nowrap ${className}`}>
+      <div>{fmtMonth(m)}</div>
+      {sc && (
+        <span data-testid={testid} className={`inline-block mt-0.5 text-[8px] font-bold normal-case tracking-normal px-1 rounded ${SCENARIO_COLOR[sc] || ""}`}>
+          {sc}
+        </span>
+      )}
+    </th>
+  );
+}
+
 export function ExportButton({ report, pov }) {
   const [busy, setBusy] = useState(false);
   const download = async () => {

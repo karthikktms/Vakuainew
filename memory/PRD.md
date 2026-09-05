@@ -1,4 +1,9 @@
-## Update — 05-Sep-2026 (Phase D — Existing Employees compensation forecast column)
+## Update — 05-Sep-2026 (Capital Planning — Scenario Badges)
+- Discovered the "New vs Existing" project/asset filter toggle was ALREADY fully implemented (WBS tab tabs, Assets tab tabs, Planning tab All/New/Existing buttons) — no work needed there.
+- Added the missing piece: Scenario colour badges (Actual=grey / Forecast=amber / Budget=emerald) on month column headers, matching the existing pattern already used in `BudgetGrid.jsx`. New shared `ScenarioTh` helper in `povUtils.jsx`, wired into WBS task table (CapexSection.jsx), Capital Planning grid, Assets grid, and CapEx Review grid (all in CapexAnalysis.jsx). Backend now returns `scenario_by_month` on `/epbcs/projects/list`, `/epbcs/capital-planning`, `/epbcs/assets/list`, `/epbcs/capex-review`.
+- Verified via screenshot (badges render correctly) + full pytest regression 110/110 passing.
+
+
 - Confirmed Existing Employees POV (LOB + Dept added, Scenario removed, Version locked) was already implemented in Phase A — no changes needed there.
 - Added the missing "compensation forecast" column from UAT doc 5.2: new combined **"Forecast / Budget Total"** column on the Existing Employees grid, showing (per employee) the sum of CY-Forecast-month and Budget-Year-month compensation, both computed AFTER applying the employee's Increment % (Increment tab) and Notice Period cut-off (Attrition tab). Reused existing `_employee_month_value()` calc helper. New response fields on `/epbcs/employees/list`: `forecast_total`, `budget_total`, `forecast_months`, `budget_year_months`.
 - Verified end-to-end via curl: increment% correctly shifts only months on/after the effective date; notice period correctly zeroes months after last working date in both forecast and budget totals. Full pytest regression 110/110 still passing.

@@ -8,7 +8,7 @@ import { Plus, Trash, CaretDown, PencilSimple } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Field, Input, Select, Btn } from "./common";
 import { ActionButton } from "./WorkflowActions";
-import { PovBar, useDims, dimOptions, fmtMonth, fmtNum } from "./povUtils";
+import { PovBar, useDims, dimOptions, fmtMonth, fmtNum, ScenarioTh } from "./povUtils";
 import { PlanningTab, AssetsTab, CombosTab, ReviewTab } from "./CapexAnalysis";
 import { ItemComments, useCommentCounts } from "./ItemComments";
 
@@ -162,7 +162,7 @@ const WbsTab = ({ mode }) => {
                  : "No existing (already-commenced) projects for this POV yet."}
         </p>
       ) : visibleProjects.map((p) => (
-        <ProjectCard key={p.id} project={p} months={data.months} dims={dims} canEdit={canEdit} readOnlyHeader={!isNew}
+        <ProjectCard key={p.id} project={p} months={data.months} scenarioByMonth={data.scenario_by_month} dims={dims} canEdit={canEdit} readOnlyHeader={!isNew}
           canApprove={canApprove} selected={selected.includes(p.id)} onToggleSelect={() => toggleSelect(p.id)}
           combos={combos} onChanged={load} pov={pov} commentCounts={commentCounts} />
       ))}
@@ -178,7 +178,7 @@ const WBS_STATUS_STYLE = {
 };
 const WBS_STATUS_LABEL = { approved: "Approved", on_hold: "On Hold" };
 
-const ProjectCard = ({ project, months, dims, canEdit, canApprove, selected, onToggleSelect, combos, onChanged, pov, commentCounts, readOnlyHeader }) => {
+const ProjectCard = ({ project, months, scenarioByMonth, dims, canEdit, canApprove, selected, onToggleSelect, combos, onChanged, pov, commentCounts, readOnlyHeader }) => {
   const [open, setOpen] = useState(true);
   const [taskDraft, setTaskDraft] = useState(null);
   const [projEdit, setProjEdit] = useState(null);
@@ -278,7 +278,7 @@ const ProjectCard = ({ project, months, dims, canEdit, canApprove, selected, onT
                     <th className="py-2 px-2">Supplier</th><th className="py-2 px-2">Start</th><th className="py-2 px-2">End</th>
                     <th className="py-2 px-2">Category</th><th className="py-2 px-2">Life</th><th className="py-2 px-2">Ccy</th>
                     <th className="py-2 px-2">Spread</th><th className="py-2 px-2 text-right">Budget</th>
-                    {months.map((m) => <th key={m} className="py-2 px-2 text-right min-w-[70px] whitespace-nowrap">{fmtMonth(m)}</th>)}
+                    {months.map((m) => <ScenarioTh key={m} m={m} scenarioByMonth={scenarioByMonth} testid={`scenario-badge-wbs-${m}`} />)}
                     {canEdit && <th className="w-8" />}
                   </tr>
                 </thead>

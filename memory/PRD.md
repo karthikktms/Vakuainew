@@ -1,4 +1,10 @@
-## Update — 04-Sep-2026 (Phase C remainder — Material BOM, Transportation Setup, Contract Method/Baseline, Product Revenue)
+## Update — 05-Sep-2026 (Phase D — Existing Employees compensation forecast column)
+- Confirmed Existing Employees POV (LOB + Dept added, Scenario removed, Version locked) was already implemented in Phase A — no changes needed there.
+- Added the missing "compensation forecast" column from UAT doc 5.2: new combined **"Forecast / Budget Total"** column on the Existing Employees grid, showing (per employee) the sum of CY-Forecast-month and Budget-Year-month compensation, both computed AFTER applying the employee's Increment % (Increment tab) and Notice Period cut-off (Attrition tab). Reused existing `_employee_month_value()` calc helper. New response fields on `/epbcs/employees/list`: `forecast_total`, `budget_total`, `forecast_months`, `budget_year_months`.
+- Verified end-to-end via curl: increment% correctly shifts only months on/after the effective date; notice period correctly zeroes months after last working date in both forecast and budget totals. Full pytest regression 110/110 still passing.
+- Note: found (but did not touch, out of scope) 5 stale orphaned demo employees (EMP001-005) from a pre-Phase-A seed still in the DB under the old entity|division|scenario|version pov_key — harmless, invisible to current UI since POV shape changed; the "Seed demo workforce" button on the Existing Employees screen creates fresh, correctly-keyed demo data for whatever POV is selected.
+
+
 Completed the Phase C items that were previously flagged NOT DONE in this file:
 - **Product master**: now requires Type (FG/RM) + Account Mapping (cascading LOV filtered by type: FG→Revenue accounts, RM→Expense accounts). Optional `unit` attribute restored.
 - **Material BOM Master**: redesigned frontend from matrix grid to row-based UI (Add BOM / Add RM buttons), driven by Product master instead of the old Driver master (backend already supported this).

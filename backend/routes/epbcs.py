@@ -2113,8 +2113,16 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         cyc = await _cycle(tid)
         wf = await _workforce_data(tid, _capex_pk(body.get("pov") or {}), cyc["budget_months"],
                                    cyc["budget_months"][0][:4])
-        return {"months": cyc["budget_months"], "salary_accounts": wf["salary_accounts"],
-                "employees": wf["employees"], "perm": perm}
+        fc_months = [m for m in cyc["months"] if cyc["scenario_by_month"].get(m) == "Forecast"]
+        bud_months = [m for m in cyc["months"] if cyc["scenario_by_month"].get(m) == "Budget"]
+        for e in wf["employees"]:
+            monthly = e.get("monthly", {})
+            e["forecast_total"] = round(sum(
+                _employee_month_value(e, float(v or 0), m) for v in monthly.values() for m in fc_months), 2)
+            e["budget_total"] = round(sum(
+                _employee_month_value(e, float(v or 0), m) for v in monthly.values() for m in bud_months), 2)
+        return {"months": cyc["budget_months"], "forecast_months": fc_months, "budget_year_months": bud_months,
+                "salary_accounts": wf["salary_accounts"], "employees": wf["employees"], "perm": perm}
 
     @api.post("/epbcs/employees")
     async def upsert_employee(body: dict = Body(...), user: dict = Depends(get_current_user)):

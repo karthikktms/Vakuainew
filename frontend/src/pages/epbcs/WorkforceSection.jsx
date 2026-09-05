@@ -280,10 +280,14 @@ const ExistingTab = () => {
           </button>
         )}
       </div>
+      <p className="text-[11px] text-slate-500">
+        "Forecast / Budget Total" is calculated after applying each employee's Increment % (from the
+        Increment tab) and Notice Period cut-off (from the Attrition tab) — CY Forecast total on top,
+        Budget Year total below.
+      </p>
       {draft && data && (
         <div className="rounded-sm border border-[#0B1E3F]/30 bg-slate-50 p-4" data-testid="employee-draft">
-          <h4 className="font-bold text-sm mb-3">{draft.id ? "Edit employee" : "Add employee"}</h4>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <h4 className="font-bold text-sm mb-3">{draft.id ? "Edit employee" : "Add employee"}</h4>          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Field label={draft.id ? "Employee Code * (locked)" : "Employee Code *"}>
               <Input data-testid="emp-code" value={draft.employee_code} disabled={!!draft.id}
                 className={draft.id ? "bg-slate-100 text-slate-500 cursor-not-allowed" : ""}
@@ -336,6 +340,7 @@ const ExistingTab = () => {
                 <th className="py-2 px-2">Grade</th><th className="py-2 px-2">Category</th>
                 {data.salary_accounts.map((a) => <th key={a.code} className="py-2 px-2 text-right min-w-[90px]">{a.name}</th>)}
                 <th className="py-2 px-2 text-right">Monthly Total</th>
+                <th className="py-2 px-2 text-right min-w-[110px]" data-testid="col-forecast-budget-total">Forecast / Budget Total</th>
                 {canEdit && <th className="w-8" />}
               </tr>
             </thead>
@@ -352,6 +357,12 @@ const ExistingTab = () => {
                     <td key={a.code} className="py-1.5 px-2 text-right">{fmtNum(e.monthly?.[a.code] || 0)}</td>
                   ))}
                   <td className="py-1.5 px-2 text-right font-bold" data-testid={`emp-total-${e.employee_code}`}>{fmtNum(e.monthly_total)}</td>
+                  <td className="py-1.5 px-2 text-right" data-testid={`emp-forecast-budget-${e.employee_code}`}>
+                    <div className="leading-tight">
+                      <div className="text-[#0B1E3F] font-semibold">FC {fmtNum(e.forecast_total)}</div>
+                      <div className="text-slate-500">BUD {fmtNum(e.budget_total)}</div>
+                    </div>
+                  </td>
                   {canEdit && (
                     <td className="py-1.5 px-2">
                       <div className="flex items-center gap-2">
@@ -370,7 +381,7 @@ const ExistingTab = () => {
                 </tr>
               ))}
               {data.employees.length === 0 && (
-                <tr><td colSpan={8 + data.salary_accounts.length} className="py-6 text-center text-slate-400">
+                <tr><td colSpan={9 + data.salary_accounts.length} className="py-6 text-center text-slate-400">
                   No employees for this POV yet.
                 </td></tr>
               )}

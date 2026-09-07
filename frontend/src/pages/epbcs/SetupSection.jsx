@@ -81,6 +81,7 @@ const MastersTab = ({ isAdmin }) => {
   const emptyDraft = { code: "", name: "", parent_code: "", attrs: {} };
   const [draft, setDraft] = useState(emptyDraft);
   const [seeding, setSeeding] = useState(false);
+  const [audit, setAudit] = useState(null);
   const cfg = DIM_CONFIG[dimType];
   const dimTypeRef = useRef(dimType);
   useEffect(() => { dimTypeRef.current = dimType; }, [dimType]);
@@ -90,18 +91,36 @@ const MastersTab = ({ isAdmin }) => {
       if (reqType === dimTypeRef.current) setItems(r.data);
     });
   };
+  const loadAudit = () => api.get("/epbcs/products/audit").then((r) => setAudit(r.data));
   useEffect(() => { setItems([]); load(); setDraft(emptyDraft); }, [dimType]); // eslint-disable-line
   useEffect(() => {
     if (dimType === "entity")
       api.get("/epbcs/dimensions?dim_type=currency").then((r) => setCurrencies(r.data));
-    if (dimType === "product")
+    if (dimType === "product") {
       api.get("/epbcs/dimensions?dim_type=account").then((r) => setAccounts(r.data));
+      loadAudit();
+    }
   }, [dimType]);
 
   const accountOptionsFor = (type) => accounts.filter((a) =>
     type === "FG" ? a.attrs?.account_type === "Revenue" : a.attrs?.account_type === "Expense");
 
   const missingRequired = cfg.attrs.some((a) => a.required && !String(draft.attrs[a.k] ?? "").trim());
+
+  const quickFix = async (issue, accountCode) => {
+    const item = items.find((it) => it.code === issue.code);
+    if (!item) return;
+    try {
+      await api.post("/epbcs/dimensions", {
+        id: item.id, dim_type: "product", code: item.code, name: item.name,
+        parent_code: item.parent_code || "", attrs: { ...(item.attrs || {}), account_mapping: accountCode },
+      });
+      toast.success(`${issue.code} re-mapped to ${accountCode}`);
+      load(); loadAudit();
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || "Could not re-map account");
+    }
+  };
 
   const save = async () => {
     try {
@@ -201,6 +220,33 @@ const MastersTab = ({ isAdmin }) => {
       )}
 
       <Card title={`${cfg.label} (${items.length})`} testid="epbcs-dim-list">
+        {dimType === "product" && audit && audit.issues.length > 0 && (
+          <div className="mb-4 rounded border border-amber-300 bg-amber-50 p-3" data-testid="product-audit-banner">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
+              Account Mapping Audit — {audit.issues.length} of {audit.checked} product(s) need attention
+            </p>
+            <p className="mt-1 text-[11px] text-amber-700">
+              These products' Total Cost/Revenue row will not appear on the budget grids until fixed.
+            </p>
+            <div className="mt-2 space-y-1.5">
+              {audit.issues.map((iss) => (
+                <div key={iss.code} className="flex flex-wrap items-center gap-2 text-[12px]"
+                  data-testid={`product-audit-issue-${iss.code}`}>
+                  <span className="font-mono font-semibold text-amber-900">{iss.code}</span>
+                  <span className="text-amber-800">{iss.name}</span>
+                  <span className="text-amber-600">— {iss.detail}</span>
+                  {isAdmin && (
+                    <Select data-testid={`product-audit-fix-${iss.code}`} className="ml-auto w-56 text-[11px]"
+                      value="" onChange={(e) => e.target.value && quickFix(iss, e.target.value)}>
+                      <option value="">— re-map to account —</option>
+                      {accountOptionsFor(iss.type).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+                    </Select>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {items.length === 0 ? (
           <p className="text-sm text-slate-400">No members yet.{isAdmin ? " Add one above or seed demo masters." : ""}</p>
         ) : (

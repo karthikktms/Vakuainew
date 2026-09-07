@@ -1,3 +1,9 @@
+## Update — 07-Sep-2026 (Product Master Audit)
+- Added `GET /api/epbcs/products/audit` — scans every Product master member and flags 3 issue types: `missing` (no account_mapping set), `broken` (mapped account no longer exists), `mismatched` (mapped account's type doesn't match FG=Revenue/RM=Expense expectation).
+- Added a warning banner on Setup & Masters > Products tab (only visible when issues exist) listing each affected product with an inline "re-map to account" dropdown for a one-click fix — no need to open the edit form. Verified end-to-end via screenshot: banner appears, quick-fix re-maps and clears the issue immediately.
+- Root-caused and fixed a real gap that could recreate this bug going forward: the Excel Masters template for Products (`epbcs_upload.py` `DIM_SHEETS["product"]`) had NO Type/Account Mapping columns at all — any bulk import/export round-trip of Products silently lost these mandatory fields. Added the missing columns + fixed the sample row.
+- Full 116-test regression suite still passing.
+
 ## Update — 07-Sep-2026 (Planning AI — Chat Model Badge)
 - User request: show which AI model is answering in the Planning chat header.
 - Added a live header badge (`AiAssistant.jsx`) showing the current model, defaulting to "Claude Sonnet 4.6" and updating to reflect whichever engine actually answered the last message (Qwen/DashScope or ALLaM/watsonx when applicable — routing already existed server-side, just wasn't surfaced).

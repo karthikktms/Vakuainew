@@ -302,6 +302,39 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             q["dim_type"] = dim_type
         return await db.epbcs_dimensions.find(q, {"_id": 0}).sort([("dim_type", 1), ("code", 1)]).to_list(5000)
 
+    @api.get("/epbcs/products/audit")
+    async def audit_products(user: dict = Depends(get_current_user)):
+        """Scan all Product masters for missing/broken account mappings so BOM/Material/Product-Revenue
+        rows never silently disappear from the budget grids."""
+        tid = _tid(user)
+        products = await db.epbcs_dimensions.find(
+            {"tenant_id": tid, "dim_type": "product"}, {"_id": 0}).sort("code", 1).to_list(2000)
+        accounts = {a["code"]: a async for a in db.epbcs_dimensions.find(
+            {"tenant_id": tid, "dim_type": "account"}, {"_id": 0})}
+        issues = []
+        for p in products:
+            mapping = str((p.get("attrs") or {}).get("account_mapping") or "").strip()
+            ptype = (p.get("attrs") or {}).get("type", "")
+            if not mapping:
+                issues.append({"code": p["code"], "name": p["name"], "type": ptype,
+                              "account_mapping": "", "issue": "missing",
+                              "detail": "No account mapped — its Total Cost/Revenue row will not appear."})
+                continue
+            acct = accounts.get(mapping)
+            if not acct:
+                issues.append({"code": p["code"], "name": p["name"], "type": ptype,
+                              "account_mapping": mapping, "issue": "broken",
+                              "detail": f"Mapped account '{mapping}' does not exist — it was likely "
+                                        "deleted or renamed. Its row will not appear."})
+                continue
+            expected = "Revenue" if ptype == "FG" else "Expense"
+            if acct.get("attrs", {}).get("account_type") != expected:
+                issues.append({"code": p["code"], "name": p["name"], "type": ptype,
+                              "account_mapping": mapping, "issue": "mismatched",
+                              "detail": f"Account '{mapping}' is {acct.get('attrs', {}).get('account_type', '?')} "
+                                        f"type, expected {expected} for a {ptype} product."})
+        return {"checked": len(products), "issues": issues}
+
     DIM_LABELS = {"entity": "Entities", "division": "Divisions",
                   "line_of_business": "Lines of Business", "department": "Departments",
                   "account": "Accounts", "currency": "Currencies", "scenario": "Scenarios",

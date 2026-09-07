@@ -1,3 +1,9 @@
+## Update — 07-Sep-2026 (Planning AI — Chat Model Badge)
+- User request: show which AI model is answering in the Planning chat header.
+- Added a live header badge (`AiAssistant.jsx`) showing the current model, defaulting to "Claude Sonnet 4.6" and updating to reflect whichever engine actually answered the last message (Qwen/DashScope or ALLaM/watsonx when applicable — routing already existed server-side, just wasn't surfaced).
+- Also fixed a related gap: the per-message model badge previously only rendered when `engine` was non-empty, so the default Claude replies never showed a badge at all — now every assistant message always shows its model.
+- Verified via screenshot: header badge shows "Claude Sonnet 4.6" before first message, flips to "Qwen (DashScope)" after a reply; per-message badge matches.
+
 ## Update — 07-Sep-2026 (Material Cost Budgeting — missing Total Cost row bug fix)
 - User reported (on the LIVE/production app, entity E001 "Barari Natural") that the RM "Total Cost" account row (Qty × Price) was missing entirely from the Material Cost Budgeting grid.
 - Root cause found in `_compute_material_grid` (`routes/epbcs.py`): the Total Cost row was silently skipped whenever a Raw Material's `account_mapping` attribute didn't resolve to an existing account (e.g. stale/legacy product data where the mapped account was deleted or renamed, or was never backfilled on that older tenant — consistent with the known Production DB Mismatch infra issue, escalated to Emergent Support separately).

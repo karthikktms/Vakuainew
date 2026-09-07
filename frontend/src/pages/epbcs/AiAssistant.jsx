@@ -13,6 +13,12 @@ const KIND_LABELS = {
   deal_create: "New trade deal", deal_update: "Deal update", movement_update: "Movement update",
 };
 
+const MODEL_LABELS = {
+  "": "Claude Sonnet 4.6", claude: "Claude Sonnet 4.6",
+  qwen: "Qwen (DashScope)", allam: "ALLaM (watsonx.ai)",
+};
+const modelLabel = (engine) => MODEL_LABELS[engine || ""] || engine;
+
 const STR = {
   en: {
     emptyTitle: "Ask me anything about your data",
@@ -120,12 +126,10 @@ const Message = ({ m, idx, base, onDecide, onListen, speech, t }) => (
             {speech.idx === idx && speech.state === "playing" ? t.stop
               : speech.idx === idx && speech.state === "loading" ? t.preparing : t.listen}
           </button>
-          {m.engine && (
-            <span data-testid={`ai-engine-badge-${idx}`}
-              className="mt-1.5 text-[9px] font-bold uppercase tracking-wider text-[#8a6d2b] border border-[#C8A24B]/50 bg-amber-50 px-1.5 py-0.5 rounded-sm">
-              {m.engine === "allam" ? "ALLaM" : m.engine === "qwen" ? "Qwen" : m.engine}
-            </span>
-          )}
+          <span data-testid={`ai-engine-badge-${idx}`}
+            className="mt-1.5 text-[9px] font-bold uppercase tracking-wider text-[#8a6d2b] border border-[#C8A24B]/50 bg-amber-50 px-1.5 py-0.5 rounded-sm">
+            {modelLabel(m.engine)}
+          </span>
         </div>
       )}
     </div>
@@ -159,6 +163,8 @@ export default function AiAssistant({ base = "/epbcs/ai", title = "Planning AI A
   };
   const [sessionId, setSessionId] = useState(() => localStorage.getItem(storageKey) || newSess());
   const bottomRef = useRef(null);
+  const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
+  const lastEngine = lastAssistant ? lastAssistant.engine : "";
 
   useEffect(() => {
     if (!open) return;
@@ -272,6 +278,10 @@ export default function AiAssistant({ base = "/epbcs/ai", title = "Planning AI A
             <div className="flex items-center gap-2">
               <Sparkle size={16} weight="fill" className="text-[#C8A24B]" />
               <span className="text-[12px] font-bold uppercase tracking-[0.15em] text-white">{isAr ? STR.ar.title : title}</span>
+              <span data-testid="ai-header-model-badge"
+                className="text-[9px] font-bold uppercase tracking-wider text-[#C8A24B] border border-[#C8A24B]/50 px-1.5 py-0.5 rounded-sm">
+                {modelLabel(lastEngine)}
+              </span>
             </div>
             <div className="flex items-center gap-1">
               <button onClick={toggleLang} data-testid="ai-lang-toggle"

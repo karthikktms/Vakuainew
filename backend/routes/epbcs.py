@@ -750,13 +750,16 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             rows.append({"code": rm_code, "name": f"{d['name']} — Price /{unit}", "row_type": "driver",
                         "unit": "amount", "derived": False,
                         "method": price_line.get("method", "manual"), **_row_cfg(price_line), "values": price_series})
-            acct = acct_by_rm_code.get(d.get("attrs", {}).get("account_mapping", ""))
-            if acct:
-                cost_series = {m: round(qty_series.get(m, 0) * price_series.get(m, 0), 2) for m in cyc["months"]}
-                rows.append({"code": acct["code"], "name": acct["name"], "row_type": "account",
-                            "derived": True, "formula": f"{rm_code}_QTY × {rm_code}", "method": "calculated",
-                            "baseline_fc": "prior_month", "increment_fc": 0,
-                            "baseline_bud": "prior_month", "increment_bud": 0, "values": cost_series})
+            mapped_code = d.get("attrs", {}).get("account_mapping", "")
+            acct = acct_by_rm_code.get(mapped_code)
+            cost_series = {m: round(qty_series.get(m, 0) * price_series.get(m, 0), 2) for m in cyc["months"]}
+            total_name = acct["name"] if acct else (
+                f"{d['name']} — Total Cost (account '{mapped_code}' not found — re-map in Product Master)"
+                if mapped_code else f"{d['name']} — Total Cost (no account mapped — set it in Product Master)")
+            rows.append({"code": acct["code"] if acct else f"{rm_code}_TOTAL", "name": total_name,
+                        "row_type": "account", "derived": True, "formula": f"{rm_code}_QTY × {rm_code}",
+                        "method": "calculated", "baseline_fc": "prior_month", "increment_fc": 0,
+                        "baseline_bud": "prior_month", "increment_bud": 0, "values": cost_series})
         return {"months": cyc["months"], "actuals_through": cyc["actuals_through"], "cy_year": cyc["cy_year"],
                "scenario_by_month": cyc["scenario_by_month"],
                "rows": rows, "has_actuals": has_actuals,

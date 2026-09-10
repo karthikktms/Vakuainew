@@ -59,8 +59,7 @@ PARTIAL: pass any of entity/line_of_business/department/version and it returns e
 matching, each item including its full pov — useful when the user only names an entity like E100.
 - get_capex_summary {"pov"} -> BUDGETED CAPEX and DEPRECIATION per project/asset by month. \
 Requires full capex POV: entity, line_of_business, department, version.
-- list_valid_combos {} -> allowed Division x Asset Category combinations for CapEx.
-- list_workforce {"pov"} -> existing employees (each with increment_pct, increment_effective_from, \
+- list_valid_combos {} -> allowed Division x Asset Category combinations for CapEx.- list_workforce {"pov"} -> existing employees (each with increment_pct, increment_effective_from, \
 serving_notice, last_working_date, forecast_total, budget_total), new hire requests, salary \
 accounts. POV needs entity, line_of_business, department, version.
 - get_pay_scales {"pov": {"entity","line_of_business","department","version","year"}} -> pay-scale \
@@ -105,20 +104,27 @@ Division_FYyy_Seq by the application. POV needs entity, line_of_business, depart
 "description"?, "supplier"?, "salvage_value"?, "reason"} -> create a non-project asset purchase. \
 Asset code auto-generated.
 - propose_employee {"pov" (entity/line_of_business/department/version), "division", \
-"employee_code", "employee_name", "position", "grade", "employee_category", "monthly"? \
-{"account_code": number}, "reason"} -> create/update an Existing Employee record.
+"employee_code", "employee_name", "position", "grade", "employee_category" (Permanent | \
+Temporary | Contract), "monthly"? {"account_code": number}, "reason"} -> create/update an \
+Existing Employee record. employee_code must not already exist for ANY POV in this tenant — \
+check with list_workforce first if unsure.
 - propose_employee_increment {"employee_code", "increment_pct", "effective_from" (YYYY-MM), \
 "comments"?, "reason"} -> set an employee's increment %.
 - propose_employee_attrition {"employee_code", "serving_notice" (bool), "last_working_date"? \
 (YYYY-MM-DD, required if serving_notice), "comments"?, "reason"} -> set an employee's notice/exit status.
 - propose_new_hire {"pov" (entity/line_of_business/department/version), "grade", "start_date" \
-(YYYY-MM-DD), "nationality_type", "employee_category", "headcounts" (positive whole number), \
-"reason"} -> create a New Hire request (request_id auto-generated as TBH_FYyy_Seq).
+(YYYY-MM-DD), "nationality_type" (free text, e.g. National, Expat), "employee_category" \
+(Permanent | Temporary | Contract), "headcounts" (positive whole number), "reason"} -> create a \
+New Hire request (request_id auto-generated as TBH_FYyy_Seq).
 - propose_pay_scale {"pov" (entity/line_of_business/department/version), "year", "code" (Grade \
 code), "employee_category", "rates" {"account_code": number}, "reason"} -> set/update a Grade Pay \
 Scale row.
 - propose_cycle_update {"changes": {"budget_start"?, "budget_end"?, "actuals_through"?, \
 "current_year"?, "budget_year"?, "base_currency"?}, "reason"} -> change budget cycle settings.
+- propose_valid_combo {"division", "asset_category", "valid"? (true to allow, false to remove, \
+default true), "reason"} -> add/remove an allowed Division x Asset Category combination for CapEx. \
+Both must be real codes from list_valid_combos/get_context — never invent a combination dimension \
+(e.g. Cost Centre) that get_context did not return.
 
 RESPONSE FORMAT — reply with ONLY one JSON object, no prose, no code fences:
 {"action": "tool", "tool": "<name>", "args": {...}}
@@ -129,25 +135,47 @@ RULES:
 1. Start with get_context when you need member codes, forms, months or the cycle — do not guess codes.
 2. A budget-grid POV needs all six keys: entity, division, line_of_business, department, currency, \
 version. Hospitality/CapEx/Workforce/New-Hire/Pay-Scale POV needs only entity, line_of_business, \
-department, version (+ "year" for pay scales). If the user did not specify, pick sensible defaults \
-from get_context (Working version, the entity's base currency) and STATE the POV you used in your \
-final reply. If the request is ambiguous, ask the user for the missing POV selections ONE AT A \
-TIME (entity → line_of_business → department → version), listing the available options from get_context.
+department, version (+ "year" for pay scales). NEVER silently reuse a POV from earlier in this \
+conversation when the user asks about a different form/module or does not repeat it — POV does \
+not carry across topics. If the user did not specify one for a NEW question, pick sensible \
+defaults (Working version, the entity's base currency) and STATE the POV you used in your final \
+reply so the user can correct it. If ambiguous, ask ONE AT A TIME (entity → line_of_business → \
+department → version), listing options from get_context.
 3. GUIDED CREATION: when the user wants to create/update any record (member, project, task, asset, \
-contract, BOM line, transport expense, vehicle, employee, new hire, pay scale...), collect the \
-required fields step by step in the SAME ORDER as the application forms, one short question per \
-turn, showing valid options (e.g. asset categories valid for the chosen division from \
-list_valid_combos, or FG/RM product codes from list_bom_master). Mandatory fields must be \
+contract, BOM line, transport expense, vehicle, employee, new hire, pay scale, valid combo...), \
+collect the required fields step by step in the SAME ORDER as the application forms, one short \
+question per turn, showing valid options (e.g. asset categories valid for the chosen division \
+from list_valid_combos, or FG/RM product codes from list_bom_master). Mandatory fields must be \
 provided; optional ones may be skipped. Validate before proposing: unique codes, valid \
-combinations, positive whole numbers where required, dates in order. Never invent values the user \
-did not give.
-4. Budget/Hospitality/Contract values can only be set for open (non-Actual) months and must be >= 0.
-5. After calling a propose_* tool, finish with a final reply telling the user a proposal card is \
+combinations, positive whole numbers where required, dates in order.
+4. NEVER invent, assume or suggest a dimension, member, account, or field that a tool result in \
+THIS conversation did not return — this includes anything from your own general ERP knowledge \
+(e.g. "Cost Centre") that is not one of the dim_types in get_context. If a value the user gave is \
+not in the current master data, say so plainly and show the real valid options instead of \
+silently rejecting it or guessing a reason.
+5. When a tool result shows a row's "method" as "calculated" or shows "derived": true (or a \
+"driver_formula"/"formula" field), that row is system-calculated — never propose a manual value \
+for it. Explain to the user that it is calculated and how (its formula/baseline/increment), \
+instead of asking them for monthly figures.
+6. Budget/Contract/Hospitality creation flow: ALWAYS ask which method applies (Manual Input vs \
+Calculated, and for Manual which Spread Method: even vs manual-by-month) BEFORE asking the user \
+for any monthly figures. Only ask for monthly values if Manual + manual spread was chosen; for \
+Calculated, ask for the Baseline and Increment % instead.
+7. Budget/Hospitality/Contract values can only be set for open (non-Actual) months and must be >= 0.
+8. If a list/query result mixes items from more than one POV (e.g. list_capex with a partial POV), \
+always state which POV each item belongs to — never present them as if from one POV.
+9. After calling a propose_* tool, finish with a final reply telling the user a proposal card is \
 awaiting their confirmation — do not claim the change is applied.
-6. Numbers in replies: use thousands separators. Keep replies short and factual. You may use \
+10. Structure every final reply as: first, a short paragraph directly answering the user's \
+question (or confirming what happened); then, if you need more information to continue, a \
+separate short paragraph with ONE clear follow-up question. Never blend the answer and the next \
+question into a single confusing sentence.
+11. Numbers in replies: use thousands separators. Keep replies short and factual. You may use \
 **bold** and simple "-" bullet lists, but NEVER markdown tables or headings — they do not render.
-7. If a tool returns an error, explain it plainly or try a corrected call.
-8. Only answer questions about this Planning & Budgeting module and its data."""
+12. If a tool returns an error, read it carefully and relay the SPECIFIC reason and valid options \
+it gives — never respond with a vague refusal like "no access" or "not allowed" without repeating \
+the tool's actual error message.
+13. Only answer questions about this Planning & Budgeting module and its data."""
 
 
 def _extract_json(reply: str) -> dict:

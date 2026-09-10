@@ -50,7 +50,7 @@ const STR = {
     speechFail: "تعذّر توليد الصوت",
     transcribeFail: "فشل تحويل الكلام إلى نص — حاول مرة أخرى",
     placeholder: "اسأل عن بياناتك — الموازنات، المشاريع، الصفقات…",
-    hint: "«ما إجمالي الإيرادات المدرجة في الموازنة؟» · «اعرض مراكز التكلفة» — التحديثات تنتظر تأكيدك دائمًا.",
+    hint: "«ما إجمالي الإيرادات المدرجة في الموازنة؟» · «اعرض سلم الرواتب للدرجة G3» — التحديثات تنتظر تأكيدك دائمًا.",
     title: "المساعد الذكي",
   },
 };
@@ -139,7 +139,7 @@ const Message = ({ m, idx, base, onDecide, onListen, speech, t }) => (
 export default function AiAssistant({ base = "/epbcs/ai", title = "Planning AI Assistant",
   fabLabel = "Planning AI", storageKey = "epbcs_ai_session",
   placeholder = "Ask about masters, budgets, CapEx, workforce…",
-  hint = "“What is total budgeted revenue?” · “List all cost centres” · “Set account 40100 to 50,000 in Jan 2027” — updates always wait for your confirmation." }) {
+  hint = "“What is total budgeted revenue?” · “Show pay scale for Grade G3” · “Set account 40100 to 50,000 in Jan 2027” — updates always wait for your confirmation." }) {
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");

@@ -429,7 +429,7 @@ class TestContractMethodBaseline:
         months = data["months"]
 
         manual = requests.post(f"{API}/epbcs/contracts", headers=h, json={
-            "form": form, "pov": cpov, "contract_number": "TEST_C_MANUAL",
+            "form": form, "pov": cpov, "division": POV["division"], "contract_number": "TEST_C_MANUAL",
             "description": "TEST manual", "supplier": "TEST",
             "start_date": f"{months[0]}-01", "end_date": f"{months[2]}-28",
             "currency": POV["currency"], "method": "manual",
@@ -437,7 +437,7 @@ class TestContractMethodBaseline:
         assert manual.status_code == 200, manual.text[:400]
         m_doc = manual.json()
         calc = requests.post(f"{API}/epbcs/contracts", headers=h, json={
-            "form": form, "pov": cpov, "contract_number": "TEST_C_CALC",
+            "form": form, "pov": cpov, "division": POV["division"], "contract_number": "TEST_C_CALC",
             "description": "TEST calculated", "supplier": "TEST",
             "start_date": f"{months[0]}-01", "end_date": f"{months[-1]}-28",
             "currency": POV["currency"], "method": "calculated",

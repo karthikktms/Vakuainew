@@ -1049,7 +1049,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                     **_calc_cfg(line))
             rows.append({"code": a["code"], "name": a["name"], "row_type": "account",
                          "derived": bool(formula), "formula": formula,
-                         "method": line.get("method", "manual"),
+                         "method": "calculated" if formula else line.get("method", "manual"),
                          **_row_cfg(line), "values": series})
         return {"months": cyc["months"], "actuals_through": cyc["actuals_through"],
                 "cy_year": cyc["cy_year"], "scenario_by_month": cyc["scenario_by_month"], "rows": rows,
@@ -1080,6 +1080,11 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             raise HTTPException(400, "code required")
         if form == "revenue_product" and not (code.endswith("_QTY") or code.endswith("_PRICE")):
             raise HTTPException(400, "This row is calculated (Qty × Price) and cannot be edited directly")
+        if form.endswith("_driver"):
+            acct = await db.epbcs_dimensions.find_one({"tenant_id": tid, "dim_type": "account", "code": code})
+            if acct and acct.get("attrs", {}).get("driver_formula"):
+                raise HTTPException(
+                    400, "This row is calculated from its Driver Formula and cannot be edited directly")
         if form in ("opex_material", "opex_fuel", "opex_fleet"):
             if code.endswith("_QTY") or code.startswith("TOTAL_"):
                 raise HTTPException(400, "This row is calculated and cannot be edited directly")
@@ -1502,7 +1507,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         window = cyc["budget_months"]
         pov = body.get("pov") or {}
         await _assert_unlocked(tid, "revenue" if form.startswith("revenue") else "opex", pov, user)
-        for k, lbl in (("start_date", "Contract Start Date"), ("end_date", "End Date"),
+        for k, lbl in (("division", "Division"), ("contract_number", "Contract Number"),
+                       ("start_date", "Contract Start Date"), ("end_date", "End Date"),
                        ("currency", "Currency")):
             if not str(body.get(k) or "").strip():
                 raise HTTPException(400, f"{lbl} is mandatory")
@@ -2184,10 +2190,14 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                 raise HTTPException(400, f"{lbl} is mandatory")
         if not body.get("id"):
             dup = await db.epbcs_employees.find_one(
-                {"tenant_id": tid, "employee_code": emp_code}, {"_id": 1})
+                {"tenant_id": tid, "employee_code": emp_code}, {"_id": 0})
             if dup:
+                dp = dup.get("pov") or {}
                 raise HTTPException(
-                    400, f"Employee code '{emp_code}' already exists — edit the existing employee instead of creating a duplicate.")
+                    400, f"Employee code '{emp_code}' already exists for {dup.get('employee_name', '')} "
+                         f"in POV [{dp.get('entity', '')}/{dp.get('line_of_business', '')}/"
+                         f"{dp.get('department', '')} {dp.get('version', '')}] — edit that employee "
+                         "instead of creating a duplicate, or use a different employee_code.")
         monthly = {a: float(v or 0) for a, v in (body.get("monthly") or {}).items()}
         if any(v < 0 for v in monthly.values()):
             raise HTTPException(400, "Salary amounts must be positive numbers")
@@ -3275,6 +3285,15 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             out.setdefault(d["dim_type"], set()).add(d["code"])
         return out
 
+    def _ai_pov_error(pov: dict, codes: dict, keys) -> str:
+        for k in keys:
+            valid = codes.get(k, set())
+            if pov.get(k) not in valid:
+                opts = ", ".join(sorted(valid)[:20])
+                return (f"Unknown {k.replace('_', ' ')} '{pov.get(k)}'. "
+                        f"Valid options: {opts or 'none configured'}")
+        return ""
+
     def _compact_rows(rows: list, months: list) -> list:
         out = []
         for r in rows[:120]:
@@ -3303,6 +3322,10 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             if not acct:
                 raise HTTPException(400, f"Unknown account '{account}'")
             acct_name = acct["name"]
+            if form.endswith("_driver") and acct.get("attrs", {}).get("driver_formula"):
+                raise HTTPException(
+                    400, f"'{account}' is calculated from its Driver Formula "
+                         f"({acct['attrs']['driver_formula']}) — it cannot be set manually")
         cyc = await _cycle(tid)
         plannable = {m for m in cyc["months"] if m > cyc["actuals_through"]}
         values = {}
@@ -3553,18 +3576,25 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             if pov[k] not in codes.get(k, set()):
                 raise HTTPException(400, f"Unknown {k.replace('_', ' ')} '{pov[k]}'")
         pov["account"] = str(args.get("account") or "").strip()
-        for k, lbl in (("start_date", "Contract Start Date"), ("end_date", "End Date"),
-                       ("currency", "Currency")):
-            if not str(args.get(k) or "").strip():
+        division = str(args.get("division") or "").strip()
+        contract_number = str(args.get("contract_number") or "").strip()
+        for k, lbl, v in (("division", "Division", division), ("contract_number", "Contract Number", contract_number),
+                          ("start_date", "Contract Start Date", args.get("start_date")),
+                          ("end_date", "End Date", args.get("end_date")),
+                          ("currency", "Currency", args.get("currency"))):
+            if not str(v or "").strip():
                 raise HTTPException(400, f"{lbl} is mandatory")
+        if division not in codes.get("division", set()):
+            opts = ", ".join(sorted(codes.get("division", set()))[:20])
+            raise HTTPException(400, f"Unknown Division '{division}'. Valid options: {opts or 'none configured'}")
         method = args.get("method", "manual")
         if method not in ("manual", "calculated"):
             raise HTTPException(400, "method must be 'manual' or 'calculated'")
         if method == "manual" and float(args.get("contract_value", 0) or 0) <= 0 and not args.get("allocations"):
             raise HTTPException(400, "contract_value (for even spread) or allocations (for manual "
                                      "spread) is required for a manual-method contract")
-        clean = {"form": form, "pov": pov, "division": str(args.get("division") or ""),
-                 "contract_number": str(args.get("contract_number") or ""),
+        clean = {"form": form, "pov": pov, "division": division,
+                 "contract_number": contract_number,
                  "description": str(args.get("description") or ""),
                  "supplier": str(args.get("supplier") or ""),
                  "start_date": str(args["start_date"]), "end_date": str(args["end_date"]),
@@ -3595,6 +3625,13 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             raise HTTPException(400, f"Unknown division '{args['division']}'")
         if str(args["grade"]) not in codes.get("grade", set()):
             raise HTTPException(400, f"Unknown grade '{args['grade']}'")
+        dup = await db.epbcs_employees.find_one({"tenant_id": tid, "employee_code": code}, {"_id": 0})
+        if dup:
+            dp = dup.get("pov") or {}
+            raise HTTPException(
+                400, f"Employee code '{code}' already exists for {dup.get('employee_name', '')} in POV "
+                     f"[{dp.get('entity', '')}/{dp.get('line_of_business', '')}/{dp.get('department', '')} "
+                     f"{dp.get('version', '')}] — use a different employee_code.")
         clean = {"pov": pov, "employee_code": code, "employee_name": str(args["employee_name"]),
                  "division": str(args["division"]), "position": str(args["position"]),
                  "grade": str(args["grade"]), "employee_category": str(args["employee_category"]),
@@ -3682,6 +3719,26 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                    f"[{pov['entity']}/{pov['line_of_business']}/{pov['department']} {pov['version']}]")
         return clean, summary
 
+    async def _ai_validate_valid_combo(tid: str, args: dict) -> tuple[dict, str]:
+        codes = await _ai_dim_codes(tid)
+        division = str(args.get("division") or "").strip()
+        asset_category = str(args.get("asset_category") or "").strip()
+        if not division or not asset_category:
+            raise HTTPException(400, "division and asset_category are mandatory")
+        if division not in codes.get("division", set()):
+            opts = ", ".join(sorted(codes.get("division", set()))[:20])
+            raise HTTPException(400, f"Unknown Division '{division}'. Valid options: {opts or 'none configured'}")
+        if asset_category not in codes.get("asset_category", set()):
+            opts = ", ".join(sorted(codes.get("asset_category", set()))[:20])
+            raise HTTPException(
+                400, f"Unknown Asset Category '{asset_category}'. Valid options: {opts or 'none configured'}")
+        valid = args.get("valid", True)
+        clean = {"division": division, "asset_category": asset_category, "valid": bool(valid),
+                 "reason": str(args.get("reason") or "")}
+        action = "Allow" if valid else "Remove"
+        return clean, f"{action} the combination Division {division} x Asset Category {asset_category} for CapEx"
+
+
 
     async def _ai_tool(tid: str, user: dict, name: str, args: dict, proposals: list) -> dict:
         pov = _ai_pov(args)
@@ -3703,12 +3760,16 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             form = str(args.get("form") or "")
             custom_fns = {"revenue_product": _compute_product_grid, "opex_material": _compute_material_grid,
                          "opex_fuel": _compute_fuel_grid, "opex_fleet": _compute_fleet_grid}
+            if form not in GRID_FORMS and form not in custom_fns:
+                return {"error": f"form must be one of {list(GRID_FORMS) + list(custom_fns)}"}
+            codes = await _ai_dim_codes(tid)
+            pov_err = _ai_pov_error(pov, codes, POV_KEYS)
+            if pov_err:
+                return {"error": pov_err}
             if form in custom_fns:
                 grid = await custom_fns[form](tid, pov)
                 return {"months": grid["months"], "actuals_through": grid["actuals_through"],
                         "rows": _compact_rows(grid["rows"], grid["months"])}
-            if form not in GRID_FORMS:
-                return {"error": f"form must be one of {list(GRID_FORMS) + list(custom_fns)}"}
             grid = await _compute_grid(tid, form, pov)
             return {"months": grid["months"], "actuals_through": grid["actuals_through"],
                     "rows": _compact_rows(grid["rows"], grid["months"])}
@@ -3717,6 +3778,10 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             if form not in HOSP_FORMS:
                 return {"error": f"form must be one of {list(HOSP_FORMS)}"}
             hpov = {k: str((args.get("pov") or {}).get(k) or "").strip() for k in HOSP_POV_KEYS}
+            codes = await _ai_dim_codes(tid)
+            pov_err = _ai_pov_error(hpov, codes, HOSP_POV_KEYS)
+            if pov_err:
+                return {"error": pov_err}
             grid = await _compute_hosp_grid(tid, form, hpov)
             return {"months": grid["months"], "scenario_by_month": grid["scenario_by_month"],
                     "py_year": grid["py_year"], "cy_year": grid["cy_year"], "by_year": grid["by_year"],
@@ -3732,16 +3797,25 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                     "vehicles": vehicles["vehicles"], "fuel_types": vehicles["fuel_types"]}
         if name == "get_pay_scales":
             p = args.get("pov") or {}
-            rows = await list_pay_scales(entity=str(p.get("entity") or ""),
-                                         line_of_business=str(p.get("line_of_business") or ""),
-                                         department=str(p.get("department") or ""),
-                                         version=str(p.get("version") or ""),
+            spov = {k: str(p.get(k) or "").strip() for k in _CAPEX_POV_KEYS}
+            codes = await _ai_dim_codes(tid)
+            pov_err = _ai_pov_error(spov, codes, _CAPEX_POV_KEYS)
+            if pov_err:
+                return {"error": pov_err}
+            if not str(p.get("year") or "").strip():
+                return {"error": "year is required, e.g. the current budget cycle's year from get_context"}
+            rows = await list_pay_scales(entity=spov["entity"], line_of_business=spov["line_of_business"],
+                                         department=spov["department"], version=spov["version"],
                                          year=str(p.get("year") or ""), user=user)
             return {"pay_scales": rows}
         if name == "list_contracts":
             form = str(args.get("form") or "")
             if form not in CONTRACT_FORMS:
                 return {"error": f"form must be one of {list(CONTRACT_FORMS)}"}
+            codes = await _ai_dim_codes(tid)
+            pov_err = _ai_pov_error(pov, codes, POV_KEYS)
+            if pov_err:
+                return {"error": pov_err}
             rows = await db.epbcs_contracts.find(
                 {"tenant_id": tid, "form": form, "pov_key": _pov_key(pov)}, {"_id": 0}).to_list(300)
             return {"contracts": rows}
@@ -3775,9 +3849,9 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             combos = await db.epbcs_valid_combos.find({"tenant_id": tid}, {"_id": 0}).to_list(500)
             return {"valid_combinations": combos}
         if name == "list_workforce":
-            pk = _capex_pk(pov)
-            emp_resp = await list_employees(body={"form": "wf_existing", "pov": pov}, user=user)
-            hire_resp = await list_new_hires(body={"pov": pov}, user=user)
+            wpov = await _ai_capex_pov(tid, args)
+            emp_resp = await list_employees(body={"form": "wf_existing", "pov": wpov}, user=user)
+            hire_resp = await list_new_hires(body={"pov": wpov}, user=user)
             return {"employees": emp_resp["employees"], "salary_accounts": emp_resp["salary_accounts"],
                     "forecast_months": emp_resp["forecast_months"], "budget_year_months": emp_resp["budget_year_months"],
                     "new_hires": hire_resp["hires"]}
@@ -3795,7 +3869,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                     "propose_hospitality_update", "propose_bom_line", "propose_transport_expense",
                     "propose_vehicle", "propose_contract", "propose_employee",
                     "propose_employee_increment", "propose_employee_attrition",
-                    "propose_new_hire", "propose_pay_scale"):
+                    "propose_new_hire", "propose_pay_scale", "propose_valid_combo"):
             kind = name.replace("propose_", "")
             validate = {"budget_update": _ai_validate_budget,
                         "master_create": _ai_validate_master_create,
@@ -3812,7 +3886,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                         "employee_increment": _ai_validate_increment,
                         "employee_attrition": _ai_validate_attrition,
                         "new_hire": _ai_validate_new_hire,
-                        "pay_scale": _ai_validate_pay_scale}[kind]
+                        "pay_scale": _ai_validate_pay_scale,
+                        "valid_combo": _ai_validate_valid_combo}[kind]
             clean, summary = await validate(tid, args)
             doc = {"id": new_id(), "tenant_id": tid, "user_email": user.get("email", ""),
                    "kind": kind, "args": clean, "summary": summary, "reason": clean.get("reason", ""),
@@ -3950,6 +4025,9 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             await upsert_new_hire(body={k: v for k, v in a.items() if k != "reason"}, user=user)
         elif p["kind"] == "pay_scale":
             await upsert_pay_scale(body={k: v for k, v in a.items() if k != "reason"}, user=user)
+        elif p["kind"] == "valid_combo":
+            await toggle_combo(body={"division": a["division"], "asset_category": a["asset_category"],
+                                     "valid": a["valid"]}, user=user)
         else:
             raise HTTPException(400, "Unknown proposal kind")
         await db.epbcs_ai_proposals.update_one(

@@ -492,7 +492,7 @@ export default function HomePage() {
                  style={{ borderColor: `${NAVY}1A`, boxShadow: `0 30px 70px -20px ${NAVY}33` }}>
               <video data-testid="hero-sales-video" className="w-full aspect-video block" controls
                      playsInline preload="metadata"
-                     src="https://customer-assets-0z36b82j.emergentagent.net/job_repo-loader-54/artifacts/4a2302d74e9ac0f9_Vaku_Sales_Video.mp4">
+                     src="/vaku-sales-video.mp4">
               </video>
             </div>
           </div>

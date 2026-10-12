@@ -488,13 +488,7 @@ export default function HomePage() {
           </motion.div>
 
           <div className="lg:col-span-5">
-            <div className="relative rounded-[28px] overflow-hidden shadow-2xl border bg-black"
-                 style={{ borderColor: `${NAVY}1A`, boxShadow: `0 30px 70px -20px ${NAVY}33` }}>
-              <video data-testid="hero-sales-video" className="w-full aspect-video block" controls
-                     playsInline preload="metadata"
-                     src="/vaku-sales-video.mp4">
-              </video>
-            </div>
+            <HeroNetwork />
           </div>
         </div>
       </section>

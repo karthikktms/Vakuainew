@@ -1,3 +1,9 @@
+## Update — 19-Oct-2026 (Homepage — Celonis-style "Enterprise AI" pillars section)
+- Added a new dark section right after the hero (`enterprise-ai-pillars-section`) listing the 4 Celonis-style process pillars (Supply Chain, Enterprise IT Modernization, Finance and Shared Services, Process Excellence) in a minimal list with thin dividers, matching the reference screenshot's aesthetic.
+- Honesty guard: only "Finance and Shared Services" is tagged "Live in Vaku today" (gold pill, bold white text) since that's the only pillar Vaku actually has built; the other 3 are dimmed gray with an explicit "On the roadmap" tag — framed as aspirational positioning only, per user confirmation, not a false capability claim.
+- Hero headline/copy ("AI Super Agent for Finance and Accounting Teams") was left unchanged per user's choice to keep finance as the lead/hero story; this is purely an additional secondary section, scoped to the homepage only (no nav/Solutions changes).
+- Verified via screenshot on desktop (1920x800) and mobile (390x844) — renders cleanly, no real horizontal overflow introduced (flagged elements are pre-existing clipped decorative blur orbs + the integrations marquee's intentional horizontal scroll).
+
 ## Update — 19-Oct-2026 (Marketing Site — Industry-Prefilled Demo Form)
 - The Book-a-Demo modal now has a visible, editable "Industry" dropdown (`modal-demo-industry`). When opened from an industry deep page's CTA (`source="solutions-<id>"`), `MarketingLayout.jsx` derives the industry id from the source and the dropdown auto-selects it; opened from any generic CTA (nav, hero, footer, Solutions/Use Cases/Products pages) it defaults to "Not sure / Other".
 - New shared `/app/frontend/src/lib/industries.js` (`INDUSTRY_LABELS`/`INDUSTRY_IDS`) avoids a 3rd duplicate of the industry list.

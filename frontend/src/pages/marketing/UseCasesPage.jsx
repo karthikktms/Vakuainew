@@ -49,6 +49,16 @@ export default function UseCasesPage() {
   const { openDemo } = useMarketing();
   const [open, setOpen] = React.useState("close");
 
+  React.useEffect(() => {
+    const id = window.location.hash.replace("#", "");
+    if (id && DOMAINS.some((d) => d.id === id)) {
+      setOpen(id);
+      setTimeout(() => {
+        document.querySelector(`[data-testid="uc-panel-${id}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 300);
+    }
+  }, []);
+
   return (
     <>
       <EditorialHero

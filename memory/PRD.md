@@ -1,3 +1,10 @@
+## Update — 19-Oct-2026 (Marketing Site — Solutions Mega-Menu + Insights Page, Celonis-inspired)
+- Added a "Solutions" mega-menu to the main nav (hover dropdown, desktop; expandable section, mobile) with two columns: By Function (5 items deep-linking into existing `/use-cases#id` accordion panels — Close & Controllership, AP, AR, Treasury & FP&A, Tax & Compliance) and By Industry (5 new items linking to a new `/solutions` page — Banking & Financial Services, Manufacturing & Distribution, Retail & Consumer, Healthcare & Life Sciences, Technology & Professional Services).
+- New `/solutions` page: By Function recap cards + 5 By-Industry sections, each with a problem blurb + "How Vaku helps" (anchored by id for direct deep-linking from the mega-menu).
+- New `/insights` page (Celonis "Insights" equivalent): 5 original, genuinely useful Vaku-authored articles on AI in finance (month-end close, AP matching, rolling forecasts, human-in-the-loop design, vendor buyer's guide) — accordion layout matching the existing Use Cases page pattern. No fabricated third-party analyst citations/awards — content is clearly Vaku's own perspective.
+- Added hash-based deep-link support to `UseCasesPage.jsx` (reads `window.location.hash` on mount, opens + scrolls to the right domain panel) so the mega-menu's By Function links work correctly.
+- Verified via screenshot on desktop (1920x800) and mobile (390x844): mega-menu, deep-links (both `/use-cases#p2p` and `/solutions#manufacturing`), Insights accordion toggle, and mobile nav all working with no real layout overflow.
+
 ## Update — 19-Oct-2026 (Marketing Site — WhatsApp AI Chat Widget)
 - Added a floating "Chat with Vaku AI" WhatsApp widget (bottom-right, all marketing pages) that opens a pre-filled WhatsApp chat with the sales number via a `wa.me` link.
 - The phone number is never rendered as visible text anywhere in the UI — it only exists inside the click-target href, confirmed via screenshot + page-text check (number not present in rendered body text).

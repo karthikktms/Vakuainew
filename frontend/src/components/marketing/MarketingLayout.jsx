@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { List, X, WhatsappLogo } from "@phosphor-icons/react";
+import { List, X, WhatsappLogo, CaretDown } from "@phosphor-icons/react";
 import DemoModal from "@/components/marketing/DemoModal";
 
 const MarketingCtx = createContext(null);
@@ -37,7 +37,76 @@ const NAV = [
   { to: "/products", label: "Products", testid: "nav-products" },
   { to: "/use-cases", label: "Use Cases", testid: "nav-use-cases" },
   { to: "/partners", label: "Partners", testid: "nav-partners" },
+  { to: "/insights", label: "Insights", testid: "nav-insights" },
 ];
+
+const SOLUTIONS_MENU = {
+  function: [
+    { to: "/use-cases#close", label: "Close & Controllership" },
+    { to: "/use-cases#p2p", label: "Accounts Payable" },
+    { to: "/use-cases#o2c", label: "Accounts Receivable" },
+    { to: "/use-cases#treasury", label: "Treasury & FP&A" },
+    { to: "/use-cases#tax", label: "Tax & Compliance" },
+  ],
+  industry: [
+    { to: "/solutions#banking", label: "Banking & Financial Services" },
+    { to: "/solutions#manufacturing", label: "Manufacturing & Distribution" },
+    { to: "/solutions#retail", label: "Retail & Consumer" },
+    { to: "/solutions#healthcare", label: "Healthcare & Life Sciences" },
+    { to: "/solutions#tech", label: "Technology & Professional Services" },
+  ],
+};
+
+const SolutionsMenu = ({ onNavigate }) => {
+  const [open, setOpen] = useState(false);
+  let closeTimer;
+  const scheduleClose = () => { closeTimer = setTimeout(() => setOpen(false), 150); };
+  const cancelClose = () => clearTimeout(closeTimer);
+
+  return (
+    <div className="relative" onMouseEnter={() => { cancelClose(); setOpen(true); }} onMouseLeave={scheduleClose}>
+      <button data-testid="nav-solutions"
+        className={`text-sm font-medium transition-colors flex items-center gap-1.5 ${open ? "text-[#C8A24B]" : "text-[#0B1E3F]/75 hover:text-[#C8A24B]"}`}>
+        Solutions <CaretDown size={12} weight="bold" className={`transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="absolute left-1/2 -translate-x-1/2 top-full pt-4 w-[520px] z-50" data-testid="nav-solutions-menu">
+          <div className="rounded-2xl bg-white p-6 grid grid-cols-2 gap-6 shadow-2xl border"
+               style={{ borderColor: `${NAVY}15`, boxShadow: "0 24px 60px -16px rgba(11,30,63,0.25)" }}>
+            <div>
+              <div className="text-[10px] font-mono uppercase tracking-[0.2em] font-semibold mb-3" style={{ color: GOLD }}>By Function</div>
+              <div className="space-y-2.5">
+                {SOLUTIONS_MENU.function.map((it) => (
+                  <Link key={it.to} to={it.to} onClick={onNavigate}
+                    className="block text-sm font-medium hover:text-[#C8A24B] transition-colors" style={{ color: `${NAVY}CC` }}>
+                    {it.label}
+                  </Link>
+                ))}
+                <Link to="/use-cases" onClick={onNavigate} className="block text-xs font-semibold pt-1" style={{ color: GREEN }}>
+                  All functions →
+                </Link>
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-mono uppercase tracking-[0.2em] font-semibold mb-3" style={{ color: GOLD }}>By Industry</div>
+              <div className="space-y-2.5">
+                {SOLUTIONS_MENU.industry.map((it) => (
+                  <Link key={it.to} to={it.to} onClick={onNavigate}
+                    className="block text-sm font-medium hover:text-[#C8A24B] transition-colors" style={{ color: `${NAVY}CC` }}>
+                    {it.label}
+                  </Link>
+                ))}
+                <Link to="/solutions" onClick={onNavigate} className="block text-xs font-semibold pt-1" style={{ color: GREEN }}>
+                  All industries →
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
 export default function MarketingLayout({ children }) {
   const [demoOpen, setDemoOpen] = useState(false);
@@ -70,7 +139,15 @@ export default function MarketingLayout({ children }) {
             </Link>
 
             <nav className="hidden md:flex items-center gap-8">
-              {NAV.map((n) => (
+              {NAV.slice(0, 2).map((n) => (
+                <NavLink key={n.to} to={n.to} end={n.to === "/"} data-testid={n.testid}
+                  className={({ isActive }) =>
+                    `text-sm font-medium transition-colors ${isActive ? "text-[#C8A24B]" : "text-[#0B1E3F]/75 hover:text-[#C8A24B]"}`}>
+                  {n.label}
+                </NavLink>
+              ))}
+              <SolutionsMenu />
+              {NAV.slice(2).map((n) => (
                 <NavLink key={n.to} to={n.to} end={n.to === "/"} data-testid={n.testid}
                   className={({ isActive }) =>
                     `text-sm font-medium transition-colors ${isActive ? "text-[#C8A24B]" : "text-[#0B1E3F]/75 hover:text-[#C8A24B]"}`}>
@@ -103,7 +180,23 @@ export default function MarketingLayout({ children }) {
           {mobileOpen && (
             <div className="md:hidden border-t bg-white px-6 py-4 space-y-3"
                  style={{ borderColor: `${NAVY}10` }}>
-              {NAV.map((n) => (
+              {NAV.slice(0, 2).map((n) => (
+                <NavLink key={n.to} to={n.to} end={n.to === "/"} onClick={() => setMobileOpen(false)}
+                  className="block text-sm font-medium hover:text-[#C8A24B]"
+                  style={{ color: `${NAVY}D9` }} data-testid={`m-${n.testid}`}>{n.label}</NavLink>
+              ))}
+              <div className="pt-1">
+                <div className="text-[10px] font-mono uppercase tracking-[0.2em] font-semibold mb-2" style={{ color: GOLD }}>Solutions</div>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-2 pl-1">
+                  {[...SOLUTIONS_MENU.function, ...SOLUTIONS_MENU.industry].map((it) => (
+                    <Link key={it.to} to={it.to} onClick={() => setMobileOpen(false)}
+                      className="block text-xs font-medium hover:text-[#C8A24B]" style={{ color: `${NAVY}B3` }}>
+                      {it.label}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+              {NAV.slice(2).map((n) => (
                 <NavLink key={n.to} to={n.to} end={n.to === "/"} onClick={() => setMobileOpen(false)}
                   className="block text-sm font-medium hover:text-[#C8A24B]"
                   style={{ color: `${NAVY}D9` }} data-testid={`m-${n.testid}`}>{n.label}</NavLink>
@@ -126,7 +219,9 @@ export default function MarketingLayout({ children }) {
                 <div className="text-[10px] font-mono uppercase tracking-[0.2em] mb-4" style={{ color: GOLD }}>Product</div>
                 <ul className="space-y-2 text-sm text-white/80">
                   <li><Link to="/products" className="hover:text-white">Products</Link></li>
+                  <li><Link to="/solutions" className="hover:text-white">Solutions</Link></li>
                   <li><Link to="/use-cases" className="hover:text-white">Use Cases</Link></li>
+                  <li><Link to="/insights" className="hover:text-white">Insights</Link></li>
                   <li><Link to="/partners" className="hover:text-white">Partners</Link></li>
                   <li><Link to="/login" className="hover:text-white">Login</Link></li>
                 </ul>

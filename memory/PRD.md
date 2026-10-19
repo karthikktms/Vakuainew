@@ -1,3 +1,7 @@
+## Update — 19-Oct-2026 (Homepage — Enterprise-application-centric hero subheading)
+- Hero subheading rewritten from "...across every team — starting with Controllership, FP&A, AP, AR, Tax, and Treasury. Plugs directly into your ERP." to "One AI layer embedded across your enterprise applications — ERP, EPM, and HCM — replacing point solutions, starting with Controllership, FP&A, AP, AR, Tax, and Treasury." Leads with the enterprise-application systems (ERP/EPM/HCM) rather than finance function names, per user request.
+- Verified via screenshot on desktop (1920x800) and mobile (390x844) — renders cleanly, no overflow.
+
 ## Update — 19-Oct-2026 (Homepage — Broadened hero headline + removed roadmap tags)
 - Hero H1 changed from "AI Super Agent for Finance and Accounting Teams" to "AI Super Agent for Your Entire Business" — no longer limited to finance framing, per user request. Subheading adjusted to "...starting with Controllership, FP&A, AP, AR, Tax, and Treasury" so the specific finance functions read as a starting point rather than a hard limit.
 - Enterprise AI pillars section (added earlier same day) simplified: removed the "Live in Vaku today" / "On the roadmap" tags entirely per user follow-up request — now a plain, unified Celonis-style list (Supply Chain, Enterprise IT Modernization, Finance and Shared Services, Process Excellence) with no live/roadmap distinction, matching the original reference image exactly.

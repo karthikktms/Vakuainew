@@ -466,13 +466,16 @@ export default function HomePage() {
             <motion.p variants={fadeUp}
               className="mt-8 text-lg sm:text-xl leading-relaxed font-light max-w-2xl"
               style={{ color: `${NAVY}B3` }}>
-              One AI replacing point solutions across every team — starting with{" "}
+              One AI layer embedded across your enterprise applications —{" "}
+              <span style={{ color: NAVY, fontWeight: 500 }}>ERP</span>,{" "}
+              <span style={{ color: NAVY, fontWeight: 500 }}>EPM</span>, and{" "}
+              <span style={{ color: NAVY, fontWeight: 500 }}>HCM</span> — replacing point solutions, starting with{" "}
               <span style={{ color: NAVY, fontWeight: 500 }}>Controllership</span>,{" "}
               <span style={{ color: NAVY, fontWeight: 500 }}>FP&amp;A</span>,{" "}
               <span style={{ color: NAVY, fontWeight: 500 }}>AP</span>,{" "}
               <span style={{ color: NAVY, fontWeight: 500 }}>AR</span>,{" "}
               <span style={{ color: NAVY, fontWeight: 500 }}>Tax</span>, and{" "}
-              <span style={{ color: NAVY, fontWeight: 500 }}>Treasury</span>. Plugs directly into your ERP.
+              <span style={{ color: NAVY, fontWeight: 500 }}>Treasury</span>.
             </motion.p>
             <motion.div variants={fadeUp} className="mt-10 flex flex-wrap gap-3">
               <button onClick={openDemo} data-testid="hero-book-demo"

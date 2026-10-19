@@ -49,11 +49,11 @@ const SOLUTIONS_MENU = {
     { to: "/use-cases#tax", label: "Tax & Compliance" },
   ],
   industry: [
-    { to: "/solutions#banking", label: "Banking & Financial Services" },
-    { to: "/solutions#manufacturing", label: "Manufacturing & Distribution" },
-    { to: "/solutions#retail", label: "Retail & Consumer" },
-    { to: "/solutions#healthcare", label: "Healthcare & Life Sciences" },
-    { to: "/solutions#tech", label: "Technology & Professional Services" },
+    { to: "/solutions/banking", label: "Banking & Financial Services" },
+    { to: "/solutions/manufacturing", label: "Manufacturing & Distribution" },
+    { to: "/solutions/retail", label: "Retail & Consumer" },
+    { to: "/solutions/healthcare", label: "Healthcare & Life Sciences" },
+    { to: "/solutions/tech", label: "Technology & Professional Services" },
   ],
 };
 

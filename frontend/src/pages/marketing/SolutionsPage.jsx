@@ -71,27 +71,26 @@ export default function SolutionsPage() {
       <section className="py-20 sm:py-28 bg-white">
         <div className="max-w-7xl mx-auto px-6 lg:px-8">
           <SectionHeader eyebrow="By industry" title="Finance AI that fits" italic="your sector." />
-          <div className="space-y-6">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {INDUSTRIES.map((ind, i) => {
               const Icon = ind.icon;
               return (
                 <Reveal key={ind.id} delay={i * 0.05}>
-                  <div id={ind.id} data-testid={`solutions-industry-${ind.id}`}
-                       className="grid md:grid-cols-[auto_1fr] gap-6 md:gap-10 items-start rounded-2xl p-8 scroll-mt-28"
-                       style={{ border: `1px solid ${NAVY}15`, boxShadow: "0 6px 18px rgba(11,30,63,0.05)" }}>
-                    <div className="w-14 h-14 rounded-xl flex items-center justify-center shrink-0"
-                         style={{ background: `${GOLD}1A` }}>
-                      <Icon size={26} weight="duotone" style={{ color: GOLD }} />
-                    </div>
-                    <div>
-                      <h3 className="font-serif text-2xl font-light tracking-tight" style={{ color: NAVY }}>{ind.label}</h3>
-                      <p className="mt-3 text-sm sm:text-base font-light leading-relaxed" style={{ color: `${NAVY}99` }}>{ind.blurb}</p>
-                      <p className="mt-3 text-sm sm:text-base font-light leading-relaxed">
-                        <span className="font-semibold" style={{ color: GREEN }}>How Vaku helps — </span>
-                        <span style={{ color: `${NAVY}CC` }}>{ind.how}</span>
-                      </p>
-                    </div>
-                  </div>
+                  <Link to={`/solutions/${ind.id}`} data-testid={`solutions-industry-${ind.id}`}>
+                    <GlassCard className="h-full group">
+                      <div className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0 mb-4"
+                           style={{ background: `${GOLD}1A` }}>
+                        <Icon size={22} weight="duotone" style={{ color: GOLD }} />
+                      </div>
+                      <div className="font-serif text-xl font-light tracking-tight group-hover:text-[#C8A24B] transition-colors" style={{ color: NAVY }}>
+                        {ind.label}
+                      </div>
+                      <p className="mt-3 text-sm font-light leading-relaxed" style={{ color: `${NAVY}99` }}>{ind.blurb}</p>
+                      <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold" style={{ color: GOLD }}>
+                        Explore solution <ArrowRight size={14} />
+                      </div>
+                    </GlassCard>
+                  </Link>
                 </Reveal>
               );
             })}

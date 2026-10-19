@@ -1,3 +1,7 @@
+## Update — 19-Oct-2026 (Marketing Site — Industry Deep Pages: Customer Story cards)
+- Added a "Customer Story" card to each of the 5 industry deep pages (`data-testid=industry-customer-story`): anonymized profile badge (e.g. "Regional bank · multi-branch footprint") + a short narrative of the problem + a qualitative-only outcome (no fake quotes, no fabricated numbers, per explicit user choice) + a small italic disclaimer ("Illustrative example based on common patterns Vaku solves for in this industry.") for credibility/transparency.
+- Placed between the stat tiles and the tailored demo CTA on each page. Verified via screenshot on desktop (1920x800, banking) and mobile (390x844, healthcare) — no overflow, renders cleanly.
+
 ## Update — 19-Oct-2026 (Marketing Site — Industry Deep Pages)
 - Each of the 5 industries on `/solutions` now has its own dedicated full page at `/solutions/:industryId` (banking, manufacturing, retail, healthcare, tech) instead of a shared anchored section on one page. New `IndustryPage.jsx` + `INDUSTRY_DATA` map (hero, "The Challenge" problem paragraph, 4 "How Vaku helps" capability cards, 3 stat tiles, tailored "Book a Demo for <Industry>" CTA, "Other industries" crosslink chips).
 - `SolutionsPage.jsx` "By Industry" section converted from a long anchored scroll section into a clickable card grid (`solutions-industry-<id>`) linking to the new dedicated routes.

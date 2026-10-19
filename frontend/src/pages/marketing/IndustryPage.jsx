@@ -1,6 +1,6 @@
 import React from "react";
 import { useParams, Link, Navigate } from "react-router-dom";
-import { ArrowRight, Bank, Factory, Storefront, Heartbeat, Lightbulb, Check } from "@phosphor-icons/react";
+import { ArrowRight, Bank, Factory, Storefront, Heartbeat, Lightbulb, Check, Buildings } from "@phosphor-icons/react";
 import { useMarketing } from "@/components/marketing/MarketingLayout";
 import {
   NAVY, GOLD, GREEN, Reveal, Overline, EditorialHero,
@@ -20,6 +20,11 @@ export const INDUSTRY_DATA = {
     ],
     stats: [["2x", "Faster regulatory close"], ["90%+", "Recs auto-matched"], ["0", "Untraceable entries"]],
     cta: "See how banking teams close faster",
+    story: {
+      profile: "Regional bank · multi-branch footprint",
+      narrative: "Every month-end began the same way: a scramble to untangle nostro breaks and chase down unreconciled GL lines before anyone could trust the numbers, let alone show them to an examiner.",
+      outcome: "After plugging Vaku's agents into daily reconciliation, breaks got caught and cleared overnight instead of piling up. The close became predictable, and the team walked into its next regulatory exam with a clean, traceable evidence trail instead of a last-minute scramble.",
+    },
   },
   manufacturing: {
     icon: Factory, label: "Manufacturing & Distribution",
@@ -34,6 +39,11 @@ export const INDUSTRY_DATA = {
     ],
     stats: [["3 days", "Typical close, down from 7+"], ["80%+", "Invoices auto-matched"], ["Daily", "Multi-entity rollups"]],
     cta: "See how manufacturers close in days, not weeks",
+    story: {
+      profile: "Multi-plant manufacturer · operations across several countries",
+      narrative: "Intercompany balances were netted by hand every month-end, and goods-receipt mismatches were usually only discovered after the books had already closed — turning close week into overtime week.",
+      outcome: "With matching and intercompany netting running continuously in the background, the finance team shifted from firefighting at month-end to reviewing exceptions as they happened, and close stopped eating into everyone's weekend.",
+    },
   },
   retail: {
     icon: Storefront, label: "Retail & Consumer",
@@ -48,6 +58,11 @@ export const INDUSTRY_DATA = {
     ],
     stats: [["Nightly", "Forecast refresh cycle"], ["70%+", "Cash auto-applied"], ["Fewer", "Unexplained margin leaks"]],
     cta: "See a retail-pace forecast in action",
+    story: {
+      profile: "Consumer retailer · high transaction volume, strong seasonality",
+      narrative: "Collections were perpetually behind on thousands of small, remittance-light payments, and by the time the monthly forecast was published, the business had already moved on from the assumptions behind it.",
+      outcome: "Once payments started auto-matching and the forecast refreshed against daily POS data, collections worked a short, current list instead of chasing old balances, and leadership began planning against numbers that reflected what was actually happening in stores that week.",
+    },
   },
   healthcare: {
     icon: Heartbeat, label: "Healthcare & Life Sciences",
@@ -62,6 +77,11 @@ export const INDUSTRY_DATA = {
     ],
     stats: [["Daily", "Payer rec cadence"], ["100%", "Fund restriction tracking"], ["Weeks", "Saved on audit prep"]],
     cta: "See continuous controls built for healthcare",
+    story: {
+      profile: "Multi-facility healthcare provider",
+      narrative: "Payer remittances and restricted grant funds were reconciled in a once-a-quarter push, which meant problems were usually discovered months after they'd actually started.",
+      outcome: "Moving that reconciliation to a daily, line-by-line cadence meant issues surfaced and got resolved almost as soon as they appeared, and the team walked into its next audit with a standing readiness scorecard instead of a scramble to reconstruct what happened.",
+    },
   },
   tech: {
     icon: Lightbulb, label: "Technology & Professional Services",
@@ -76,6 +96,11 @@ export const INDUSTRY_DATA = {
     ],
     stats: [["Same-day", "Multi-currency consolidation"], ["Faster", "Rev-rec validation"], ["Instant", "Natural-language Q&A"]],
     cta: "See same-day consolidation for tech & services",
+    story: {
+      profile: "Fast-growing software company · multi-currency customer base",
+      narrative: "Closing the books took several days each month just to get a trustworthy consolidated view, while revenue recognition was tracked largely by hand against contract terms.",
+      outcome: "With revenue recognition validated automatically and entities consolidating same-day, the team compressed its close dramatically and could finally answer board questions about MRR and runway in the moment they were asked, instead of promising an answer next week.",
+    },
   },
 };
 
@@ -124,6 +149,30 @@ export default function IndustryPage() {
                 <div className="text-xs mt-2 font-light" style={{ color: `${NAVY}B3` }}>{l}</div>
               </div>
             ))}
+          </div>
+
+          <div className="mt-16">
+            <Overline>Customer story</Overline>
+            <Reveal className="mt-6">
+              <div data-testid="industry-customer-story" className="rounded-2xl p-8 sm:p-10"
+                   style={{ background: `${GOLD}0D`, border: `1px solid ${NAVY}15` }}>
+                <div className="inline-flex items-center gap-2 text-xs font-semibold rounded-full px-3.5 py-1.5 mb-6"
+                     style={{ background: `${NAVY}0D`, color: NAVY }}>
+                  <Buildings size={14} weight="bold" style={{ color: GOLD }} />
+                  {data.story.profile}
+                </div>
+                <p className="text-base sm:text-lg font-light leading-relaxed" style={{ color: `${NAVY}CC` }}>
+                  {data.story.narrative}
+                </p>
+                <p className="mt-4 text-base sm:text-lg font-light leading-relaxed">
+                  <span className="font-semibold" style={{ color: GREEN }}>The outcome — </span>
+                  <span style={{ color: `${NAVY}CC` }}>{data.story.outcome}</span>
+                </p>
+                <p className="mt-6 text-xs font-light italic" style={{ color: `${NAVY}80` }}>
+                  Illustrative example based on common patterns Vaku solves for in this industry.
+                </p>
+              </div>
+            </Reveal>
           </div>
         </div>
       </section>

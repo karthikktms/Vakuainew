@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { List, X } from "@phosphor-icons/react";
+import { List, X, WhatsappLogo } from "@phosphor-icons/react";
 import DemoModal from "@/components/marketing/DemoModal";
 
 const MarketingCtx = createContext(null);
@@ -10,6 +10,27 @@ export const useMarketing = () => useContext(MarketingCtx);
 const NAVY  = "#0B1E3F";
 const GOLD  = "#C8A24B";
 const GREEN = "#1F6B4A";
+
+// Click-to-chat only — the number itself is never rendered as visible text
+// anywhere on the page, it is only ever used inside the wa.me link target.
+const WA_NUMBER = "917305967351";
+const WA_TEXT = encodeURIComponent("Hi Vaku team, I'd like to know more about your AI agents.");
+
+const WhatsAppWidget = () => (
+  <a href={`https://wa.me/${WA_NUMBER}?text=${WA_TEXT}`} target="_blank" rel="noopener noreferrer"
+     data-testid="whatsapp-chat-button"
+     className="fixed bottom-6 right-6 z-[60] group flex items-center gap-3">
+    <span className="hidden sm:block rounded-full bg-white px-4 py-2.5 text-sm font-semibold shadow-lg border opacity-0 translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all"
+          style={{ color: NAVY, borderColor: `${NAVY}15` }}>
+      Chat with Vaku AI
+    </span>
+    <span className="relative flex items-center justify-center w-14 h-14 rounded-full shadow-xl transition-transform group-hover:scale-105 shrink-0"
+          style={{ background: GREEN }}>
+      <span className="absolute inset-0 rounded-full animate-ping opacity-30" style={{ background: GREEN }} />
+      <WhatsappLogo size={28} weight="fill" className="relative text-white" />
+    </span>
+  </a>
+);
 
 const NAV = [
   { to: "/", label: "Home", testid: "nav-home" },
@@ -149,6 +170,7 @@ export default function MarketingLayout({ children }) {
         </footer>
 
         <DemoModal open={demoOpen} onClose={() => setDemoOpen(false)} source={demoSource} />
+        <WhatsAppWidget />
       </div>
     </MarketingCtx.Provider>
   );

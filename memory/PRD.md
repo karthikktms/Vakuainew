@@ -1,3 +1,8 @@
+## Update — 19-Oct-2026 (Marketing Site — WhatsApp AI Chat Widget)
+- Added a floating "Chat with Vaku AI" WhatsApp widget (bottom-right, all marketing pages) that opens a pre-filled WhatsApp chat with the sales number via a `wa.me` link.
+- The phone number is never rendered as visible text anywhere in the UI — it only exists inside the click-target href, confirmed via screenshot + page-text check (number not present in rendered body text).
+- Verified on desktop (1920x800) and mobile (390x844) — no overflow, consistent with the navy/gold/green brand palette.
+
 ## Update — 08-Oct-2026 (Marketing Homepage — Hero Sales Video)
 - Added the uploaded `Vaku_Sales_Video.mp4` to the top hero section of the public marketing homepage (`/`, `HomePage.jsx`), replacing the animated network graphic with a standard HTML5 video player (controls, no autoplay since it's a narrated sales video).
 - Verified via screenshot on desktop (1920x800) and mobile (390x844) — renders cleanly, no overflow, matches existing navy/gold design.

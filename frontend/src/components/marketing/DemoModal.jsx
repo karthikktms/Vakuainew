@@ -1,12 +1,18 @@
 import React from "react";
 import api from "@/lib/api";
 import { X, CheckCircle } from "@phosphor-icons/react";
+import { INDUSTRY_LABELS } from "@/lib/industries";
 
-export function DemoForm({ onSuccess, compact, source = "book-a-demo", testidPrefix = "demo" }) {
-  const [form, setForm] = React.useState({ name: "", email: "", message: "" });
+export function DemoForm({ onSuccess, compact, source = "book-a-demo", industry = "", testidPrefix = "demo" }) {
+  const [form, setForm] = React.useState({ name: "", email: "", message: "", industry });
   const [busy, setBusy] = React.useState(false);
   const [done, setDone] = React.useState(false);
   const [err, setErr] = React.useState("");
+
+  // Re-sync the pre-selected industry if the modal is re-opened from a
+  // different industry page with a fresh `industry` prop (same instance,
+  // new source) rather than only on first mount.
+  React.useEffect(() => { setForm((f) => ({ ...f, industry })); }, [industry]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -49,6 +55,16 @@ export function DemoForm({ onSuccess, compact, source = "book-a-demo", testidPre
         <input required type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })}
           data-testid={`${testidPrefix}-email`} className="w-full border border-[#e5e5e5] rounded-none px-4 py-3 text-sm focus:outline-none focus:border-[#C8A24B] focus:ring-1 focus:ring-[#C8A24B]" />
       </div>
+      <div>
+        <label className="block text-[10px] font-mono uppercase tracking-[0.2em] text-[#555] mb-1.5">Industry</label>
+        <select value={form.industry} onChange={(e) => setForm({ ...form, industry: e.target.value })}
+          data-testid={`${testidPrefix}-industry`} className="w-full border border-[#e5e5e5] rounded-none px-4 py-3 text-sm bg-white focus:outline-none focus:border-[#C8A24B] focus:ring-1 focus:ring-[#C8A24B]">
+          <option value="">Not sure / Other</option>
+          {Object.entries(INDUSTRY_LABELS).map(([id, label]) => (
+            <option key={id} value={id}>{label}</option>
+          ))}
+        </select>
+      </div>
       {!compact && (
         <div>
           <label className="block text-[10px] font-mono uppercase tracking-[0.2em] text-[#555] mb-1.5">Which ERP / EPM do you run?</label>
@@ -66,7 +82,7 @@ export function DemoForm({ onSuccess, compact, source = "book-a-demo", testidPre
   );
 }
 
-export default function DemoModal({ open, onClose, source = "book-a-demo" }) {
+export default function DemoModal({ open, onClose, source = "book-a-demo", industry = "" }) {
   if (!open) return null;
   return (
     <div className="fixed inset-0 bg-black/60 z-[60] flex items-center justify-center p-6" onClick={onClose}>
@@ -83,9 +99,10 @@ export default function DemoModal({ open, onClose, source = "book-a-demo" }) {
           <button onClick={onClose} data-testid="demo-modal-close"><X size={20} /></button>
         </div>
         <div className="p-6">
-          <DemoForm testidPrefix="modal-demo" source={source} onSuccess={() => {}} />
+          <DemoForm testidPrefix="modal-demo" source={source} industry={industry} onSuccess={() => {}} />
         </div>
       </div>
     </div>
   );
 }
+

@@ -68,6 +68,15 @@ def _row(label: str, value: str) -> str:
             f'<td style="padding:6px 10px;font:13px/1.55 -apple-system,sans-serif;color:#0F172A;">{value or "—"}</td></tr>')
 
 
+_INDUSTRY_LABELS = {
+    "banking":       "Banking & Financial Services",
+    "manufacturing": "Manufacturing & Distribution",
+    "retail":        "Retail & Consumer",
+    "healthcare":    "Healthcare & Life Sciences",
+    "tech":          "Technology & Professional Services",
+}
+
+
 def render_lead_email(lead: dict) -> tuple[str, str]:
     """Return ``(subject, html)`` for a freshly captured marketing lead."""
     source = lead.get("source", "book-a-demo")
@@ -77,10 +86,12 @@ def render_lead_email(lead: dict) -> tuple[str, str]:
         "partner-application":     "Partner application",
         "marketing_deck_download": "Marketing deck download",
     }.get(source, source)
+    industry_label = _INDUSTRY_LABELS.get(lead.get("industry", ""), lead.get("industry", ""))
 
     subject = f"[Vakuai] New {label} — {lead.get('name') or lead.get('email')}"
     body_rows = "".join([
-        _row("Source",  label),
+        _row("Source",   label),
+        _row("Industry", industry_label),
         _row("Name",    lead.get("name", "")),
         _row("Email",   f'<a href="mailto:{lead.get("email", "")}" style="color:#0020C2;">{lead.get("email", "")}</a>'),
         _row("Company", lead.get("company", "")),

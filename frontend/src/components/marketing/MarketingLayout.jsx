@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { List, X, WhatsappLogo, CaretDown } from "@phosphor-icons/react";
 import DemoModal from "@/components/marketing/DemoModal";
+import { INDUSTRY_IDS } from "@/lib/industries";
 
 const MarketingCtx = createContext(null);
 export const useMarketing = () => useContext(MarketingCtx);
@@ -111,13 +112,19 @@ const SolutionsMenu = ({ onNavigate }) => {
 export default function MarketingLayout({ children }) {
   const [demoOpen, setDemoOpen] = useState(false);
   const [demoSource, setDemoSource] = useState("book-a-demo");
+  const [demoIndustry, setDemoIndustry] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
 
   // Pricing CTAs pass ``source="tailored-quote"`` so the sales-inbox email
   // subject reflects the intent. We guard against ``source`` accidentally
   // being a React SyntheticEvent (when handlers do ``onClick={openDemo}``).
+  // Industry pages pass ``source="solutions-<industryId>"`` — we pull the
+  // id back out here so the demo form can pre-select that industry.
   const openDemo = (source) => {
-    setDemoSource(typeof source === "string" && source ? source : "book-a-demo");
+    const safeSource = typeof source === "string" && source ? source : "book-a-demo";
+    setDemoSource(safeSource);
+    const maybeIndustryId = safeSource.replace(/^solutions-/, "");
+    setDemoIndustry(INDUSTRY_IDS.includes(maybeIndustryId) ? maybeIndustryId : "");
     setDemoOpen(true);
   };
 
@@ -264,7 +271,7 @@ export default function MarketingLayout({ children }) {
           </div>
         </footer>
 
-        <DemoModal open={demoOpen} onClose={() => setDemoOpen(false)} source={demoSource} />
+        <DemoModal open={demoOpen} onClose={() => setDemoOpen(false)} source={demoSource} industry={demoIndustry} />
         <WhatsAppWidget />
       </div>
     </MarketingCtx.Provider>

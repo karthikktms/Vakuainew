@@ -1,3 +1,9 @@
+## Update — 19-Oct-2026 (Marketing Site — Industry-Prefilled Demo Form)
+- The Book-a-Demo modal now has a visible, editable "Industry" dropdown (`modal-demo-industry`). When opened from an industry deep page's CTA (`source="solutions-<id>"`), `MarketingLayout.jsx` derives the industry id from the source and the dropdown auto-selects it; opened from any generic CTA (nav, hero, footer, Solutions/Use Cases/Products pages) it defaults to "Not sure / Other".
+- New shared `/app/frontend/src/lib/industries.js` (`INDUSTRY_LABELS`/`INDUSTRY_IDS`) avoids a 3rd duplicate of the industry list.
+- Backend: `POST /api/leads` now accepts and stores an `industry` field; the sales-notification email (`email_helper.render_lead_email`) shows a readable "Industry" row so follow-up is instantly contextualized.
+- Verified end-to-end: pre-select on desktop (healthcare) + mobile (retail), generic CTA stays empty, and a full submit (manufacturing) confirmed the POST payload carries `industry` and the lead saves successfully. Test leads cleaned from DB after verification.
+
 ## Update — 19-Oct-2026 (Marketing Site — Industry Deep Pages: Customer Story cards)
 - Added a "Customer Story" card to each of the 5 industry deep pages (`data-testid=industry-customer-story`): anonymized profile badge (e.g. "Regional bank · multi-branch footprint") + a short narrative of the problem + a qualitative-only outcome (no fake quotes, no fabricated numbers, per explicit user choice) + a small italic disclaimer ("Illustrative example based on common patterns Vaku solves for in this industry.") for credibility/transparency.
 - Placed between the stat tiles and the tailored demo CTA on each page. Verified via screenshot on desktop (1920x800, banking) and mobile (390x844, healthcare) — no overflow, renders cleanly.

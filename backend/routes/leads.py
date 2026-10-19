@@ -29,6 +29,7 @@ class LeadIn(BaseModel):
     source: Optional[str] = "book-a-demo"
     company: Optional[str] = ""
     role: Optional[str] = ""
+    industry: Optional[str] = ""
 
 
 def register(api: APIRouter, db, get_current_user, *,
@@ -52,6 +53,7 @@ def register(api: APIRouter, db, get_current_user, *,
             "message": (body.message or "").strip(),
             "company": (body.company or "").strip(),
             "role": (body.role or "").strip(),
+            "industry": (body.industry or "").strip(),
             "source": body.source or "book-a-demo",
             "status": "new",
             "ip": request.client.host if request.client else "",

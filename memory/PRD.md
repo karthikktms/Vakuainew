@@ -1,3 +1,10 @@
+## Update — 19-Oct-2026 (Marketing Site — Industry Deep Pages)
+- Each of the 5 industries on `/solutions` now has its own dedicated full page at `/solutions/:industryId` (banking, manufacturing, retail, healthcare, tech) instead of a shared anchored section on one page. New `IndustryPage.jsx` + `INDUSTRY_DATA` map (hero, "The Challenge" problem paragraph, 4 "How Vaku helps" capability cards, 3 stat tiles, tailored "Book a Demo for <Industry>" CTA, "Other industries" crosslink chips).
+- `SolutionsPage.jsx` "By Industry" section converted from a long anchored scroll section into a clickable card grid (`solutions-industry-<id>`) linking to the new dedicated routes.
+- Desktop mega-menu and mobile nav industry links (`MarketingLayout.jsx` `SOLUTIONS_MENU.industry`) updated from `/solutions#id` anchors to `/solutions/:id` routes. Invalid slugs redirect to `/solutions`.
+- Tailored CTA opens the existing sitewide `DemoModal` with `source=solutions-<industryId>` so leads are tagged by the industry they came from.
+- Tested via `testing_agent` (iteration_34): 100% frontend pass, 0 bugs — all 5 pages, CTA/modal, crosslinks, mega-menu + mobile nav links, invalid-slug redirect, mobile overflow, and regression smoke (homepage, WhatsApp widget, `/use-cases` anchors, `/insights`) all verified.
+
 ## Update — 19-Oct-2026 (Marketing Site — Solutions Mega-Menu + Insights Page, Celonis-inspired)
 - Added a "Solutions" mega-menu to the main nav (hover dropdown, desktop; expandable section, mobile) with two columns: By Function (5 items deep-linking into existing `/use-cases#id` accordion panels — Close & Controllership, AP, AR, Treasury & FP&A, Tax & Compliance) and By Industry (5 new items linking to a new `/solutions` page — Banking & Financial Services, Manufacturing & Distribution, Retail & Consumer, Healthcare & Life Sciences, Technology & Professional Services).
 - New `/solutions` page: By Function recap cards + 5 By-Industry sections, each with a problem blurb + "How Vaku helps" (anchored by id for direct deep-linking from the mega-menu).

@@ -1,3 +1,8 @@
+## Update — 19-Oct-2026 (Homepage — Broadened hero headline + removed roadmap tags)
+- Hero H1 changed from "AI Super Agent for Finance and Accounting Teams" to "AI Super Agent for Your Entire Business" — no longer limited to finance framing, per user request. Subheading adjusted to "...starting with Controllership, FP&A, AP, AR, Tax, and Treasury" so the specific finance functions read as a starting point rather than a hard limit.
+- Enterprise AI pillars section (added earlier same day) simplified: removed the "Live in Vaku today" / "On the roadmap" tags entirely per user follow-up request — now a plain, unified Celonis-style list (Supply Chain, Enterprise IT Modernization, Finance and Shared Services, Process Excellence) with no live/roadmap distinction, matching the original reference image exactly.
+- Verified via screenshot on desktop (1920x800) and mobile (390x844) — hero + pillars section render cleanly, no overflow.
+
 ## Update — 19-Oct-2026 (Homepage — Celonis-style "Enterprise AI" pillars section)
 - Added a new dark section right after the hero (`enterprise-ai-pillars-section`) listing the 4 Celonis-style process pillars (Supply Chain, Enterprise IT Modernization, Finance and Shared Services, Process Excellence) in a minimal list with thin dividers, matching the reference screenshot's aesthetic.
 - Honesty guard: only "Finance and Shared Services" is tagged "Live in Vaku today" (gold pill, bold white text) since that's the only pillar Vaku actually has built; the other 3 are dimmed gray with an explicit "On the roadmap" tag — framed as aspirational positioning only, per user confirmation, not a false capability claim.

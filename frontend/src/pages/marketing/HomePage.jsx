@@ -50,15 +50,9 @@ const USE_CASES = [
   { c: "Reporting & Analytics",  w: "Financial reports, KPI dashboards, ad-hoc finance queries" },
 ];
 
-// Celonis-style "Enterprise AI" process pillars — Finance & Shared Services is
-// live in Vaku today; the other three are forward-looking roadmap framing
-// only (explicitly NOT claimed as built), per product positioning direction.
-const PROCESS_PILLARS = [
-  { t: "Supply Chain", tag: "On the roadmap", live: false },
-  { t: "Enterprise IT Modernization", tag: "On the roadmap", live: false },
-  { t: "Finance and Shared Services", tag: "Live in Vaku today", live: true },
-  { t: "Process Excellence", tag: "On the roadmap", live: false },
-];
+// Celonis-style "Enterprise AI" process pillars — presented as one unified
+// positioning statement (no live/roadmap tags), per user direction.
+const PROCESS_PILLARS = ["Supply Chain", "Enterprise IT Modernization", "Finance and Shared Services", "Process Excellence"];
 
 // Comparison: Finance teams today (problems, navy badge) → With Vaku (FIXED, green badge)
 const COMPARE = [
@@ -466,13 +460,13 @@ export default function HomePage() {
               style={{ color: NAVY }} data-testid="hero-h1">
               AI Super Agent for{" "}
               <span className="italic" style={{ color: GOLD }}>
-                Finance and Accounting Teams
+                Your Entire Business
               </span>
             </motion.h1>
             <motion.p variants={fadeUp}
               className="mt-8 text-lg sm:text-xl leading-relaxed font-light max-w-2xl"
               style={{ color: `${NAVY}B3` }}>
-              One AI replacing point solutions across{" "}
+              One AI replacing point solutions across every team — starting with{" "}
               <span style={{ color: NAVY, fontWeight: 500 }}>Controllership</span>,{" "}
               <span style={{ color: NAVY, fontWeight: 500 }}>FP&amp;A</span>,{" "}
               <span style={{ color: NAVY, fontWeight: 500 }}>AP</span>,{" "}
@@ -507,9 +501,9 @@ export default function HomePage() {
       <section className="py-20 sm:py-28 border-t" style={{ background: NAVY, borderColor: `${NAVY}10` }} data-testid="enterprise-ai-pillars-section">
         <div className="max-w-5xl mx-auto px-6 lg:px-8">
           <Reveal className="max-w-2xl">
-            <Overline tone={GOLD}>Where we're headed</Overline>
+            <Overline tone={GOLD}>Enterprise AI</Overline>
             <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-light tracking-tight mt-5 leading-[1.1] text-white">
-              Finance is where Vaku <span className="italic" style={{ color: GOLD }}>starts — not where it stops.</span>
+              One agent platform. <span className="italic" style={{ color: GOLD }}>Every core process.</span>
             </h2>
             <p className="mt-6 text-base font-light leading-relaxed max-w-xl" style={{ color: "rgba(255,255,255,0.65)" }}>
               The same agent architecture running reconciliations and close today is built to extend
@@ -518,21 +512,16 @@ export default function HomePage() {
           </Reveal>
 
           <div className="mt-14">
-            {PROCESS_PILLARS.map((p, i) => (
-              <Reveal key={p.t} delay={i * 0.06}>
-                <div data-testid={`process-pillar-${p.t.toLowerCase().replace(/[^a-z]+/g, "-")}`}
-                     className="flex items-center justify-between gap-6 py-6 border-b"
+            {PROCESS_PILLARS.map((t, i) => (
+              <Reveal key={t} delay={i * 0.06}>
+                <div data-testid={`process-pillar-${t.toLowerCase().replace(/[^a-z]+/g, "-")}`}
+                     className="py-6 border-b group cursor-default"
                      style={{ borderColor: "rgba(255,255,255,0.12)" }}>
-                  <span className="font-serif text-2xl sm:text-4xl font-light tracking-tight"
-                        style={{ color: p.live ? "#FFFFFF" : "rgba(255,255,255,0.45)" }}>
-                    {p.t}
-                  </span>
-                  <span className="shrink-0 text-[10px] sm:text-xs font-mono uppercase tracking-[0.15em] font-semibold rounded-full px-3 py-1.5"
-                        style={{
-                          color: p.live ? NAVY : "rgba(255,255,255,0.55)",
-                          background: p.live ? GOLD : "rgba(255,255,255,0.08)",
-                        }}>
-                    {p.tag}
+                  <span className="font-serif text-2xl sm:text-4xl font-light tracking-tight transition-colors"
+                        style={{ color: "rgba(255,255,255,0.75)" }}
+                        onMouseEnter={(e) => (e.currentTarget.style.color = "#FFFFFF")}
+                        onMouseLeave={(e) => (e.currentTarget.style.color = "rgba(255,255,255,0.75)")}>
+                    {t}
                   </span>
                 </div>
               </Reveal>

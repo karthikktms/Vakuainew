@@ -1,0 +1,48 @@
+{
+  "summary": "First test pass of the Schedule III Financial Statements feature (/planning/financials/schedule3). Backend: 15 pytest cases written; 14 pass, 1 fails (TB quick-upload returns 500 when an amount is not a number). Frontend tested end to end with Playwright: uploaded a TB in the modal for MHI Ledger 2026-10 and it showed up in the B/S dropdown and in the EPM > Trial Balances tab. Mapped accounts manually through the form, and both Download Template and Bulk Upload worked (message read 'Created 1, updated 1, failed 0'). The unmapped-accounts check worked. B/S figures were right (E&L 130,000 vs Assets 120,000, shown as 'Does not balance', which is expected for a TB that has not been closed). P&L figures were right (Income 50,000, Expenses 60,000, Net -10,000). Summing two periods in the P&L worked. Both Excel exports open and match the screen. The cross-statement exclusion fix still holds: accounts mapped to P&L lines are not reported as unmapped on the B/S and are not added to its totals, and the same is true the other way round. Switching to Banking format shows Capital/Deposits/Advances/Interest Earned lines and keeps a separate set of mappings. Mobile at 390px has no horizontal overflow. The budgeted Income Statement and Balance Sheet tabs still work. All test data (TBs and TST9xxx mappings) was deleted afterwards; no ledgers were touched.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/epbcs/fin-reports/tb-quick-upload", "issue": "Returns 500 Internal Server Error when a debit or credit value is not a number (e.g. 'abc'). The float() call at fin_reports.py:378 is not wrapped in a try/except. It should return 400 and say which row is bad."},
+      {"endpoint": "POST /api/epbcs/fin-reports/tb-quick-upload", "issue": "The CSV parser just splits each line on ',' (fin_reports.py:358-361), so it cannot handle quoted fields. A row such as TST9001,\"Capital, Paid-up\",0,100 shifts the columns and returns 500. Real exports often have commas inside account names or quoted amounts like \"1,000\". Use the csv module (csv.DictReader)."},
+      {"endpoint": "POST /api/epbcs/fin-reports/tb-quick-upload", "issue": "The upload modal says an account_name column is accepted, but the value is thrown away: the lines read 'description', and account_name is never mapped to it. Stored lines end up with an empty description. Map account_name to description."},
+      {"endpoint": "POST /api/epbcs/fin-reports/balance-sheet & profit-loss", "issue": "The 'Unmapped Accounts' section is only added when the unmapped accounts' net debit minus credit is not zero. If the unmapped accounts net to 0 (for example a whole TB with no mappings), the badge says '7 account(s) not yet mapped' but no unmapped row appears and every total is 0.00. Also, group_totals['unmapped'] is never filled in, so '+ group_totals.get(\"unmapped\")' in the grand-total calculation does nothing: unmapped amounts never reach the grand totals. That may be intended, but the code and the docstring do not agree."},
+      {"endpoint": "GET /api/epbcs/fin-reports/unmapped", "issue": "mapped_count returns the number of mappings across the whole tenant for that format, not the number of mapped accounts in the chosen TB."},
+      {"endpoint": "DELETE /api/epbcs/fin-reports/mapping/{id}", "issue": "Returns {ok:true} even when the id does not exist. It should return 404."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "MappingTab unmapped check", "issue": "After you save a mapping (manually or by bulk upload), the 'Check unmapped accounts in:' result does not refresh. It keeps showing the old list (e.g. still '7 unmapped' after 6 were mapped) until you pick the TB again. Re-fetch the unmapped list inside load() or after save/upload/delete.", "selector": "[data-testid='s3-unmapped-list']", "priority": "MEDIUM"},
+      {"component": "UploadTbModal", "issue": "Timing issue: ledgerId is set from ledgers[0] only once, when the modal first renders. If the modal opens before /epm/ledgers has loaded, the dropdown stays on 'Select ledger…' and submitting fails with 'Ledger, period and file are required'. This happened in the first test run. Minor; the user can still pick a ledger by hand.", "selector": "[data-testid='s3-upload-ledger-select']", "priority": "LOW"},
+      {"component": "ProfitLossTab badge", "issue": "The P&L always shows a green 'Statement balances' badge because the backend always returns balanced=True for the P&L. This is misleading: the idea of balancing does not apply to a P&L. Hide the badge on the P&L unless accounts are unmapped.", "selector": "[data-testid='s3-balanced-badge']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Schedule III page header", "issues": ["The page title says 'Budgeted Financials' even on the 'Schedule III Reports (Actuals)' sub-tab, which contradicts the tab's own name.", "In the grand-totals block, 'Total Equity and Liabilities' / 'Total Income' / 'Total Expenses' repeat rows already shown as section totals directly above them. On the P&L the same figures appear twice in a row."]},
+      {"screen": "Mapping form", "issues": ["Codes in the unmapped list are plain text. Making each one clickable to pre-fill the Account Code field would speed up mapping a whole TB."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_fin_reports_schedule3.py", "/app/test_reports/pytest/pytest_schedule3.xml"],
+  "action_items": [
+    "tb-quick-upload: catch ValueError from float() and return 400 with the row number",
+    "tb-quick-upload: parse CSV with the csv module so quoted fields and commas inside fields work",
+    "tb-quick-upload: store account_name as the line description",
+    "MappingTab: refresh the unmapped-accounts result after saving, bulk uploading or deleting a mapping",
+    "_build_statement: show the Unmapped section whenever any account is unmapped, even if the amounts net to zero; then either remove the dead group_totals['unmapped'] term or actually add unmapped amounts to the totals",
+    "Optional: hide the 'Statement balances' badge on the P&L; fix the 'Budgeted Financials' title on the schedule3 tab; make DELETE mapping return 404 for an unknown id"
+  ],
+  "critical_code_review_comments": [
+    "fin_reports.py:358 — splitting CSV lines on ',' will break on real Oracle or Excel CSV exports",
+    "fin_reports.py:374-379 — account_name is dropped; only 'description' is read",
+    "fin_reports.py:259-266 — the unmapped total is never added to group_totals, so the left-side '+unmapped' term does nothing; the section is hidden when the net is 0",
+    "fin_reports.py:89 & 126 — body: dict with no Pydantic model; bulk upload does an await find_one + update_one per row (N+1 queries). Fine for now, but slow for a chart of accounts with 5k accounts",
+    "Upserting a mapping matches on (tenant, format, account_code), but the frontend 'id' from a previous doc can be passed in the body and overwrite the id. Low risk."
+  ],
+  "updated_files": ["/app/backend/tests/test_fin_reports_schedule3.py"],
+  "success_rate": {"backend": "93% (14/15)", "frontend": "95% (all core flows work; 1 medium stale-state bug)"},
+  "seed_data_creation": "Created test TBs (MHI Ledger 2026-10/2026-11) and mappings for account codes TST9001-TST9009 under the standard and banking formats. All were deleted by id after testing; the tenant TB list and mapping list are now empty again, as they were before. No ledgers were changed.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: REACT_APP_BACKEND_URL=... pytest /app/backend/tests/test_fin_reports_schedule3.py -p no:randomly. Tests must run in order because they share a module fixture; it deletes the TST9xxx mappings and TBs it creates. test_tb_upload_non_numeric_amount_returns_400 is expected to fail until the 500 is fixed. When testing the UI, wait about 2s after the page loads before opening the Upload modal, otherwise the ledger dropdown may be empty. Tenant co:vakuai had 0 TBs and 0 Schedule III mappings before testing."
+}

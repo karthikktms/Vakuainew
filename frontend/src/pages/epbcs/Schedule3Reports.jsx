@@ -128,7 +128,7 @@ function StatementGrid({ data, currency }) {
   );
 }
 
-function BalancedBadge({ balanced, unmappedCount }) {
+function BalancedBadge({ balanced, unmappedCount, showBalance = true }) {
   if (unmappedCount > 0) {
     return (
       <span data-testid="s3-unmapped-badge" className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-sm">
@@ -136,6 +136,7 @@ function BalancedBadge({ balanced, unmappedCount }) {
       </span>
     );
   }
+  if (!showBalance) return null;
   return (
     <span data-testid="s3-balanced-badge" className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-sm border ${
       balanced ? "text-green-700 bg-green-50 border-green-200" : "text-amber-700 bg-amber-50 border-amber-200"}`}>
@@ -233,7 +234,7 @@ function ProfitLossTab({ formatType, tbs, tbIds, setTbIds }) {
         </div>
       </div>
       <div className="flex items-center gap-3">
-        {data && <BalancedBadge balanced={data.balanced} unmappedCount={data.unmapped_accounts.length} />}
+        {data && <BalancedBadge balanced={data.balanced} unmappedCount={data.unmapped_accounts.length} showBalance={false} />}
         {tbIds.length > 0 && (
           <button onClick={download} data-testid="s3-pl-export-button"
             className="ml-auto inline-flex items-center gap-1.5 bg-white border border-slate-300 hover:border-[#1F6B4A] text-[#1F6B4A] px-3.5 py-2 text-[12px] font-semibold rounded-sm hover:bg-green-50">
@@ -268,10 +269,15 @@ function MappingTab({ formatType, tbs }) {
     ]).then(([bs, pl]) => setCatalog({ balance_sheet: bs.data, profit_loss: pl.data }));
   }, [formatType]);
 
+  const refreshUnmapped = () => {
+    if (!tbForUnmapped) return;
+    api.get(`/epbcs/fin-reports/unmapped?tb_id=${tbForUnmapped}&format_type=${formatType}`).then((r) => setUnmapped(r.data));
+  };
+
   useEffect(() => {
     if (!tbForUnmapped) { setUnmapped(null); return; }
-    api.get(`/epbcs/fin-reports/unmapped?tb_id=${tbForUnmapped}&format_type=${formatType}`).then((r) => setUnmapped(r.data));
-  }, [tbForUnmapped, formatType]);
+    refreshUnmapped();
+  }, [tbForUnmapped, formatType]); // eslint-disable-line
 
   const lineOptions = useMemo(() => {
     const opts = [];
@@ -289,12 +295,13 @@ function MappingTab({ formatType, tbs }) {
       await api.post("/epbcs/fin-reports/mapping", { ...draft, format_type: formatType });
       setDraft({ account_code: "", account_name: "", line_key: "" });
       load();
+      refreshUnmapped();
       setMsg({ ok: true, text: "Mapping saved" });
     } catch (e) { setMsg({ ok: false, text: e?.response?.data?.detail || e.message }); }
     finally { setBusy(false); }
   };
 
-  const remove = async (id) => { await api.delete(`/epbcs/fin-reports/mapping/${id}`); load(); };
+  const remove = async (id) => { await api.delete(`/epbcs/fin-reports/mapping/${id}`); load(); refreshUnmapped(); };
 
   const uploadMapping = async (file) => {
     const fd = new FormData();
@@ -305,6 +312,7 @@ function MappingTab({ formatType, tbs }) {
       const { data } = await api.post("/epbcs/fin-reports/mapping/bulk-upload", fd, { headers: { "Content-Type": "multipart/form-data" } });
       setMsg({ ok: data.failed === 0, text: `Created ${data.created}, updated ${data.updated}, failed ${data.failed}` });
       load();
+      refreshUnmapped();
     } catch (e) { setMsg({ ok: false, text: e?.response?.data?.detail || e.message }); }
     finally { setBusy(false); }
   };
@@ -423,6 +431,12 @@ function UploadTbModal({ ledgers, onClose, onDone }) {
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+
+  // Ledgers load asynchronously on the parent; if the modal is opened before
+  // that fetch resolves, pick the first ledger as soon as it becomes available.
+  useEffect(() => {
+    if (!ledgerId && ledgers.length) setLedgerId(ledgers[0].id);
+  }, [ledgers]); // eslint-disable-line
 
   const submit = async () => {
     if (!ledgerId || !period || !file) { setError("Ledger, period and file are required"); return; }

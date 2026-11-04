@@ -51,6 +51,7 @@ export default function EpbcsPage() {
   const { section, sub } = useParams();
   const active = SECTIONS.includes(section) ? section : "setup";
   const subLabel = SUB_TITLES[active]?.[sub] || Object.values(SUB_TITLES[active] || {})[0];
+  const title = active === "financials" && sub === "schedule3" ? "Financial Statements" : TITLES[active];
 
   return (
     <div className="flex flex-col min-h-full bg-[#F8F9FA]">
@@ -62,7 +63,7 @@ export default function EpbcsPage() {
               {subLabel && <><span className="text-slate-300">/</span><span className="text-slate-500">{subLabel}</span></>}
             </div>
             <h1 className="mt-0.5 text-2xl font-semibold tracking-tight text-[#0F172A]" data-testid="epbcs-title">
-              {TITLES[active]}
+              {title}
             </h1>
           </div>
           <p className="hidden xl:block max-w-md text-right text-xs leading-relaxed text-slate-500">

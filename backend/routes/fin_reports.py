@@ -17,6 +17,7 @@ user does not have to leave this module to get a TB in, but it writes into
 the exact same collections EPM already uses.
 """
 import io
+import csv
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Body, Depends, File, Form as _Form, HTTPException, UploadFile
@@ -119,7 +120,9 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
     @api.delete("/epbcs/fin-reports/mapping/{mapping_id}")
     async def delete_mapping(mapping_id: str, user: dict = Depends(get_current_user)):
         await _require_admin(user)
-        await db.fin_schedule3_mapping.delete_one({"id": mapping_id, "tenant_id": _tid(user)})
+        r = await db.fin_schedule3_mapping.delete_one({"id": mapping_id, "tenant_id": _tid(user)})
+        if r.deleted_count == 0:
+            raise HTTPException(404, "Mapping not found")
         return {"ok": True}
 
     @api.post("/epbcs/fin-reports/mapping/bulk-upload")
@@ -231,11 +234,10 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             line_key = acct_to_line.get(code)
             if line_key is None:
                 # No mapping at all for this account in this format — surface
-                # it so it never silently vanishes from the statement.
-                net = s["debit"] - s["credit"]
-                if abs(net) >= 0.01:
-                    unmapped_total += net
-                    unmapped_accounts.append(code)
+                # it so it never silently vanishes from the statement, even
+                # if its net happens to be zero.
+                unmapped_accounts.append(code)
+                unmapped_total += s["debit"] - s["credit"]
                 continue
             if line_key not in idx:
                 # Mapped, but to a line that belongs to the *other* statement
@@ -256,11 +258,13 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
                                   "rows": rows, "total": total})
             group_totals[sec["group"]] = group_totals.get(sec["group"], 0.0) + total
 
-        if abs(unmapped_total) >= 0.01:
+        if unmapped_accounts:
+            unmapped_total = round(unmapped_total, 2)
+            group_totals["unmapped"] = unmapped_total
             sections_out.append({"key": "unmapped", "label": "Unmapped Accounts", "group": "unmapped",
                                   "rows": [{"key": "unmapped", "label": f"{len(unmapped_accounts)} account(s) without a Schedule III mapping",
-                                             "amount": round(unmapped_total, 2)}],
-                                  "total": round(unmapped_total, 2)})
+                                             "amount": unmapped_total}],
+                                  "total": unmapped_total})
 
         if statement == "balance_sheet":
             left = round(group_totals.get("liabilities", 0.0) + group_totals.get("unmapped", 0.0), 2)
@@ -352,14 +356,12 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         lines = []
         if name.endswith(".csv"):
             text = data.decode("utf-8-sig", errors="ignore")
-            rows = [r for r in text.splitlines() if r.strip()]
-            if not rows:
+            reader = csv.DictReader(io.StringIO(text))
+            if not reader.fieldnames:
                 raise HTTPException(400, "Empty file")
-            cols = [c.strip().lower().replace(" ", "_") for c in rows[0].split(",")]
-            for r in rows[1:]:
-                parts = r.split(",")
-                obj = {c: (parts[i].strip() if i < len(parts) else "") for i, c in enumerate(cols)}
-                lines.append(obj)
+            reader.fieldnames = [str(c or "").strip().lower().replace(" ", "_") for c in reader.fieldnames]
+            for row in reader:
+                lines.append({k: (v.strip() if isinstance(v, str) else v) for k, v in row.items()})
         else:
             try:
                 ws = load_workbook(io.BytesIO(data), read_only=True, data_only=True).active
@@ -371,12 +373,23 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
                 if not any(row):
                     continue
                 lines.append({c: row[i] if i < len(row) else "" for i, c in enumerate(cols)})
-        norm_lines = [{
-            "company": l.get("company", ""), "cost_center": l.get("cost_center", ""),
-            "intercompany": l.get("intercompany", ""), "account": str(l.get("account", "")).strip(),
-            "sub_account": l.get("sub_account", ""), "description": l.get("description", ""),
-            "debit": float(l.get("debit", 0) or 0), "credit": float(l.get("credit", 0) or 0),
-        } for l in lines if str(l.get("account", "")).strip()]
+        norm_lines = []
+        for row_num, l in enumerate(lines, start=2):
+            account = str(l.get("account", "")).strip()
+            if not account:
+                continue
+            try:
+                debit = float(l.get("debit", 0) or 0)
+                credit = float(l.get("credit", 0) or 0)
+            except (TypeError, ValueError):
+                raise HTTPException(400, f"Row {row_num}: debit/credit must be numbers (account '{account}')")
+            norm_lines.append({
+                "company": l.get("company", ""), "cost_center": l.get("cost_center", ""),
+                "intercompany": l.get("intercompany", ""), "account": account,
+                "sub_account": l.get("sub_account", ""),
+                "description": l.get("description") or l.get("account_name") or "",
+                "debit": debit, "credit": credit,
+            })
         if not norm_lines:
             raise HTTPException(400, "No usable rows found — columns must include account, debit, credit")
         tb_id = new_id()

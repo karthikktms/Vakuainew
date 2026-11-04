@@ -154,6 +154,40 @@ def wb_schedule3(data: dict, title: str, meta: dict) -> Workbook:
     return wb
 
 
+def wb_schedule_detail(data: dict, title: str, meta: dict) -> Workbook:
+    """Supporting schedule (Fixed Assets, Investments, Trade Receivables,
+    Trade Payables, Share Capital & Reserves) — one row per underlying
+    account / sub-category, with an optional Opening/Movement/Closing
+    breakdown when an opening Trial Balance was selected."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = title[:31]
+    has_movement = data.get("has_movement")
+    headers = ["Account / Sub-category", "Opening", "Movement", "Closing"] if has_movement else ["Account / Sub-category", "Closing"]
+    _title_block(ws, title, meta, len(headers))
+    _header_row(ws, 4, headers)
+    r = 5
+    for row in data["rows"]:
+        _txt(ws, r, 1, row["label"])
+        if has_movement:
+            _num(ws, r, 2, row.get("opening", 0))
+            _num(ws, r, 3, row.get("movement", 0))
+            _num(ws, r, 4, row["closing"])
+        else:
+            _num(ws, r, 2, row["closing"])
+        r += 1
+    last_col = len(headers)
+    _txt(ws, r, 1, "Total", bold=True, fill=TOT_FILL)
+    if has_movement:
+        _num(ws, r, 2, data["total"].get("opening", 0), bold=True, fill=TOT_FILL)
+        _num(ws, r, 3, data["total"].get("movement", 0), bold=True, fill=TOT_FILL)
+        _num(ws, r, 4, data["total"]["closing"], bold=True, fill=TOT_FILL)
+    else:
+        _num(ws, r, 2, data["total"]["closing"], bold=True, fill=TOT_FILL)
+    _autosize(ws, {1: 44, 2: 16, 3: 16, 4: 16})
+    return wb
+
+
 def wb_capex_review(data: dict, pov: dict) -> Workbook:
     wb = Workbook()
     ws = wb.active

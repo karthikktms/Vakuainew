@@ -16,6 +16,7 @@ const FORMAT_LABELS = { standard: "Standard — Companies Act Schedule III", ban
 const MODES = [
   { key: "balance_sheet", label: "Balance Sheet" },
   { key: "profit_loss", label: "Profit & Loss" },
+  { key: "schedules", label: "Supporting Schedules" },
   { key: "mapping", label: "Account Mapping" },
 ];
 
@@ -70,6 +71,9 @@ export default function Schedule3Reports() {
       )}
       {mode === "profit_loss" && (
         <ProfitLossTab formatType={formatType} tbs={tbs} tbIds={tbIds} setTbIds={setTbIds} />
+      )}
+      {mode === "schedules" && (
+        <SchedulesTab formatType={formatType} tbs={tbs} />
       )}
       {mode === "mapping" && (
         <MappingTab formatType={formatType} tbs={tbs} />
@@ -248,13 +252,126 @@ function ProfitLossTab({ formatType, tbs, tbIds, setTbIds }) {
   );
 }
 
+// -------------------------------------------------------- Supporting schedules
+function SchedulesTab({ formatType, tbs }) {
+  const [schedules, setSchedules] = useState([]);
+  const [scheduleKey, setScheduleKey] = useState("");
+  const [closingTbId, setClosingTbId] = useState("");
+  const [showMovement, setShowMovement] = useState(false);
+  const [openingTbId, setOpeningTbId] = useState("");
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    api.get(`/epbcs/fin-reports/schedules?format_type=${formatType}`).then((r) => {
+      setSchedules(r.data || []);
+      if (r.data?.length && !scheduleKey) setScheduleKey(r.data[0].key);
+    });
+  }, [formatType]); // eslint-disable-line
+
+  useEffect(() => {
+    if (!scheduleKey || !closingTbId) { setData(null); return; }
+    setError(null);
+    api.post("/epbcs/fin-reports/schedule-detail", {
+      schedule_key: scheduleKey, format_type: formatType, closing_tb_id: closingTbId,
+      opening_tb_id: showMovement ? openingTbId : "",
+    }).then((r) => setData(r.data)).catch((e) => { setData(null); setError(e?.response?.data?.detail || e.message); });
+  }, [scheduleKey, closingTbId, showMovement, openingTbId, formatType]);
+
+  const download = async () => {
+    let url = `/epbcs/fin-reports/schedule-detail/export?schedule_key=${scheduleKey}&closing_tb_id=${closingTbId}&format_type=${formatType}`;
+    if (showMovement && openingTbId) url += `&opening_tb_id=${openingTbId}`;
+    const res = await api.get(url, { responseType: "blob" });
+    const objUrl = URL.createObjectURL(res.data);
+    const a = document.createElement("a"); a.href = objUrl; a.download = `Schedule_${scheduleKey}.xlsx`;
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(objUrl);
+  };
+
+  return (
+    <div className="space-y-3" data-testid="s3-schedules-tab">
+      <div className="bg-white border border-slate-200 rounded-sm shadow-sm p-3 flex flex-wrap items-end gap-4">
+        <label className="flex flex-col">
+          <span className="text-[9px] uppercase font-bold tracking-[0.15em] text-slate-500 mb-0.5">Schedule</span>
+          <select value={scheduleKey} onChange={(e) => setScheduleKey(e.target.value)} data-testid="s3-schedule-select"
+            className="text-[13px] font-semibold text-[#0B1E3F] bg-white border border-slate-200 rounded-sm px-2 py-1 min-w-[220px]">
+            {schedules.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+          </select>
+        </label>
+        <label className="flex flex-col">
+          <span className="text-[9px] uppercase font-bold tracking-[0.15em] text-slate-500 mb-0.5">
+            {showMovement ? "Closing Trial Balance" : "Trial Balance"}
+          </span>
+          <select value={closingTbId} onChange={(e) => setClosingTbId(e.target.value)} data-testid="s3-schedule-closing-tb-select"
+            className="text-[13px] font-semibold text-[#0B1E3F] bg-white border border-slate-200 rounded-sm px-2 py-1 min-w-[220px]">
+            <option value="">Select…</option>
+            {tbs.map((t) => <option key={t.id} value={t.id}>{t.ledger_name} · {t.period}</option>)}
+          </select>
+        </label>
+        <label className="inline-flex items-center gap-2 text-[11px] font-semibold text-slate-600 pb-1.5 cursor-pointer">
+          <input type="checkbox" checked={showMovement} onChange={(e) => setShowMovement(e.target.checked)} data-testid="s3-schedule-movement-toggle" />
+          Show movement (opening vs closing)
+        </label>
+        {showMovement && (
+          <label className="flex flex-col">
+            <span className="text-[9px] uppercase font-bold tracking-[0.15em] text-slate-500 mb-0.5">Opening Trial Balance</span>
+            <select value={openingTbId} onChange={(e) => setOpeningTbId(e.target.value)} data-testid="s3-schedule-opening-tb-select"
+              className="text-[13px] font-semibold text-[#0B1E3F] bg-white border border-slate-200 rounded-sm px-2 py-1 min-w-[220px]">
+              <option value="">Select…</option>
+              {tbs.map((t) => <option key={t.id} value={t.id}>{t.ledger_name} · {t.period}</option>)}
+            </select>
+          </label>
+        )}
+        {closingTbId && (
+          <button onClick={download} data-testid="s3-schedule-export-button"
+            className="ml-auto inline-flex items-center gap-1.5 bg-white border border-slate-300 hover:border-[#1F6B4A] text-[#1F6B4A] px-3.5 py-2 text-[12px] font-semibold rounded-sm hover:bg-green-50">
+            <DownloadSimple size={13} /> Export to Excel
+          </button>
+        )}
+      </div>
+      {error && <p className="text-sm text-red-600" data-testid="s3-schedule-error">{error}</p>}
+      {!closingTbId && <p className="text-sm text-slate-400">Select a schedule and Trial Balance to view the breakdown.</p>}
+      {data && !data.rows.length && <p className="text-sm text-slate-400" data-testid="s3-schedule-empty">No accounts mapped to "{data.label}" yet — map some in Account Mapping.</p>}
+      {data && data.rows.length > 0 && (
+        <div className="rounded-sm border border-slate-200 bg-white shadow-sm overflow-auto max-h-[calc(100vh-380px)]" data-testid="s3-schedule-grid">
+          <table className="text-[12px] w-full border-collapse">
+            <thead>
+              <tr className="text-left text-[10px] tracking-[0.12em] uppercase text-slate-600 bg-[#F1F5F9]">
+                <th className="py-2.5 px-3 sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200">Account / Sub-category</th>
+                {data.has_movement && <th className="py-2.5 px-3 text-right sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200">Opening</th>}
+                {data.has_movement && <th className="py-2.5 px-3 text-right sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200">Movement</th>}
+                <th className="py-2.5 px-3 text-right sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200">Closing</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.rows.map((r) => (
+                <tr key={r.key} className="border-b border-slate-100" data-testid={`s3-schedule-row-${r.key}`}>
+                  <td className="py-1.5 px-3">{r.label}</td>
+                  {data.has_movement && <td className="py-1.5 px-3 text-right font-tabular-nums">{fmt(r.opening)}</td>}
+                  {data.has_movement && <td className="py-1.5 px-3 text-right font-tabular-nums">{fmt(r.movement)}</td>}
+                  <td className="py-1.5 px-3 text-right font-tabular-nums">{fmt(r.closing)}</td>
+                </tr>
+              ))}
+              <tr className="font-bold bg-slate-50 border-t border-slate-200" data-testid="s3-schedule-total">
+                <td className="py-2 px-3">Total</td>
+                {data.has_movement && <td className="py-2 px-3 text-right font-tabular-nums">{fmt(data.total.opening)}</td>}
+                {data.has_movement && <td className="py-2 px-3 text-right font-tabular-nums">{fmt(data.total.movement)}</td>}
+                <td className="py-2 px-3 text-right font-tabular-nums">{fmt(data.total.closing)}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------- Account mapping
 function MappingTab({ formatType, tbs }) {
   const [rows, setRows] = useState([]);
   const [catalog, setCatalog] = useState({ balance_sheet: [], profit_loss: [] });
   const [tbForUnmapped, setTbForUnmapped] = useState("");
   const [unmapped, setUnmapped] = useState(null);
-  const [draft, setDraft] = useState({ account_code: "", account_name: "", line_key: "" });
+  const [draft, setDraft] = useState({ account_code: "", account_name: "", line_key: "", sub_category: "" });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
 
@@ -293,7 +410,7 @@ function MappingTab({ formatType, tbs }) {
     setBusy(true); setMsg(null);
     try {
       await api.post("/epbcs/fin-reports/mapping", { ...draft, format_type: formatType });
-      setDraft({ account_code: "", account_name: "", line_key: "" });
+      setDraft({ account_code: "", account_name: "", line_key: "", sub_category: "" });
       load();
       refreshUnmapped();
       setMsg({ ok: true, text: "Mapping saved" });
@@ -359,6 +476,12 @@ function MappingTab({ formatType, tbs }) {
               ))}
             </select>
           </label>
+          <label className="flex flex-col">
+            <span className="text-[9px] uppercase font-bold tracking-[0.15em] text-slate-500 mb-0.5">Sub-category (optional, for Supporting Schedules)</span>
+            <input value={draft.sub_category} onChange={(e) => setDraft({ ...draft, sub_category: e.target.value })}
+              placeholder="e.g. Plant &amp; Machinery" data-testid="s3-map-sub-category"
+              className="border border-slate-200 rounded-sm px-2 py-1.5 text-[12px] w-56" />
+          </label>
           <button onClick={save} disabled={busy} data-testid="s3-map-save-button"
             className="inline-flex items-center gap-1.5 bg-[#0B1E3F] text-white px-3.5 py-2 text-[12px] font-bold uppercase tracking-wider rounded-sm disabled:opacity-50">
             Save Mapping
@@ -401,6 +524,7 @@ function MappingTab({ formatType, tbs }) {
               <th className="py-2 px-3 sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200">Account</th>
               <th className="py-2 px-3 sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200">Name</th>
               <th className="py-2 px-3 sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200">Schedule III Line</th>
+              <th className="py-2 px-3 sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200">Sub-category</th>
               <th className="py-2 px-3 sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200 w-10"></th>
             </tr>
           </thead>
@@ -410,12 +534,13 @@ function MappingTab({ formatType, tbs }) {
                 <td className="py-1.5 px-3 font-semibold">{r.account_code}</td>
                 <td className="py-1.5 px-3">{r.account_name}</td>
                 <td className="py-1.5 px-3">{lineLabel(r.line_key)}</td>
+                <td className="py-1.5 px-3 text-slate-500">{r.sub_category || "—"}</td>
                 <td className="py-1.5 px-3 text-right">
                   <button onClick={() => remove(r.id)} data-testid={`s3-map-delete-${r.account_code}`} className="text-slate-400 hover:text-red-600"><X size={14} /></button>
                 </td>
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan={4} className="py-6 px-3 text-center text-slate-400">No accounts mapped yet for this format.</td></tr>}
+            {!rows.length && <tr><td colSpan={5} className="py-6 px-3 text-center text-slate-400">No accounts mapped yet for this format.</td></tr>}
           </tbody>
         </table>
       </div>

@@ -119,3 +119,45 @@ def line_index(format_type: str, statement: str) -> dict:
                 "group": sec["group"], "label": ln["label"], "side": ln["side"],
             }
     return out
+
+
+# ---------------------------------------------------------------------------
+# Supporting schedules (Phase 2) — a "schedule" is simply a drill-down behind
+# one or more face-statement line items, listing every underlying GL account
+# (or user-defined sub-category) that rolls into that line, optionally
+# compared opening-vs-closing for a movement view. No new source data is
+# required: the same account->line mapping + Trial Balance already used for
+# the face statements, aggregated at account/sub-category level instead of
+# line level.
+SUPPORTING_SCHEDULES = {
+    "fixed_assets": {
+        "label": "Fixed Assets",
+        "line_keys": {"standard": ["tangible_assets", "intangible_assets", "capital_wip"],
+                      "banking": ["fixed_assets"]},
+    },
+    "investments": {
+        "label": "Investments",
+        "line_keys": {"standard": ["noncurrent_investments", "current_investments"],
+                      "banking": ["investments"]},
+    },
+    "trade_receivables": {
+        "label": "Trade Receivables",
+        "line_keys": {"standard": ["trade_receivables"], "banking": ["advances"]},
+    },
+    "trade_payables": {
+        "label": "Trade Payables",
+        "line_keys": {"standard": ["trade_payables"], "banking": ["other_liabilities_provisions"]},
+    },
+    "share_capital_reserves": {
+        "label": "Share Capital and Reserves",
+        "line_keys": {"standard": ["share_capital", "reserves_surplus"],
+                      "banking": ["capital", "reserves_surplus"]},
+    },
+}
+
+
+def schedule_line_keys(schedule_key: str, format_type: str) -> list:
+    sch = SUPPORTING_SCHEDULES.get(schedule_key)
+    if not sch:
+        return []
+    return sch["line_keys"].get(format_type, [])

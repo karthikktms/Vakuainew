@@ -25,8 +25,10 @@ from fastapi.responses import StreamingResponse
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill
 
-from fin_reports_catalog import SCHEDULE3_CATALOG, get_statement_catalog, line_index
-from epbcs_excel import wb_schedule3
+from fin_reports_catalog import (
+    SCHEDULE3_CATALOG, SUPPORTING_SCHEDULES, get_statement_catalog, line_index, schedule_line_keys,
+)
+from epbcs_excel import wb_schedule3, wb_schedule_detail
 
 
 def _tid(user: dict) -> str:
@@ -107,6 +109,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             "format_type": format_type,
             "account_code": account_code,
             "account_name": (body.get("account_name") or "").strip(),
+            "sub_category": (body.get("sub_category") or "").strip(),
             "section_key": info["section_key"],
             "line_key": line_key,
             "updated_at": _iso_now(),
@@ -146,6 +149,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             account_code = str(r[0]).strip()
             account_name = str(r[1] or "").strip()
             line_key = str(r[2] or "").strip()
+            sub_category = str(r[3] or "").strip() if len(r) > 3 else ""
             info = idx.get(line_key)
             if not info:
                 errors.append({"row": i, "error": f"Unknown line_key '{line_key}' for account '{account_code}'"})
@@ -155,7 +159,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             doc = {
                 "id": existing["id"] if existing else new_id(),
                 "tenant_id": tid, "format_type": format_type,
-                "account_code": account_code, "account_name": account_name,
+                "account_code": account_code, "account_name": account_name, "sub_category": sub_category,
                 "section_key": info["section_key"], "line_key": line_key,
                 "updated_at": _iso_now(), "updated_by": user.get("email", ""),
             }
@@ -172,7 +176,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         wb = Workbook()
         ws = wb.active
         ws.title = "Mapping"
-        headers = ["account_code", "account_name", "line_key"]
+        headers = ["account_code", "account_name", "line_key", "sub_category (optional)"]
         for i, h in enumerate(headers, start=1):
             c = ws.cell(row=1, column=i, value=h)
             c.font = Font(bold=True, color="FFFFFF")
@@ -336,6 +340,102 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         wb = wb_schedule3(data, title, {"Ledger": tbs[0].get("ledger_name", "") if tbs else "",
                                          "Periods": periods, "Format": format_type.title()})
         return _wb_response(wb, f"Profit_and_Loss_{tbs[0].get('period', '') if tbs else ''}.xlsx")
+
+    # ===== Supporting schedules (Phase 2) =====================================
+    @api.get("/epbcs/fin-reports/schedules")
+    async def list_schedules(format_type: str = "standard", user: dict = Depends(get_current_user)):
+        _validate_format(format_type)
+        return [{"key": k, "label": v["label"], "line_keys": v["line_keys"].get(format_type, [])}
+                for k, v in SUPPORTING_SCHEDULES.items()]
+
+    async def _build_schedule_detail(tid: str, schedule_key: str, format_type: str,
+                                      closing_tb_id: str, opening_tb_id: str = "") -> dict:
+        line_keys = schedule_line_keys(schedule_key, format_type)
+        if not line_keys:
+            raise HTTPException(400, f"Unknown schedule '{schedule_key}' for format '{format_type}'")
+        sch_label = SUPPORTING_SCHEDULES[schedule_key]["label"]
+        idx = line_index(format_type, "balance_sheet")
+
+        mapping_rows = await db.fin_schedule3_mapping.find(
+            {"tenant_id": tid, "format_type": format_type, "line_key": {"$in": line_keys}},
+            {"_id": 0}).to_list(5000)
+        if not mapping_rows:
+            return {"schedule_key": schedule_key, "label": sch_label, "has_movement": bool(opening_tb_id),
+                    "rows": [], "total": {"closing": 0.0}}
+
+        closing_sums = await _tb_account_sums(tid, [closing_tb_id])
+        opening_sums = await _tb_account_sums(tid, [opening_tb_id]) if opening_tb_id else {}
+
+        def amount(sums, code, side):
+            s = sums.get(code)
+            if not s:
+                return 0.0
+            return (s["debit"] - s["credit"]) if side == "debit" else (s["credit"] - s["debit"])
+
+        # group by sub_category if the user set one, else one row per account
+        groups: dict = {}
+        for m in mapping_rows:
+            side = idx[m["line_key"]]["side"]
+            key = m["sub_category"] or f"{m['account_code']} — {m['account_name'] or m['account_code']}"
+            g = groups.setdefault(key, {"key": key, "label": key, "closing": 0.0, "opening": 0.0})
+            g["closing"] += amount(closing_sums, m["account_code"], side)
+            if opening_tb_id:
+                g["opening"] += amount(opening_sums, m["account_code"], side)
+
+        rows = []
+        total_closing, total_opening = 0.0, 0.0
+        for g in sorted(groups.values(), key=lambda x: x["label"]):
+            row = {"key": g["key"], "label": g["label"], "closing": round(g["closing"], 2)}
+            total_closing += g["closing"]
+            if opening_tb_id:
+                row["opening"] = round(g["opening"], 2)
+                row["movement"] = round(g["closing"] - g["opening"], 2)
+                total_opening += g["opening"]
+            rows.append(row)
+
+        total = {"closing": round(total_closing, 2)}
+        if opening_tb_id:
+            total["opening"] = round(total_opening, 2)
+            total["movement"] = round(total_closing - total_opening, 2)
+
+        return {"schedule_key": schedule_key, "label": sch_label, "has_movement": bool(opening_tb_id),
+                "rows": rows, "total": total}
+
+    @api.post("/epbcs/fin-reports/schedule-detail")
+    async def schedule_detail(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        tid = _tid(user)
+        format_type = (body.get("format_type") or "standard").strip()
+        schedule_key = (body.get("schedule_key") or "").strip()
+        closing_tb_id = (body.get("closing_tb_id") or "").strip()
+        opening_tb_id = (body.get("opening_tb_id") or "").strip()
+        _validate_format(format_type)
+        if not closing_tb_id:
+            raise HTTPException(400, "closing_tb_id required")
+        closing_tb = await db.epm_trial_balances.find_one({"id": closing_tb_id, "tenant_id": tid}, {"_id": 0})
+        if not closing_tb:
+            raise HTTPException(404, "Closing Trial Balance not found")
+        opening_tb = None
+        if opening_tb_id:
+            opening_tb = await db.epm_trial_balances.find_one({"id": opening_tb_id, "tenant_id": tid}, {"_id": 0})
+            if not opening_tb:
+                raise HTTPException(404, "Opening Trial Balance not found")
+        data = await _build_schedule_detail(tid, schedule_key, format_type, closing_tb_id, opening_tb_id)
+        data["closing_tb"] = closing_tb
+        data["opening_tb"] = opening_tb
+        return data
+
+    @api.get("/epbcs/fin-reports/schedule-detail/export")
+    async def export_schedule_detail(schedule_key: str, closing_tb_id: str, format_type: str = "standard",
+                                      opening_tb_id: str = "", user: dict = Depends(get_current_user)):
+        data = await schedule_detail(body={"schedule_key": schedule_key, "closing_tb_id": closing_tb_id,
+                                            "opening_tb_id": opening_tb_id, "format_type": format_type}, user=user)
+        closing_tb = data["closing_tb"]
+        meta = {"Ledger": closing_tb.get("ledger_name", ""), "Closing Period": closing_tb.get("period", ""),
+                "Format": format_type.title()}
+        if data.get("opening_tb"):
+            meta["Opening Period"] = data["opening_tb"].get("period", "")
+        wb = wb_schedule_detail(data, f"Schedule — {data['label']}", meta)
+        return _wb_response(wb, f"Schedule_{data['label'].replace(' ', '_')}_{closing_tb.get('period', '')}.xlsx")
 
     # ===== Convenience TB quick-upload (writes into the EPM TB collections) ===
     @api.post("/epbcs/fin-reports/tb-quick-upload")

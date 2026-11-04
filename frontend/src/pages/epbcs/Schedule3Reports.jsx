@@ -158,17 +158,22 @@ function BalanceSheetTab({ formatType, tbs, tbId, setTbId, ledgerName }) {
 
   useEffect(() => {
     if (!tbId) { setData(null); return; }
+    let cancelled = false;
     setError(null);
     api.post("/epbcs/fin-reports/balance-sheet", { tb_id: tbId, format_type: formatType })
-      .then((r) => setData(r.data))
-      .catch((e) => { setData(null); setError(e?.response?.data?.detail || e.message); });
+      .then((r) => { if (!cancelled) setData(r.data); })
+      .catch((e) => { if (!cancelled) { setData(null); setError(e?.response?.data?.detail || e.message); } });
+    return () => { cancelled = true; };
   }, [tbId, formatType]);
 
   const download = async () => {
-    const res = await api.get(`/epbcs/fin-reports/balance-sheet/export?tb_id=${tbId}&format_type=${formatType}`, { responseType: "blob" });
-    const url = URL.createObjectURL(res.data);
-    const a = document.createElement("a"); a.href = url; a.download = `Balance_Sheet_${tb?.period || ""}.xlsx`;
-    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    try {
+      const res = await api.get(`/epbcs/fin-reports/balance-sheet/export?tb_id=${tbId}&format_type=${formatType}`, { responseType: "blob" });
+      const filename = res.headers["content-disposition"]?.match(/filename="(.+)"/)?.[1] || `Balance_Sheet_${tb?.period || ""}.xlsx`;
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement("a"); a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    } catch (e) { setError(e?.response?.data?.detail || e.message || "Export failed"); }
   };
 
   return (
@@ -204,19 +209,24 @@ function ProfitLossTab({ formatType, tbs, tbIds, setTbIds }) {
 
   useEffect(() => {
     if (!tbIds.length) { setData(null); return; }
+    let cancelled = false;
     setError(null);
     api.post("/epbcs/fin-reports/profit-loss", { tb_ids: tbIds, format_type: formatType })
-      .then((r) => setData(r.data))
-      .catch((e) => { setData(null); setError(e?.response?.data?.detail || e.message); });
+      .then((r) => { if (!cancelled) setData(r.data); })
+      .catch((e) => { if (!cancelled) { setData(null); setError(e?.response?.data?.detail || e.message); } });
+    return () => { cancelled = true; };
   }, [tbIds, formatType]);
 
   const toggle = (id) => setTbIds(tbIds.includes(id) ? tbIds.filter((x) => x !== id) : [...tbIds, id]);
 
   const download = async () => {
-    const res = await api.get(`/epbcs/fin-reports/profit-loss/export?tb_ids=${tbIds.join(",")}&format_type=${formatType}`, { responseType: "blob" });
-    const url = URL.createObjectURL(res.data);
-    const a = document.createElement("a"); a.href = url; a.download = "Profit_and_Loss.xlsx";
-    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    try {
+      const res = await api.get(`/epbcs/fin-reports/profit-loss/export?tb_ids=${tbIds.join(",")}&format_type=${formatType}`, { responseType: "blob" });
+      const filename = res.headers["content-disposition"]?.match(/filename="(.+)"/)?.[1] || "Profit_and_Loss.xlsx";
+      const url = URL.createObjectURL(res.data);
+      const a = document.createElement("a"); a.href = url; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    } catch (e) { setError(e?.response?.data?.detail || e.message || "Export failed"); }
   };
 
   return (
@@ -271,20 +281,27 @@ function SchedulesTab({ formatType, tbs }) {
 
   useEffect(() => {
     if (!scheduleKey || !closingTbId) { setData(null); return; }
+    if (showMovement && !openingTbId) { setData(null); return; }
+    let cancelled = false;
     setError(null);
     api.post("/epbcs/fin-reports/schedule-detail", {
       schedule_key: scheduleKey, format_type: formatType, closing_tb_id: closingTbId,
       opening_tb_id: showMovement ? openingTbId : "",
-    }).then((r) => setData(r.data)).catch((e) => { setData(null); setError(e?.response?.data?.detail || e.message); });
+    }).then((r) => { if (!cancelled) setData(r.data); })
+      .catch((e) => { if (!cancelled) { setData(null); setError(e?.response?.data?.detail || e.message); } });
+    return () => { cancelled = true; };
   }, [scheduleKey, closingTbId, showMovement, openingTbId, formatType]);
 
   const download = async () => {
-    let url = `/epbcs/fin-reports/schedule-detail/export?schedule_key=${scheduleKey}&closing_tb_id=${closingTbId}&format_type=${formatType}`;
-    if (showMovement && openingTbId) url += `&opening_tb_id=${openingTbId}`;
-    const res = await api.get(url, { responseType: "blob" });
-    const objUrl = URL.createObjectURL(res.data);
-    const a = document.createElement("a"); a.href = objUrl; a.download = `Schedule_${scheduleKey}.xlsx`;
-    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(objUrl);
+    try {
+      let url = `/epbcs/fin-reports/schedule-detail/export?schedule_key=${scheduleKey}&closing_tb_id=${closingTbId}&format_type=${formatType}`;
+      if (showMovement && openingTbId) url += `&opening_tb_id=${openingTbId}`;
+      const res = await api.get(url, { responseType: "blob" });
+      const filename = res.headers["content-disposition"]?.match(/filename="(.+)"/)?.[1] || `Schedule_${scheduleKey}.xlsx`;
+      const objUrl = URL.createObjectURL(res.data);
+      const a = document.createElement("a"); a.href = objUrl; a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(objUrl);
+    } catch (e) { setError(e?.response?.data?.detail || e.message || "Export failed"); }
   };
 
   return (
@@ -321,7 +338,7 @@ function SchedulesTab({ formatType, tbs }) {
             </select>
           </label>
         )}
-        {closingTbId && (
+        {closingTbId && data?.rows?.length > 0 && (
           <button onClick={download} data-testid="s3-schedule-export-button"
             className="ml-auto inline-flex items-center gap-1.5 bg-white border border-slate-300 hover:border-[#1F6B4A] text-[#1F6B4A] px-3.5 py-2 text-[12px] font-semibold rounded-sm hover:bg-green-50">
             <DownloadSimple size={13} /> Export to Excel

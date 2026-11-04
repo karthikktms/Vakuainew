@@ -376,7 +376,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         groups: dict = {}
         for m in mapping_rows:
             side = idx[m["line_key"]]["side"]
-            key = m["sub_category"] or f"{m['account_code']} — {m['account_name'] or m['account_code']}"
+            key = m.get("sub_category") or f"{m['account_code']} — {m['account_name'] or m['account_code']}"
             g = groups.setdefault(key, {"key": key, "label": key, "closing": 0.0, "opening": 0.0})
             g["closing"] += amount(closing_sums, m["account_code"], side)
             if opening_tb_id:
@@ -411,6 +411,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         _validate_format(format_type)
         if not closing_tb_id:
             raise HTTPException(400, "closing_tb_id required")
+        if opening_tb_id and opening_tb_id == closing_tb_id:
+            raise HTTPException(400, "Opening and Closing Trial Balance must be different periods")
         closing_tb = await db.epm_trial_balances.find_one({"id": closing_tb_id, "tenant_id": tid}, {"_id": 0})
         if not closing_tb:
             raise HTTPException(404, "Closing Trial Balance not found")

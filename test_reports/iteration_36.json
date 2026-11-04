@@ -1,0 +1,39 @@
+{
+  "summary": "Second pass on Schedule III Financial Statements, focused on the new Supporting Schedules mode. Backend: wrote a new 12-test pytest suite (tests/test_fin_reports_supporting_schedules.py) and re-ran the 15-test suite from iteration_35. All 27 passed. Frontend: ran the whole flow in the UI on desktop: uploaded 2 TBs, mapped 4 accounts through the Account Mapping UI (sub_category set on the 2 Plant accounts), then checked Fixed Assets closing-only (Plant & Machinery 165,000), movement (140,000 / 25,000 / 165,000), Trade Receivables per-account fallback ('TSU1100 — TEST Trade Receivables' 65,000), Share Capital, and the empty state for Investments and Trade Payables. Both Excel exports were parsed and have the right headers and figures. Regression: Balance Sheet balances (230,000 = 230,000), P&L shows no errors, the mapping table has the Sub-category column with '—' for blank rows, and the unmapped check refreshes right after save and delete. One real bug found: a race condition in SchedulesTab. Responses that arrive out of order can overwrite the movement view with a stale closing-only result. Reproduced 2 times in 4 runs at mobile viewport. All test data was cleaned up; the 31 epm_ledgers were not touched.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/epbcs/fin-reports/schedule-detail", "issue": "_build_schedule_detail reads m['sub_category'] directly. A mapping doc saved before Phase 2, without the sub_category key, would raise KeyError and return 500. There are no such docs right now (the collection was empty), but use m.get('sub_category') to be safe."},
+      {"endpoint": "POST /api/epbcs/fin-reports/schedule-detail", "issue": "There is no check that opening_tb_id != closing_tb_id or that both TBs belong to the same ledger, so a nonsensical comparison is accepted silently. Mapped accounts missing from both TBs also produce 0.00 rows (not filtered out)."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "SchedulesTab (Schedule3Reports.jsx ~L272-279)", "issue": "Race condition / stale response. The schedule-detail useEffect has no cancellation. With fast changes (pick closing TB -> check movement toggle -> pick opening TB), 3 requests go out, and if a stale 'opening_tb_id:\"\"' response lands last it overwrites the correct one. The UI then shows the toggle checked and the Opening TB selected, but the grid has only a Closing column. Export still downloads the movement version, so the screen and the file disagree. Reproduced 2 of 4 runs at 390px. Response order captured: resp no_opening, resp with_opening, resp no_opening. Fix: add `let cancelled=false; ... .then(r => !cancelled && setData(r.data)); return () => { cancelled = true; }` (or AbortController). The same unguarded pattern is in the BS/P&L effects (L159, L205).", "selector": "[data-testid='s3-schedule-grid']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Supporting Schedules", "issues": ["The Export to Excel button still shows in the empty state (no accounts mapped) and downloads a sheet with only a Total row of 0. Consider hiding or disabling it.", "The download filename is hard-coded on the client as Schedule_<key>.xlsx, ignoring the server's nicer Schedule_<Label>_<period>.xlsx.", "The download() functions have no try/catch, so export failures fail silently."]},
+      {"screen": "Schedule III page (desktop 1920x1080)", "issues": ["App-wide, already there before this change: the sidebar and app background stop at about 695px in the 1080px viewport, leaving a blank strip under the sidebar when content is short."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_fin_reports_supporting_schedules.py", "/app/backend/tests/test_fin_reports_schedule3.py", "/app/test_reports/pytest/pytest_results_iter36.xml"],
+  "action_items": [
+    "Add stale-response cancellation (cancelled flag or AbortController) to the SchedulesTab schedule-detail useEffect. Do the same for the BS/P&L fetch effects.",
+    "Use m.get('sub_category') or '' in _build_schedule_detail to guard against legacy mapping docs.",
+    "Optional: hide Export when data.rows is empty; use the server's Content-Disposition filename; wrap the export download in try/catch; reject opening_tb_id == closing_tb_id."
+  ],
+  "critical_code_review_comments": [
+    "Schedule3Reports.jsx: no useEffect fetch has request cancellation, so it is prone to out-of-order responses (confirmed on SchedulesTab).",
+    "fin_reports.py _build_schedule_detail: direct key access m['sub_category'] would KeyError on old docs.",
+    "Grouping key collision: if a user types a sub_category that exactly equals '<code> — <name>', it merges with that per-account row. Edge case only.",
+    "Schedule3Reports.jsx is 625 lines, close to the 700-line split threshold. Consider extracting SchedulesTab and MappingTab into separate files."
+  ],
+  "updated_files": ["/app/backend/tests/test_fin_reports_supporting_schedules.py"],
+  "success_rate": {"backend": "100% (27/27)", "frontend": "93% (all flows pass; 1 intermittent race-condition bug)"},
+  "seed_data_creation": "Created temporary TBs (periods TEST-2026-08 / TEST-2026-09 on MHI Ledger) and mappings TSS*/TSU*. All deleted afterwards; fin_schedule3_mapping=0, epm_trial_balances=0, epm_trial_balance_lines=0, epm_ledgers untouched (31).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Supporting Schedules backend is fully covered by tests/test_fin_reports_supporting_schedules.py (self-seeding, self-cleaning, uses the TSS prefix). The UI flow was verified on desktop and mobile. The one open item is the SchedulesTab stale-response race: to verify a fix, at 390px do select closing TB -> check s3-schedule-movement-toggle -> select opening TB quickly, 3+ times, and confirm the grid always shows the Opening/Movement/Closing headers. Note: the playwright tool sandbox has no openpyxl, so save downloads to /tmp and parse them with bash.",
+  "rca of the issue": "SchedulesTab useEffect deps [scheduleKey, closingTbId, showMovement, openingTbId, formatType] fire one POST per state change. Responses resolve in network order, not request order, and every .then calls setData without checking whether the effect is still current, so the last response to arrive wins. Repro: at 390x844, pick closing TB, check the toggle, pick opening TB in quick succession. In 2 of 4 runs the grid showed only the Closing column. Mitigation: an effect-cleanup cancel flag or AbortController."
+}

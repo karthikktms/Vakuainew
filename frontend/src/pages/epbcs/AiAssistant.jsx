@@ -11,7 +11,12 @@ const KIND_LABELS = {
   master_update: "Master update", project_create: "New CapEx project",
   asset_create: "New asset purchase", cycle_update: "Cycle update",
   deal_create: "New trade deal", deal_update: "Deal update", movement_update: "Movement update",
+  schedule3_mapping: "Schedule III mapping",
 };
+
+// Fired on window after a proposal is confirmed so any open page (e.g. the
+// Schedule III reports screen) can refetch its data without a manual reload.
+export const AI_PROPOSAL_APPLIED_EVENT = "vaku-ai-proposal-applied";
 
 const MODEL_LABELS = {
   "": "Claude Sonnet 4.6", claude: "Claude Sonnet 4.6",
@@ -62,6 +67,9 @@ const ProposalCard = ({ p, base, onDecide, t }) => {
     try {
       await api.post(`${base}/${kind}`, { proposal_id: p.id });
       onDecide(p.id, kind === "confirm" ? "applied" : "dismissed");
+      if (kind === "confirm") {
+        window.dispatchEvent(new CustomEvent(AI_PROPOSAL_APPLIED_EVENT, { detail: { kind: p.kind } }));
+      }
       toast[kind === "confirm" ? "success" : "info"](
         kind === "confirm" ? t.appliedToast : t.dismissedToast);
     } catch (e) {

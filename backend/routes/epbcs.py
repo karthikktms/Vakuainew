@@ -3756,8 +3756,14 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             opts = ", ".join(sorted(idx)[:30])
             raise HTTPException(400, f"Unknown line_key '{line_key}'. Valid options: {opts}")
         sub_category = str(args.get("sub_category") or "").strip()
+        account_name = str(args.get("account_name") or "").strip()
+        if not account_name:
+            line = await db.epm_trial_balance_lines.find_one(
+                {"tenant_id": tid, "account": account_code, "description": {"$nin": ["", None]}})
+            if line:
+                account_name = (line.get("description") or "").strip()
         clean = {"format_type": format_type, "account_code": account_code,
-                 "account_name": str(args.get("account_name") or "").strip(),
+                 "account_name": account_name,
                  "sub_category": sub_category, "line_key": line_key,
                  "reason": str(args.get("reason") or "")}
         summary = f"Map account {account_code} to '{info['label']}' ({format_type} Schedule III)"
@@ -3921,11 +3927,13 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             tb = await db.epm_trial_balances.find_one({"id": tb_id, "tenant_id": tid})
             if not tb:
                 return {"error": "Trial balance not found"}
-            codes = await db.epm_trial_balance_lines.distinct("account", {"tb_id": tb_id, "tenant_id": tid})
-            mapped = set(await db.fin_schedule3_mapping.distinct(
+            codes = [c for c in await db.epm_trial_balance_lines.distinct(
+                "account", {"tb_id": tb_id, "tenant_id": tid}) if c]
+            mapped_all = set(await db.fin_schedule3_mapping.distinct(
                 "account_code", {"tenant_id": tid, "format_type": format_type}))
-            return {"unmapped": sorted(c for c in codes if c and c not in mapped),
-                    "total_accounts": len([c for c in codes if c]), "mapped_count": len(mapped)}
+            return {"unmapped": sorted(c for c in codes if c not in mapped_all),
+                    "total_accounts": len(codes),
+                    "mapped_count": len([c for c in codes if c in mapped_all])}
         if name == "get_schedule3_balance_sheet":
             format_type = str(args.get("format_type") or "standard").strip()
             tb_id = str(args.get("tb_id") or "").strip()

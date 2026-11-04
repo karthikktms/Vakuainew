@@ -1,0 +1,41 @@
+{
+  "summary": "Tested the new Planning AI x Schedule III integration (backend and UI), checked the fin_reports.py refactor for regressions, and checked that AI chat is stable now that the Qwen key is unset. Regression: 27/27 existing Schedule III tests pass (test_fin_reports_schedule3.py + test_fin_reports_supporting_schedules.py). New file test_epbcs_ai_schedule3.py: 9/9 pass. It sends 8 real Claude chat turns, all with engine '' (the Claude path); none returned 'AI model request failed'. The AI listed the real TB id/period. It created 2 pending schedule3_mapping proposals for TAI104/TAI105 and did not apply them before Confirm. Confirm wrote line_key=trade_receivables and sub_category='TEST AI Group'. A second confirm returns 400. Dismiss works and writes no mapping. The AI's Trade Receivables total (80,000), unmapped count (2: TAI107, TAI108), BS totals (Assets 200,000 / E+L 390,000, unbalanced) and P&L numbers all match the REST endpoints. Pre-existing tools still work: get_context (USD, FY26/FY27 correct) and the propose_master_create proposal card. In the UI: uploaded a TB through the Upload Trial Balance modal, then in the Planning AI widget on the Schedule III page (header and message badges show 'Claude Sonnet 4.6') asked it to map TUI202. The proposal card showed Confirm & apply / Dismiss, and clicking Confirm set the status to 'applied'. The Account Mapping tab then showed the TUI202 row with sub-category 'TEST UI Group'. The Supporting Schedules tab showed Trade Receivables = 60,000.00, the same as the AI's answer in the widget, and the AI's unmapped count (TUI201, TUI203) was also correct. All test data was deleted by id: TBs, mappings, AI sessions and proposals.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "epbcs_ai.run_agent (POST /api/epbcs/ai/chat)", "issue": "Chat only works now because the bad key was removed from the database. If a Qwen key is configured but fails (bad key, quota, network), the code returns 'The AI model request failed' and never retries with Claude. A product_admin saving a bad Qwen key again would break AI chat for every module. Suggest catching the Qwen exception on the first _send and retrying the turn with LlmChat/Claude, with engine set accordingly."},
+      {"endpoint": "epbcs_ai.run_agent", "issue": "The Claude path returns engine='' instead of a named value such as 'claude'. The frontend maps '' to 'Claude Sonnet 4.6', so the UI is correct, but the stored history and API responses do not name the engine."},
+      {"endpoint": "_ai_tool get_schedule3_unmapped and GET /api/epbcs/fin-reports/unmapped", "issue": "mapped_count counts every mapping in the format, not the mappings that apply to accounts in this TB. It is misleading when other TBs or extra mappings exist (the AI repeats it as 'N are already mapped')."},
+      {"endpoint": "propose_schedule3_mapping", "issue": "The AI leaves account_name empty even though the uploaded TB contains the account name, so the mapping table's Name column is blank. Suggest filling it from epm_trial_balance_lines when it is missing."},
+      {"endpoint": "_ai_validate_schedule3_mapping", "issue": "The unknown line_key error lists only the first 30 sorted keys. The AI can recover with get_schedule3_catalog, so this is low impact."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Confirm a schedule3_mapping proposal while on the Schedule III page", "issue": "After Confirm, the open Balance Sheet view and the unmapped badge are not refreshed (the badge still said '3 account(s) not yet mapped'). The user has to switch tabs or reload to see the new mapping applied.", "affected_selectors": ["[data-testid='s3-unmapped-badge']", "[data-testid='s3-statement-grid']"]}
+    ],
+    "design_issues": [
+      {"screen": "Planning > Financials > Schedule III (1920x1080)", "issues": ["The left sidebar ends at about 695px when page content is short, leaving a white strip below it (the sidebar does not fill the viewport height). Probably existing before this change.", "The proposal card header shows the raw kind text 'PROPOSED CHANGE — SCHEDULE3 MAPPING'. A readable label such as 'Schedule III mapping' would be better."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_epbcs_ai_schedule3.py", "/app/backend/tests/test_fin_reports_schedule3.py", "/app/backend/tests/test_fin_reports_supporting_schedules.py", "/app/test_reports/pytest/pytest_ai_s3.xml", "/app/test_reports/pytest/pytest_s3_regress.xml"],
+  "action_items": [
+    "Add a runtime fallback from Qwen to Claude in epbcs_ai.run_agent so a bad or expired Qwen key in db.llm_settings cannot break AI chat again",
+    "Return engine='claude' (or similar) on the Claude path instead of '' (update MODEL_LABELS in AiAssistant.jsx to match)",
+    "Optional: refresh Schedule3Reports data (mapping, unmapped badge, statement) after a schedule3_mapping proposal is confirmed in the AI widget",
+    "Optional: fill account_name from TB lines when it is missing from propose_schedule3_mapping; compute mapped_count against the TB's accounts"
+  ],
+  "critical_code_review_comments": [
+    "The AI tools and the REST endpoints now call the same module-level helpers in fin_reports.py (build_statement, build_schedule_detail, upsert_mapping_row), so AI answers match REST exactly. This was verified numerically.",
+    "ai_confirm for schedule3_mapping correctly enforces require_admin at confirm time. Proposal creation has no admin check, which is consistent with the other proposal kinds.",
+    "routes/epbcs.py is about 4,230 lines and should be split. The AI assistant section (about 900 lines) is a natural candidate for its own module.",
+    "The tool dispatcher is a long chain of if statements in _ai_tool. A dict-based registry would be easier to maintain."
+  ],
+  "updated_files": ["/app/backend/tests/test_epbcs_ai_schedule3.py"],
+  "success_rate": {"backend": "100% (36/36: 27 regression + 9 AI integration)", "frontend": "100% (TB upload, AI widget proposal, confirm, mapping table, schedule total cross-check)"},
+  "seed_data_creation": "Created test data with TAI1xx/TUI2xx accounts (TBs for 2026-11 and 2026-12, mappings) and AI sessions. All of it was deleted by id afterwards. The tenant co:vakuai is back to 0 TBs and 0 Schedule III mappings.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "AI chat runs on Claude because db.llm_settings _id:'qwen' has no api_key (only base_url/model remain). test_epbcs_ai_schedule3.py seeds and cleans its own data; it takes about 70s and makes real LLM calls (run with -p no:xdist -s). AI widget test ids: ai-assistant-fab, ai-new-chat-btn, ai-chat-input, ai-send-btn, ai-thinking, ai-proposal-{id}, ai-confirm-{id}, ai-proposal-status-{id}. The Schedule III tabs use s3-mode-{balance_sheet|profit_loss|schedules|mapping}; s3-mapping-tab is the mapping tab's content container, not the tab button. Cleanup of AI sessions is done through Mongo by the session_ids the tests create (there is no REST delete endpoint)."
+}

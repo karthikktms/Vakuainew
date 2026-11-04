@@ -231,24 +231,32 @@ async def run_agent(api_key: str, history: list[dict], message: str, tool_execut
     sys_msg = ((system_prompt or SYSTEM_PROMPT)
                + (ARABIC_ADDON if lang == "ar" else "")
                + "\n\nCONVERSATION SO FAR:\n" + _history_text(history))
-    if qwen and qwen.get("api_key"):
-        from qwen_llm import qwen_chat_messages
-        messages = [{"role": "system", "content": sys_msg}]
 
-        async def _send(text: str) -> str:
-            messages.append({"role": "user", "content": text})
-            reply = await qwen_chat_messages(qwen, messages)
-            messages.append({"role": "assistant", "content": reply})
-            return reply
-        engine = "qwen"
-    else:
-        from emergentintegrations.llm.chat import LlmChat, UserMessage
-        chat = LlmChat(api_key=api_key, session_id=f"epbcs-ai-{uuid.uuid4()}",
-                       system_message=sys_msg).with_model(*MODEL)
+    use_qwen = bool(qwen and qwen.get("api_key"))
+    engine = "qwen" if use_qwen else ""
+    qwen_messages = [{"role": "system", "content": sys_msg}] if use_qwen else None
+    claude_chat = None
 
-        async def _send(text: str) -> str:
-            return str(await chat.send_message(UserMessage(text=text)))
-        engine = ""
+    async def _send(text: str) -> str:
+        nonlocal use_qwen, engine, claude_chat
+        if use_qwen:
+            from qwen_llm import qwen_chat_messages
+            qwen_messages.append({"role": "user", "content": text})
+            try:
+                reply = await qwen_chat_messages(qwen, qwen_messages)
+                qwen_messages.append({"role": "assistant", "content": reply})
+                return reply
+            except Exception:
+                # Qwen is unavailable (bad/expired key, quota, network) — fall
+                # back to Claude for this and every later turn in this run,
+                # instead of failing the whole conversation.
+                use_qwen, engine = False, ""
+        if claude_chat is None:
+            from emergentintegrations.llm.chat import LlmChat
+            claude_chat = LlmChat(api_key=api_key, session_id=f"epbcs-ai-{uuid.uuid4()}",
+                                  system_message=sys_msg).with_model(*MODEL)
+        from emergentintegrations.llm.chat import UserMessage
+        return str(await claude_chat.send_message(UserMessage(text=text)))
 
     out_msg = message
     for _ in range(MAX_TURNS):

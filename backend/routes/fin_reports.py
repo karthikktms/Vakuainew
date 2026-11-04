@@ -358,11 +358,13 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         tb = await db.epm_trial_balances.find_one({"id": tb_id, "tenant_id": tid})
         if not tb:
             raise HTTPException(404, "Trial balance not found")
-        codes = await db.epm_trial_balance_lines.distinct("account", {"tb_id": tb_id, "tenant_id": tid})
-        mapped = set(await db.fin_schedule3_mapping.distinct(
+        codes = [c for c in await db.epm_trial_balance_lines.distinct(
+            "account", {"tb_id": tb_id, "tenant_id": tid}) if c]
+        mapped_all = set(await db.fin_schedule3_mapping.distinct(
             "account_code", {"tenant_id": tid, "format_type": format_type}))
-        return {"unmapped": sorted(c for c in codes if c and c not in mapped),
-                "total_accounts": len([c for c in codes if c]), "mapped_count": len(mapped)}
+        return {"unmapped": sorted(c for c in codes if c not in mapped_all),
+                "total_accounts": len(codes),
+                "mapped_count": len([c for c in codes if c in mapped_all])}
 
     # ===== Statements ==========================================================
     @api.post("/epbcs/fin-reports/balance-sheet")

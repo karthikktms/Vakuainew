@@ -11,6 +11,18 @@
 import React, { useEffect, useMemo, useState } from "react";
 import api, { fmt } from "@/lib/api";
 import { UploadSimple, DownloadSimple, CheckCircle, WarningCircle, X } from "@phosphor-icons/react";
+import { AI_PROPOSAL_APPLIED_EVENT } from "./AiAssistant";
+
+// Re-fetch this screen's data whenever the Planning AI widget confirms a
+// schedule3_mapping proposal, so the mapping table / unmapped badge / grids
+// never show stale data without a manual reload.
+function useAiMappingRefresh(onRefresh) {
+  useEffect(() => {
+    const onEvent = (e) => { if (e.detail?.kind === "schedule3_mapping") onRefresh(); };
+    window.addEventListener(AI_PROPOSAL_APPLIED_EVENT, onEvent);
+    return () => window.removeEventListener(AI_PROPOSAL_APPLIED_EVENT, onEvent);
+  }); // no deps — always re-subscribes with the latest onRefresh closure
+}
 
 const FORMAT_LABELS = { standard: "Standard — Companies Act Schedule III", banking: "Banking / NBFC Format" };
 const MODES = [
@@ -154,7 +166,9 @@ function BalancedBadge({ balanced, unmappedCount, showBalance = true }) {
 function BalanceSheetTab({ formatType, tbs, tbId, setTbId, ledgerName }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [refreshToken, setRefreshToken] = useState(0);
   const tb = tbs.find((t) => t.id === tbId);
+  useAiMappingRefresh(() => setRefreshToken((n) => n + 1));
 
   useEffect(() => {
     if (!tbId) { setData(null); return; }
@@ -164,7 +178,7 @@ function BalanceSheetTab({ formatType, tbs, tbId, setTbId, ledgerName }) {
       .then((r) => { if (!cancelled) setData(r.data); })
       .catch((e) => { if (!cancelled) { setData(null); setError(e?.response?.data?.detail || e.message); } });
     return () => { cancelled = true; };
-  }, [tbId, formatType]);
+  }, [tbId, formatType, refreshToken]);
 
   const download = async () => {
     try {
@@ -206,6 +220,8 @@ function BalanceSheetTab({ formatType, tbs, tbId, setTbId, ledgerName }) {
 function ProfitLossTab({ formatType, tbs, tbIds, setTbIds }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [refreshToken, setRefreshToken] = useState(0);
+  useAiMappingRefresh(() => setRefreshToken((n) => n + 1));
 
   useEffect(() => {
     if (!tbIds.length) { setData(null); return; }
@@ -215,7 +231,7 @@ function ProfitLossTab({ formatType, tbs, tbIds, setTbIds }) {
       .then((r) => { if (!cancelled) setData(r.data); })
       .catch((e) => { if (!cancelled) { setData(null); setError(e?.response?.data?.detail || e.message); } });
     return () => { cancelled = true; };
-  }, [tbIds, formatType]);
+  }, [tbIds, formatType, refreshToken]);
 
   const toggle = (id) => setTbIds(tbIds.includes(id) ? tbIds.filter((x) => x !== id) : [...tbIds, id]);
 
@@ -271,6 +287,8 @@ function SchedulesTab({ formatType, tbs }) {
   const [openingTbId, setOpeningTbId] = useState("");
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const [refreshToken, setRefreshToken] = useState(0);
+  useAiMappingRefresh(() => setRefreshToken((n) => n + 1));
 
   useEffect(() => {
     api.get(`/epbcs/fin-reports/schedules?format_type=${formatType}`).then((r) => {
@@ -290,7 +308,7 @@ function SchedulesTab({ formatType, tbs }) {
     }).then((r) => { if (!cancelled) setData(r.data); })
       .catch((e) => { if (!cancelled) { setData(null); setError(e?.response?.data?.detail || e.message); } });
     return () => { cancelled = true; };
-  }, [scheduleKey, closingTbId, showMovement, openingTbId, formatType]);
+  }, [scheduleKey, closingTbId, showMovement, openingTbId, formatType, refreshToken]);
 
   const download = async () => {
     try {
@@ -412,6 +430,8 @@ function MappingTab({ formatType, tbs }) {
     if (!tbForUnmapped) { setUnmapped(null); return; }
     refreshUnmapped();
   }, [tbForUnmapped, formatType]); // eslint-disable-line
+
+  useAiMappingRefresh(() => { load(); refreshUnmapped(); });
 
   const lineOptions = useMemo(() => {
     const opts = [];

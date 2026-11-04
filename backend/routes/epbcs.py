@@ -3272,6 +3272,9 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
 
     # ===== AI Assistant ======================================================
     from epbcs_ai import run_agent as _ai_run
+    from routes import fin_reports as _fin_reports
+    from fin_reports_catalog import SCHEDULE3_CATALOG as _S3_CATALOG, SUPPORTING_SCHEDULES as _S3_SCHEDULES, \
+        line_index as _s3_line_index
 
     _MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
@@ -3738,7 +3741,29 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         action = "Allow" if valid else "Remove"
         return clean, f"{action} the combination Division {division} x Asset Category {asset_category} for CapEx"
 
-
+    async def _ai_validate_schedule3_mapping(tid: str, args: dict) -> tuple[dict, str]:
+        format_type = str(args.get("format_type") or "standard").strip()
+        if format_type not in _S3_CATALOG:
+            raise HTTPException(400, "format_type must be 'standard' or 'banking'")
+        account_code = str(args.get("account_code") or "").strip()
+        line_key = str(args.get("line_key") or "").strip()
+        if not account_code:
+            raise HTTPException(400, "account_code is mandatory")
+        idx = _s3_line_index(format_type, "balance_sheet")
+        idx.update(_s3_line_index(format_type, "profit_loss"))
+        info = idx.get(line_key)
+        if not info:
+            opts = ", ".join(sorted(idx)[:30])
+            raise HTTPException(400, f"Unknown line_key '{line_key}'. Valid options: {opts}")
+        sub_category = str(args.get("sub_category") or "").strip()
+        clean = {"format_type": format_type, "account_code": account_code,
+                 "account_name": str(args.get("account_name") or "").strip(),
+                 "sub_category": sub_category, "line_key": line_key,
+                 "reason": str(args.get("reason") or "")}
+        summary = f"Map account {account_code} to '{info['label']}' ({format_type} Schedule III)"
+        if sub_category:
+            summary += f", sub-category '{sub_category}'"
+        return clean, summary
 
     async def _ai_tool(tid: str, user: dict, name: str, args: dict, proposals: list) -> dict:
         pov = _ai_pov(args)
@@ -3864,12 +3889,108 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
             assigned = await db.epbcs_user_roles.find({"tenant_id": tid}, {"_id": 0}).to_list(300)
             return {"matrix": (saved or {}).get("matrix") or _default_matrix(),
                     "user_roles": assigned}
+        if name == "list_schedule3_trial_balances":
+            tbs = await db.epm_trial_balances.find({"tenant_id": tid}, {"_id": 0}).sort("period", -1).to_list(200)
+            return {"trial_balances": [{"id": t["id"], "ledger_name": t.get("ledger_name", ""),
+                                        "period": t.get("period", ""), "currency": t.get("currency", ""),
+                                        "balanced": t.get("balanced", False)} for t in tbs]}
+        if name == "get_schedule3_catalog":
+            format_type = str(args.get("format_type") or "standard").strip()
+            if format_type not in _S3_CATALOG:
+                return {"error": "format_type must be 'standard' or 'banking'"}
+            idx = _s3_line_index(format_type, "balance_sheet")
+            idx.update(_s3_line_index(format_type, "profit_loss"))
+            return {"format_type": format_type,
+                    "lines": [{"line_key": k, "label": v["label"], "section": v["section_label"],
+                               "side": v["side"]} for k, v in idx.items()]}
+        if name == "list_schedule3_mapping":
+            format_type = str(args.get("format_type") or "standard").strip()
+            if format_type not in _S3_CATALOG:
+                return {"error": "format_type must be 'standard' or 'banking'"}
+            rows = await db.fin_schedule3_mapping.find(
+                {"tenant_id": tid, "format_type": format_type}, {"_id": 0}
+            ).sort("account_code", 1).to_list(2000)
+            return {"mappings": rows}
+        if name == "get_schedule3_unmapped":
+            format_type = str(args.get("format_type") or "standard").strip()
+            tb_id = str(args.get("tb_id") or "").strip()
+            if format_type not in _S3_CATALOG:
+                return {"error": "format_type must be 'standard' or 'banking'"}
+            if not tb_id:
+                return {"error": "tb_id is required — call list_schedule3_trial_balances first"}
+            tb = await db.epm_trial_balances.find_one({"id": tb_id, "tenant_id": tid})
+            if not tb:
+                return {"error": "Trial balance not found"}
+            codes = await db.epm_trial_balance_lines.distinct("account", {"tb_id": tb_id, "tenant_id": tid})
+            mapped = set(await db.fin_schedule3_mapping.distinct(
+                "account_code", {"tenant_id": tid, "format_type": format_type}))
+            return {"unmapped": sorted(c for c in codes if c and c not in mapped),
+                    "total_accounts": len([c for c in codes if c]), "mapped_count": len(mapped)}
+        if name == "get_schedule3_balance_sheet":
+            format_type = str(args.get("format_type") or "standard").strip()
+            tb_id = str(args.get("tb_id") or "").strip()
+            if format_type not in _S3_CATALOG:
+                return {"error": "format_type must be 'standard' or 'banking'"}
+            if not tb_id:
+                return {"error": "tb_id is required — call list_schedule3_trial_balances first"}
+            tb = await db.epm_trial_balances.find_one({"id": tb_id, "tenant_id": tid}, {"_id": 0})
+            if not tb:
+                return {"error": "Trial balance not found"}
+            data = await _fin_reports.build_statement(db, tid, format_type, "balance_sheet", [tb_id])
+            data["tb"] = {"period": tb.get("period", ""), "ledger_name": tb.get("ledger_name", ""),
+                          "currency": tb.get("currency", "")}
+            return data
+        if name == "get_schedule3_profit_loss":
+            format_type = str(args.get("format_type") or "standard").strip()
+            tb_ids = args.get("tb_ids") or []
+            if format_type not in _S3_CATALOG:
+                return {"error": "format_type must be 'standard' or 'banking'"}
+            if not tb_ids:
+                return {"error": "tb_ids (a list) is required — call list_schedule3_trial_balances first"}
+            tbs = await db.epm_trial_balances.find(
+                {"id": {"$in": tb_ids}, "tenant_id": tid}, {"_id": 0}).sort("period", 1).to_list(500)
+            if not tbs:
+                return {"error": "No matching trial balances found"}
+            data = await _fin_reports.build_statement(db, tid, format_type, "profit_loss",
+                                                       [t["id"] for t in tbs])
+            data["periods"] = [t.get("period", "") for t in tbs]
+            return data
+        if name == "list_schedule3_schedules":
+            format_type = str(args.get("format_type") or "standard").strip()
+            if format_type not in _S3_CATALOG:
+                return {"error": "format_type must be 'standard' or 'banking'"}
+            return {"schedules": [{"key": k, "label": v["label"], "line_keys": v["line_keys"].get(format_type, [])}
+                                  for k, v in _S3_SCHEDULES.items()]}
+        if name == "get_schedule3_schedule_detail":
+            format_type = str(args.get("format_type") or "standard").strip()
+            schedule_key = str(args.get("schedule_key") or "").strip()
+            closing_tb_id = str(args.get("closing_tb_id") or "").strip()
+            opening_tb_id = str(args.get("opening_tb_id") or "").strip()
+            if format_type not in _S3_CATALOG:
+                return {"error": "format_type must be 'standard' or 'banking'"}
+            if schedule_key not in _S3_SCHEDULES:
+                return {"error": f"schedule_key must be one of {list(_S3_SCHEDULES)}"}
+            if not closing_tb_id:
+                return {"error": "closing_tb_id is required — call list_schedule3_trial_balances first"}
+            if opening_tb_id and opening_tb_id == closing_tb_id:
+                return {"error": "Opening and Closing Trial Balance must be different periods"}
+            closing_tb = await db.epm_trial_balances.find_one({"id": closing_tb_id, "tenant_id": tid}, {"_id": 0})
+            if not closing_tb:
+                return {"error": "Closing Trial Balance not found"}
+            if opening_tb_id and not await db.epm_trial_balances.find_one(
+                    {"id": opening_tb_id, "tenant_id": tid}, {"_id": 0}):
+                return {"error": "Opening Trial Balance not found"}
+            data = await _fin_reports.build_schedule_detail(
+                db, tid, schedule_key, format_type, closing_tb_id, opening_tb_id)
+            data["closing_period"] = closing_tb.get("period", "")
+            return data
         if name in ("propose_budget_update", "propose_master_create", "propose_master_update",
                     "propose_project_create", "propose_asset_create", "propose_cycle_update",
                     "propose_hospitality_update", "propose_bom_line", "propose_transport_expense",
                     "propose_vehicle", "propose_contract", "propose_employee",
                     "propose_employee_increment", "propose_employee_attrition",
-                    "propose_new_hire", "propose_pay_scale", "propose_valid_combo"):
+                    "propose_new_hire", "propose_pay_scale", "propose_valid_combo",
+                    "propose_schedule3_mapping"):
             kind = name.replace("propose_", "")
             validate = {"budget_update": _ai_validate_budget,
                         "master_create": _ai_validate_master_create,
@@ -3887,7 +4008,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
                         "employee_attrition": _ai_validate_attrition,
                         "new_hire": _ai_validate_new_hire,
                         "pay_scale": _ai_validate_pay_scale,
-                        "valid_combo": _ai_validate_valid_combo}[kind]
+                        "valid_combo": _ai_validate_valid_combo,
+                        "schedule3_mapping": _ai_validate_schedule3_mapping}[kind]
             clean, summary = await validate(tid, args)
             doc = {"id": new_id(), "tenant_id": tid, "user_email": user.get("email", ""),
                    "kind": kind, "args": clean, "summary": summary, "reason": clean.get("reason", ""),
@@ -4028,6 +4150,13 @@ def register(api: APIRouter, db, get_current_user, *, new_id, emergent_key: str 
         elif p["kind"] == "valid_combo":
             await toggle_combo(body={"division": a["division"], "asset_category": a["asset_category"],
                                      "valid": a["valid"]}, user=user)
+        elif p["kind"] == "schedule3_mapping":
+            await _fin_reports.require_admin(db, user)
+            await _fin_reports.upsert_mapping_row(
+                db, tid, user.get("email", ""), new_id,
+                format_type=a["format_type"], account_code=a["account_code"],
+                account_name=a.get("account_name", ""), sub_category=a.get("sub_category", ""),
+                line_key=a["line_key"])
         else:
             raise HTTPException(400, "Unknown proposal kind")
         await db.epbcs_ai_proposals.update_one(

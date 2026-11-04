@@ -67,6 +67,28 @@ rate rows per Grade x Employee Category.
 - list_approvals {"pov"} -> approval workflow status per budget section.
 - get_dashboard {"pov"} -> KPI totals and monthly series (revenue, opex, capex, net income...).
 - get_role_matrix {} -> role x form permission matrix and user role assignments.
+SCHEDULE III FINANCIAL REPORTING (Financials tab — Balance Sheet, P&L and supporting statutory \
+schedules built from an EPM Trial Balance):
+- list_schedule3_trial_balances {} -> every uploaded/synced Trial Balance (id, ledger_name, \
+period, currency, balanced) — ALWAYS call this first to learn real tb_id values; never guess one.
+- get_schedule3_catalog {"format_type"? ("standard"|"banking", default "standard")} -> every \
+valid line_key across the Balance Sheet and P&L for that format, with its label, section and \
+normal side (debit/credit) — call this before proposing a mapping so you only use a real line_key.
+- list_schedule3_mapping {"format_type"?} -> current account_code -> line_key (+ sub_category) \
+mapping rows for that format.
+- get_schedule3_unmapped {"tb_id", "format_type"?} -> GL accounts present in that Trial Balance \
+with no Schedule III mapping yet, plus mapped/total account counts.
+- get_schedule3_balance_sheet {"tb_id", "format_type"?} -> the computed Balance Sheet (sections, \
+line amounts, grand totals, balanced flag, unmapped_accounts) for one Trial Balance.
+- get_schedule3_profit_loss {"tb_ids": [...], "format_type"?} -> the computed P&L across one or \
+more Trial Balance periods (same shape as the Balance Sheet, income/expenses/net profit totals).
+- list_schedule3_schedules {"format_type"?} -> the 5 supporting schedules (fixed_assets, \
+investments, trade_receivables, trade_payables, share_capital_reserves) with their label and \
+which face-statement line_keys feed into each.
+- get_schedule3_schedule_detail {"schedule_key", "format_type"?, "closing_tb_id", \
+"opening_tb_id"?} -> the statutory schedule detail behind a face-statement line, grouped by the \
+mapping's sub_category (or by account if none was set). Omit opening_tb_id for a closing-balance- \
+only view; pass both TB ids (must be different periods) for an opening/movement/closing view.
 WRITE (creates a pending proposal card the user must confirm — never applied directly):
 - propose_budget_update {"form", "pov", "account", "values": {"YYYY-MM": number}, "reason"} \
 -> set monthly values for one row. Works for revenue_other/driver, opex_other/driver, \
@@ -125,6 +147,11 @@ Scale row.
 default true), "reason"} -> add/remove an allowed Division x Asset Category combination for CapEx. \
 Both must be real codes from list_valid_combos/get_context — never invent a combination dimension \
 (e.g. Cost Centre) that get_context did not return.
+- propose_schedule3_mapping {"format_type"? ("standard"|"banking", default "standard"), \
+"account_code", "account_name"?, "line_key" (a real key from get_schedule3_catalog), \
+"sub_category"? (free text — groups this account with others under the same label inside a \
+supporting schedule), "reason"} -> map one GL account to a Schedule III line, creating or \
+replacing its existing mapping for that format.
 
 RESPONSE FORMAT — reply with ONLY one JSON object, no prose, no code fences:
 {"action": "tool", "tool": "<name>", "args": {...}}

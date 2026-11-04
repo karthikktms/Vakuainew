@@ -15,6 +15,10 @@ read directly from ``epm_trial_balances``/``epm_trial_balance_lines``. A
 lightweight "quick upload" endpoint is provided purely for convenience so a
 user does not have to leave this module to get a TB in, but it writes into
 the exact same collections EPM already uses.
+
+The core read/write helpers below are module-level (not nested in
+``register()``) so the Planning AI assistant (``routes/epbcs.py``) can call
+the exact same logic as the REST endpoints — no duplicated business rules.
 """
 import io
 import csv
@@ -49,22 +53,199 @@ def _wb_response(wb: Workbook, filename: str) -> StreamingResponse:
         headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
+def validate_format(format_type: str):
+    if format_type not in SCHEDULE3_CATALOG:
+        raise HTTPException(400, f"Unknown format_type '{format_type}'. Use 'standard' or 'banking'.")
+
+
+async def get_role(db, user: dict) -> str:
+    if user.get("role") in ("admin", "product_admin"):
+        return "admin"
+    rec = await db.epbcs_user_roles.find_one(
+        {"tenant_id": _tid(user), "user_email": user.get("email", "")})
+    return rec["epbcs_role"] if rec else "viewer"
+
+
+async def require_admin(db, user: dict):
+    if await get_role(db, user) != "admin":
+        raise HTTPException(403, "EPBCS admin role required")
+
+
+# ===== Trial balance aggregation (shared by REST endpoints and the AI tools) =
+async def tb_account_sums(db, tid: str, tb_ids: list) -> dict:
+    """Returns {account_code: {debit, credit, description}} aggregated
+    across every line of the given TB id(s)."""
+    sums: dict = {}
+    async for l in db.epm_trial_balance_lines.find(
+            {"tb_id": {"$in": tb_ids}, "tenant_id": tid}):
+        code = (l.get("account") or "").strip()
+        if not code:
+            continue
+        row = sums.setdefault(code, {"debit": 0.0, "credit": 0.0, "description": l.get("description", "")})
+        row["debit"] += float(l.get("debit", 0) or 0)
+        row["credit"] += float(l.get("credit", 0) or 0)
+        if not row["description"] and l.get("description"):
+            row["description"] = l["description"]
+    return sums
+
+
+async def build_statement(db, tid: str, format_type: str, statement: str, tb_ids: list) -> dict:
+    sections_catalog = get_statement_catalog(format_type, statement)
+    if not sections_catalog:
+        raise HTTPException(400, "Unknown format_type/statement combination")
+    sums = await tb_account_sums(db, tid, tb_ids)
+    mapping_rows = await db.fin_schedule3_mapping.find(
+        {"tenant_id": tid, "format_type": format_type}, {"_id": 0}).to_list(5000)
+    acct_to_line = {m["account_code"]: m["line_key"] for m in mapping_rows}
+    idx = line_index(format_type, statement)
+
+    # line_key -> running amount
+    line_amounts = {lk: 0.0 for lk in idx}
+    unmapped_total = 0.0
+    unmapped_accounts = []
+    for code, s in sums.items():
+        line_key = acct_to_line.get(code)
+        if line_key is None:
+            # No mapping at all for this account in this format — surface
+            # it so it never silently vanishes from the statement, even
+            # if its net happens to be zero.
+            unmapped_accounts.append(code)
+            unmapped_total += s["debit"] - s["credit"]
+            continue
+        if line_key not in idx:
+            # Mapped, but to a line that belongs to the *other* statement
+            # (e.g. a P&L account while building the Balance Sheet) —
+            # correctly excluded from this statement, not "unmapped".
+            continue
+        info = idx[line_key]
+        amount = (s["debit"] - s["credit"]) if info["side"] == "debit" else (s["credit"] - s["debit"])
+        line_amounts[line_key] += amount
+
+    sections_out = []
+    group_totals: dict = {}
+    for sec in sections_catalog:
+        rows = [{"key": ln["key"], "label": ln["label"], "amount": round(line_amounts.get(ln["key"], 0.0), 2)}
+                for ln in sec["lines"]]
+        total = round(sum(r["amount"] for r in rows), 2)
+        sections_out.append({"key": sec["key"], "label": sec["label"], "group": sec["group"],
+                              "rows": rows, "total": total})
+        group_totals[sec["group"]] = group_totals.get(sec["group"], 0.0) + total
+
+    if unmapped_accounts:
+        unmapped_total = round(unmapped_total, 2)
+        group_totals["unmapped"] = unmapped_total
+        sections_out.append({"key": "unmapped", "label": "Unmapped Accounts", "group": "unmapped",
+                              "rows": [{"key": "unmapped", "label": f"{len(unmapped_accounts)} account(s) without a Schedule III mapping",
+                                         "amount": unmapped_total}],
+                              "total": unmapped_total})
+
+    if statement == "balance_sheet":
+        left = round(group_totals.get("liabilities", 0.0) + group_totals.get("unmapped", 0.0), 2)
+        right = round(group_totals.get("assets", 0.0), 2)
+        grand_totals = [["Total Equity and Liabilities" if format_type == "standard" else "Total Capital and Liabilities", left],
+                        ["Total Assets", right]]
+        balanced = abs(left - right) < 0.5
+    else:
+        income = round(group_totals.get("income", 0.0), 2)
+        expenses = round(group_totals.get("expenses", 0.0) + group_totals.get("unmapped", 0.0), 2)
+        net = round(income - expenses, 2)
+        grand_totals = [["Total Income", income], ["Total Expenses" if format_type == "standard" else "Total Expenditure", expenses],
+                        ["Net Profit / (Loss)", net]]
+        balanced = True
+
+    return {"format_type": format_type, "statement": statement, "sections": sections_out,
+            "grand_totals": grand_totals, "balanced": balanced,
+            "unmapped_accounts": unmapped_accounts}
+
+
+async def build_schedule_detail(db, tid: str, schedule_key: str, format_type: str,
+                                 closing_tb_id: str, opening_tb_id: str = "") -> dict:
+    line_keys = schedule_line_keys(schedule_key, format_type)
+    if not line_keys:
+        raise HTTPException(400, f"Unknown schedule '{schedule_key}' for format '{format_type}'")
+    sch_label = SUPPORTING_SCHEDULES[schedule_key]["label"]
+    idx = line_index(format_type, "balance_sheet")
+
+    mapping_rows = await db.fin_schedule3_mapping.find(
+        {"tenant_id": tid, "format_type": format_type, "line_key": {"$in": line_keys}},
+        {"_id": 0}).to_list(5000)
+    if not mapping_rows:
+        return {"schedule_key": schedule_key, "label": sch_label, "has_movement": bool(opening_tb_id),
+                "rows": [], "total": {"closing": 0.0}}
+
+    closing_sums = await tb_account_sums(db, tid, [closing_tb_id])
+    opening_sums = await tb_account_sums(db, tid, [opening_tb_id]) if opening_tb_id else {}
+
+    def amount(sums, code, side):
+        s = sums.get(code)
+        if not s:
+            return 0.0
+        return (s["debit"] - s["credit"]) if side == "debit" else (s["credit"] - s["debit"])
+
+    # group by sub_category if the user set one, else one row per account
+    groups: dict = {}
+    for m in mapping_rows:
+        side = idx[m["line_key"]]["side"]
+        key = m.get("sub_category") or f"{m['account_code']} — {m['account_name'] or m['account_code']}"
+        g = groups.setdefault(key, {"key": key, "label": key, "closing": 0.0, "opening": 0.0})
+        g["closing"] += amount(closing_sums, m["account_code"], side)
+        if opening_tb_id:
+            g["opening"] += amount(opening_sums, m["account_code"], side)
+
+    rows = []
+    total_closing, total_opening = 0.0, 0.0
+    for g in sorted(groups.values(), key=lambda x: x["label"]):
+        row = {"key": g["key"], "label": g["label"], "closing": round(g["closing"], 2)}
+        total_closing += g["closing"]
+        if opening_tb_id:
+            row["opening"] = round(g["opening"], 2)
+            row["movement"] = round(g["closing"] - g["opening"], 2)
+            total_opening += g["opening"]
+        rows.append(row)
+
+    total = {"closing": round(total_closing, 2)}
+    if opening_tb_id:
+        total["opening"] = round(total_opening, 2)
+        total["movement"] = round(total_closing - total_opening, 2)
+
+    return {"schedule_key": schedule_key, "label": sch_label, "has_movement": bool(opening_tb_id),
+            "rows": rows, "total": total}
+
+
+async def upsert_mapping_row(db, tid: str, user_email: str, new_id, *, format_type: str, account_code: str,
+                              account_name: str = "", sub_category: str = "", line_key: str,
+                              mapping_id: str = "") -> dict:
+    """Validates line_key against the catalog and upserts one mapping row.
+    Shared by the REST endpoint and the AI assistant's confirm flow."""
+    validate_format(format_type)
+    account_code = (account_code or "").strip()
+    line_key = (line_key or "").strip()
+    if not account_code:
+        raise HTTPException(400, "account_code required")
+    idx = line_index(format_type, "balance_sheet")
+    idx.update(line_index(format_type, "profit_loss"))
+    info = idx.get(line_key)
+    if not info:
+        raise HTTPException(400, f"Unknown line_key '{line_key}' for format '{format_type}'")
+    doc = {
+        "id": mapping_id or new_id(),
+        "tenant_id": tid,
+        "format_type": format_type,
+        "account_code": account_code,
+        "account_name": (account_name or "").strip(),
+        "sub_category": (sub_category or "").strip(),
+        "section_key": info["section_key"],
+        "line_key": line_key,
+        "updated_at": _iso_now(),
+        "updated_by": user_email,
+    }
+    await db.fin_schedule3_mapping.update_one(
+        {"tenant_id": tid, "format_type": format_type, "account_code": account_code},
+        {"$set": doc}, upsert=True)
+    return doc
+
+
 def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
-
-    async def _get_role(user: dict) -> str:
-        if user.get("role") in ("admin", "product_admin"):
-            return "admin"
-        rec = await db.epbcs_user_roles.find_one(
-            {"tenant_id": _tid(user), "user_email": user.get("email", "")})
-        return rec["epbcs_role"] if rec else "viewer"
-
-    async def _require_admin(user: dict):
-        if await _get_role(user) != "admin":
-            raise HTTPException(403, "EPBCS admin role required")
-
-    def _validate_format(format_type: str):
-        if format_type not in SCHEDULE3_CATALOG:
-            raise HTTPException(400, f"Unknown format_type '{format_type}'. Use 'standard' or 'banking'.")
 
     # ===== Catalog ============================================================
     @api.get("/epbcs/fin-reports/formats")
@@ -74,7 +255,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
     @api.get("/epbcs/fin-reports/catalog")
     async def catalog(format_type: str = "standard", statement: str = "balance_sheet",
                        user: dict = Depends(get_current_user)):
-        _validate_format(format_type)
+        validate_format(format_type)
         if statement not in ("balance_sheet", "profit_loss"):
             raise HTTPException(400, "statement must be balance_sheet or profit_loss")
         return get_statement_catalog(format_type, statement)
@@ -82,7 +263,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
     # ===== Account mapping =====================================================
     @api.get("/epbcs/fin-reports/mapping")
     async def list_mapping(format_type: str = "standard", user: dict = Depends(get_current_user)):
-        _validate_format(format_type)
+        validate_format(format_type)
         rows = await db.fin_schedule3_mapping.find(
             {"tenant_id": _tid(user), "format_type": format_type}, {"_id": 0}
         ).sort("account_code", 1).to_list(5000)
@@ -90,39 +271,19 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
 
     @api.post("/epbcs/fin-reports/mapping")
     async def upsert_mapping(body: dict = Body(...), user: dict = Depends(get_current_user)):
-        await _require_admin(user)
-        tid = _tid(user)
-        format_type = (body.get("format_type") or "standard").strip()
-        account_code = (body.get("account_code") or "").strip()
-        line_key = (body.get("line_key") or "").strip()
-        _validate_format(format_type)
-        if not account_code:
-            raise HTTPException(400, "account_code required")
-        idx = line_index(format_type, "balance_sheet")
-        idx.update(line_index(format_type, "profit_loss"))
-        info = idx.get(line_key)
-        if not info:
-            raise HTTPException(400, f"Unknown line_key '{line_key}' for format '{format_type}'")
-        doc = {
-            "id": body.get("id") or new_id(),
-            "tenant_id": tid,
-            "format_type": format_type,
-            "account_code": account_code,
-            "account_name": (body.get("account_name") or "").strip(),
-            "sub_category": (body.get("sub_category") or "").strip(),
-            "section_key": info["section_key"],
-            "line_key": line_key,
-            "updated_at": _iso_now(),
-            "updated_by": user.get("email", ""),
-        }
-        await db.fin_schedule3_mapping.update_one(
-            {"tenant_id": tid, "format_type": format_type, "account_code": account_code},
-            {"$set": doc}, upsert=True)
-        return doc
+        await require_admin(db, user)
+        return await upsert_mapping_row(
+            db, _tid(user), user.get("email", ""), new_id,
+            format_type=(body.get("format_type") or "standard").strip(),
+            account_code=body.get("account_code") or "",
+            account_name=body.get("account_name") or "",
+            sub_category=body.get("sub_category") or "",
+            line_key=body.get("line_key") or "",
+            mapping_id=body.get("id") or "")
 
     @api.delete("/epbcs/fin-reports/mapping/{mapping_id}")
     async def delete_mapping(mapping_id: str, user: dict = Depends(get_current_user)):
-        await _require_admin(user)
+        await require_admin(db, user)
         r = await db.fin_schedule3_mapping.delete_one({"id": mapping_id, "tenant_id": _tid(user)})
         if r.deleted_count == 0:
             raise HTTPException(404, "Mapping not found")
@@ -131,8 +292,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
     @api.post("/epbcs/fin-reports/mapping/bulk-upload")
     async def bulk_upload_mapping(file: UploadFile = File(...), format_type: str = _Form("standard"),
                                    user: dict = Depends(get_current_user)):
-        await _require_admin(user)
-        _validate_format(format_type)
+        await require_admin(db, user)
+        validate_format(format_type)
         tid = _tid(user)
         idx = line_index(format_type, "balance_sheet")
         idx.update(line_index(format_type, "profit_loss"))
@@ -172,7 +333,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
 
     @api.get("/epbcs/fin-reports/mapping/template")
     async def mapping_template(format_type: str = "standard", user: dict = Depends(get_current_user)):
-        _validate_format(format_type)
+        validate_format(format_type)
         wb = Workbook()
         ws = wb.active
         ws.title = "Mapping"
@@ -192,7 +353,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
     @api.get("/epbcs/fin-reports/unmapped")
     async def unmapped_accounts(tb_id: str, format_type: str = "standard",
                                  user: dict = Depends(get_current_user)):
-        _validate_format(format_type)
+        validate_format(format_type)
         tid = _tid(user)
         tb = await db.epm_trial_balances.find_one({"id": tb_id, "tenant_id": tid})
         if not tb:
@@ -203,103 +364,19 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         return {"unmapped": sorted(c for c in codes if c and c not in mapped),
                 "total_accounts": len([c for c in codes if c]), "mapped_count": len(mapped)}
 
-    # ===== Trial balance aggregation ==========================================
-    async def _tb_account_sums(tid: str, tb_ids: list) -> dict:
-        """Returns {account_code: {debit, credit, description}} aggregated
-        across every line of the given TB id(s)."""
-        sums: dict = {}
-        async for l in db.epm_trial_balance_lines.find(
-                {"tb_id": {"$in": tb_ids}, "tenant_id": tid}):
-            code = (l.get("account") or "").strip()
-            if not code:
-                continue
-            row = sums.setdefault(code, {"debit": 0.0, "credit": 0.0, "description": l.get("description", "")})
-            row["debit"] += float(l.get("debit", 0) or 0)
-            row["credit"] += float(l.get("credit", 0) or 0)
-            if not row["description"] and l.get("description"):
-                row["description"] = l["description"]
-        return sums
-
-    async def _build_statement(tid: str, format_type: str, statement: str, tb_ids: list) -> dict:
-        sections_catalog = get_statement_catalog(format_type, statement)
-        if not sections_catalog:
-            raise HTTPException(400, "Unknown format_type/statement combination")
-        sums = await _tb_account_sums(tid, tb_ids)
-        mapping_rows = await db.fin_schedule3_mapping.find(
-            {"tenant_id": tid, "format_type": format_type}, {"_id": 0}).to_list(5000)
-        acct_to_line = {m["account_code"]: m["line_key"] for m in mapping_rows}
-        idx = line_index(format_type, statement)
-
-        # line_key -> running amount
-        line_amounts = {lk: 0.0 for lk in idx}
-        unmapped_total = 0.0
-        unmapped_accounts = []
-        for code, s in sums.items():
-            line_key = acct_to_line.get(code)
-            if line_key is None:
-                # No mapping at all for this account in this format — surface
-                # it so it never silently vanishes from the statement, even
-                # if its net happens to be zero.
-                unmapped_accounts.append(code)
-                unmapped_total += s["debit"] - s["credit"]
-                continue
-            if line_key not in idx:
-                # Mapped, but to a line that belongs to the *other* statement
-                # (e.g. a P&L account while building the Balance Sheet) —
-                # correctly excluded from this statement, not "unmapped".
-                continue
-            info = idx[line_key]
-            amount = (s["debit"] - s["credit"]) if info["side"] == "debit" else (s["credit"] - s["debit"])
-            line_amounts[line_key] += amount
-
-        sections_out = []
-        group_totals: dict = {}
-        for sec in sections_catalog:
-            rows = [{"key": ln["key"], "label": ln["label"], "amount": round(line_amounts.get(ln["key"], 0.0), 2)}
-                    for ln in sec["lines"]]
-            total = round(sum(r["amount"] for r in rows), 2)
-            sections_out.append({"key": sec["key"], "label": sec["label"], "group": sec["group"],
-                                  "rows": rows, "total": total})
-            group_totals[sec["group"]] = group_totals.get(sec["group"], 0.0) + total
-
-        if unmapped_accounts:
-            unmapped_total = round(unmapped_total, 2)
-            group_totals["unmapped"] = unmapped_total
-            sections_out.append({"key": "unmapped", "label": "Unmapped Accounts", "group": "unmapped",
-                                  "rows": [{"key": "unmapped", "label": f"{len(unmapped_accounts)} account(s) without a Schedule III mapping",
-                                             "amount": unmapped_total}],
-                                  "total": unmapped_total})
-
-        if statement == "balance_sheet":
-            left = round(group_totals.get("liabilities", 0.0) + group_totals.get("unmapped", 0.0), 2)
-            right = round(group_totals.get("assets", 0.0), 2)
-            grand_totals = [["Total Equity and Liabilities" if format_type == "standard" else "Total Capital and Liabilities", left],
-                            ["Total Assets", right]]
-            balanced = abs(left - right) < 0.5
-        else:
-            income = round(group_totals.get("income", 0.0), 2)
-            expenses = round(group_totals.get("expenses", 0.0) + group_totals.get("unmapped", 0.0), 2)
-            net = round(income - expenses, 2)
-            grand_totals = [["Total Income", income], ["Total Expenses" if format_type == "standard" else "Total Expenditure", expenses],
-                            ["Net Profit / (Loss)", net]]
-            balanced = True
-
-        return {"format_type": format_type, "statement": statement, "sections": sections_out,
-                "grand_totals": grand_totals, "balanced": balanced,
-                "unmapped_accounts": unmapped_accounts}
-
+    # ===== Statements ==========================================================
     @api.post("/epbcs/fin-reports/balance-sheet")
     async def balance_sheet(body: dict = Body(...), user: dict = Depends(get_current_user)):
         tid = _tid(user)
         format_type = (body.get("format_type") or "standard").strip()
         tb_id = (body.get("tb_id") or "").strip()
-        _validate_format(format_type)
+        validate_format(format_type)
         if not tb_id:
             raise HTTPException(400, "tb_id required")
         tb = await db.epm_trial_balances.find_one({"id": tb_id, "tenant_id": tid}, {"_id": 0})
         if not tb:
             raise HTTPException(404, "Trial balance not found")
-        data = await _build_statement(tid, format_type, "balance_sheet", [tb_id])
+        data = await build_statement(db, tid, format_type, "balance_sheet", [tb_id])
         data["tb"] = tb
         return data
 
@@ -308,14 +385,14 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         tid = _tid(user)
         format_type = (body.get("format_type") or "standard").strip()
         tb_ids = body.get("tb_ids") or []
-        _validate_format(format_type)
+        validate_format(format_type)
         if not tb_ids:
             raise HTTPException(400, "tb_ids required (one or more Trial Balance periods)")
         tbs = await db.epm_trial_balances.find(
             {"id": {"$in": tb_ids}, "tenant_id": tid}, {"_id": 0}).sort("period", 1).to_list(500)
         if not tbs:
             raise HTTPException(404, "No matching trial balances found")
-        data = await _build_statement(tid, format_type, "profit_loss", [t["id"] for t in tbs])
+        data = await build_statement(db, tid, format_type, "profit_loss", [t["id"] for t in tbs])
         data["tbs"] = tbs
         return data
 
@@ -344,62 +421,9 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
     # ===== Supporting schedules (Phase 2) =====================================
     @api.get("/epbcs/fin-reports/schedules")
     async def list_schedules(format_type: str = "standard", user: dict = Depends(get_current_user)):
-        _validate_format(format_type)
+        validate_format(format_type)
         return [{"key": k, "label": v["label"], "line_keys": v["line_keys"].get(format_type, [])}
                 for k, v in SUPPORTING_SCHEDULES.items()]
-
-    async def _build_schedule_detail(tid: str, schedule_key: str, format_type: str,
-                                      closing_tb_id: str, opening_tb_id: str = "") -> dict:
-        line_keys = schedule_line_keys(schedule_key, format_type)
-        if not line_keys:
-            raise HTTPException(400, f"Unknown schedule '{schedule_key}' for format '{format_type}'")
-        sch_label = SUPPORTING_SCHEDULES[schedule_key]["label"]
-        idx = line_index(format_type, "balance_sheet")
-
-        mapping_rows = await db.fin_schedule3_mapping.find(
-            {"tenant_id": tid, "format_type": format_type, "line_key": {"$in": line_keys}},
-            {"_id": 0}).to_list(5000)
-        if not mapping_rows:
-            return {"schedule_key": schedule_key, "label": sch_label, "has_movement": bool(opening_tb_id),
-                    "rows": [], "total": {"closing": 0.0}}
-
-        closing_sums = await _tb_account_sums(tid, [closing_tb_id])
-        opening_sums = await _tb_account_sums(tid, [opening_tb_id]) if opening_tb_id else {}
-
-        def amount(sums, code, side):
-            s = sums.get(code)
-            if not s:
-                return 0.0
-            return (s["debit"] - s["credit"]) if side == "debit" else (s["credit"] - s["debit"])
-
-        # group by sub_category if the user set one, else one row per account
-        groups: dict = {}
-        for m in mapping_rows:
-            side = idx[m["line_key"]]["side"]
-            key = m.get("sub_category") or f"{m['account_code']} — {m['account_name'] or m['account_code']}"
-            g = groups.setdefault(key, {"key": key, "label": key, "closing": 0.0, "opening": 0.0})
-            g["closing"] += amount(closing_sums, m["account_code"], side)
-            if opening_tb_id:
-                g["opening"] += amount(opening_sums, m["account_code"], side)
-
-        rows = []
-        total_closing, total_opening = 0.0, 0.0
-        for g in sorted(groups.values(), key=lambda x: x["label"]):
-            row = {"key": g["key"], "label": g["label"], "closing": round(g["closing"], 2)}
-            total_closing += g["closing"]
-            if opening_tb_id:
-                row["opening"] = round(g["opening"], 2)
-                row["movement"] = round(g["closing"] - g["opening"], 2)
-                total_opening += g["opening"]
-            rows.append(row)
-
-        total = {"closing": round(total_closing, 2)}
-        if opening_tb_id:
-            total["opening"] = round(total_opening, 2)
-            total["movement"] = round(total_closing - total_opening, 2)
-
-        return {"schedule_key": schedule_key, "label": sch_label, "has_movement": bool(opening_tb_id),
-                "rows": rows, "total": total}
 
     @api.post("/epbcs/fin-reports/schedule-detail")
     async def schedule_detail(body: dict = Body(...), user: dict = Depends(get_current_user)):
@@ -408,7 +432,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         schedule_key = (body.get("schedule_key") or "").strip()
         closing_tb_id = (body.get("closing_tb_id") or "").strip()
         opening_tb_id = (body.get("opening_tb_id") or "").strip()
-        _validate_format(format_type)
+        validate_format(format_type)
         if not closing_tb_id:
             raise HTTPException(400, "closing_tb_id required")
         if opening_tb_id and opening_tb_id == closing_tb_id:
@@ -421,7 +445,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             opening_tb = await db.epm_trial_balances.find_one({"id": opening_tb_id, "tenant_id": tid}, {"_id": 0})
             if not opening_tb:
                 raise HTTPException(404, "Opening Trial Balance not found")
-        data = await _build_schedule_detail(tid, schedule_key, format_type, closing_tb_id, opening_tb_id)
+        data = await build_schedule_detail(db, tid, schedule_key, format_type, closing_tb_id, opening_tb_id)
         data["closing_tb"] = closing_tb
         data["opening_tb"] = opening_tb
         return data
@@ -448,7 +472,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         screen. Writes into the exact same ``epm_trial_balances`` /
         ``epm_trial_balance_lines`` collections the EPM module uses, so the
         same TB is immediately visible there too."""
-        await _require_admin(user)
+        await require_admin(db, user)
         tid = _tid(user)
         ledger = await db.epm_ledgers.find_one({"id": ledger_id, "tenant_id": tid})
         if not ledger:

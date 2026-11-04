@@ -125,6 +125,35 @@ def wb_grid(grid: dict, title: str, pov: dict) -> Workbook:
     return wb
 
 
+def wb_schedule3(data: dict, title: str, meta: dict) -> Workbook:
+    """Schedule III Balance Sheet or Profit & Loss — single Amount column
+    per section/line, grouped exactly as rendered on screen."""
+    wb = Workbook()
+    ws = wb.active
+    ws.title = title[:31]
+    _title_block(ws, title, meta, 2)
+    _header_row(ws, 4, ["Line", "Amount"])
+    r = 5
+    for sec in data["sections"]:
+        _txt(ws, r, 1, sec["label"].upper(), bold=True, color=NAVY)
+        _txt(ws, r, 2, "", fill=None)
+        r += 1
+        for row in sec["rows"]:
+            _txt(ws, r, 1, f"   {row['label']}")
+            _num(ws, r, 2, row["amount"])
+            r += 1
+        _txt(ws, r, 1, f"Total {sec['label']}", bold=True, fill=TOT_FILL)
+        _num(ws, r, 2, sec["total"], bold=True, fill=TOT_FILL)
+        r += 1
+    gold_fill = PatternFill("solid", fgColor="FBF3DF")
+    for label, val in data.get("grand_totals", []):
+        _txt(ws, r, 1, label, bold=True, fill=gold_fill, color=NAVY)
+        _num(ws, r, 2, val, bold=True, fill=gold_fill)
+        r += 1
+    _autosize(ws, {1: 42, 2: 18})
+    return wb
+
+
 def wb_capex_review(data: dict, pov: dict) -> Workbook:
     wb = Workbook()
     ws = wb.active

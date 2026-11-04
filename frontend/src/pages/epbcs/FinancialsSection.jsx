@@ -11,13 +11,15 @@ import { useCapexPov, capexPovFields } from "./CapexSection";
 import { ActionButton } from "./WorkflowActions";
 import WorkflowSetupTab from "./WorkflowSetupTab";
 import SlaSettingsTab from "./SlaSettingsTab";
+import Schedule3Reports from "./Schedule3Reports";
 
 export default function FinancialsSection({ sub }) {
-  const tab = ["income", "balance", "approvals", "workflow", "sla"].includes(sub) ? sub : "income";
+  const tab = ["income", "balance", "schedule3", "approvals", "workflow", "sla"].includes(sub) ? sub : "income";
   return (
     <div data-testid="epbcs-financials-section">
       {tab === "income" && <IncomeStatementTab />}
       {tab === "balance" && <BudgetGrid form="fin_balance_sheet" exportReport="balance_sheet" />}
+      {tab === "schedule3" && <Schedule3Reports />}
       {tab === "approvals" && <ApprovalsTab />}
       {tab === "workflow" && <WorkflowSetupTab />}
       {tab === "sla" && <SlaSettingsTab />}

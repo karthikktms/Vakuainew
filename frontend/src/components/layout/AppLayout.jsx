@@ -410,7 +410,9 @@ export default function AppLayout({ children }) {
                       ["existing", "Existing Employees"], ["hires", "New Hires"],
                       ["scales", "Pay Scales"], ["review", "Review"]]],
                     ["financials", "Budgeted Financials", Files, [
-                      ["income", "Income Statement"], ["balance", "Balance Sheet"], ["approvals", "Approval Workflow"],
+                      ["income", "Income Statement"], ["balance", "Balance Sheet"],
+                      ["schedule3", "Schedule III Reports (Actuals)"],
+                      ["approvals", "Approval Workflow"],
                       ["workflow", "Workflow Setup"], ["sla", "SLA & Notifications"]]],
                     ["dashboards", "Dashboards", SquaresFour, []],
                   ].map(([key, label, Icon, subs]) => {

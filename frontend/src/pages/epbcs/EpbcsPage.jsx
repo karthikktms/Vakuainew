@@ -34,7 +34,7 @@ const SUB_TITLES = {
            combos: "Valid Combinations", review: "Review" },
   workforce: { increment: "Increment Assumptions", attrition: "Attrition / Notice Period",
                existing: "Existing Employees", hires: "New Hires", scales: "Pay Scales", review: "Review" },
-  financials: { income: "Income Statement", balance: "Balance Sheet", approvals: "Approval Workflow", workflow: "Workflow Setup", sla: "SLA & Notifications" },
+  financials: { income: "Income Statement", balance: "Balance Sheet", schedule3: "Schedule III Reports (Actuals)", approvals: "Approval Workflow", workflow: "Workflow Setup", sla: "SLA & Notifications" },
 };
 
 const SUBTITLES = {
@@ -43,7 +43,7 @@ const SUBTITLES = {
   opex: "Operating expenses via contracts, drivers, increments and trends.",
   capex: "Project (WBS) and non-project capital expenditure with automated depreciation forecasting.",
   workforce: "Existing employee costs, new hire requests and grade pay scales.",
-  financials: "Income Statement and Balance Sheet, consolidated live from every planning module.",
+  financials: "Income Statement, Balance Sheet and Schedule III statutory reports from actuals.",
   dashboards: "Real-time monitoring of budgets, forecasts and headcount.",
 };
 

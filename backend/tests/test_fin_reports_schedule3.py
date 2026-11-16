@@ -71,7 +71,7 @@ def _save_map(h, st, code, line, fmt="standard"):
 # Catalog
 def test_formats_and_catalog(h):
     f = requests.get(f"{BASE}/epbcs/fin-reports/formats", headers=h).json()
-    assert {x["key"] for x in f} == {"standard", "banking"}
+    assert {x["key"] for x in f} == {"standard", "banking", "ind_as"}
     c = requests.get(f"{BASE}/epbcs/fin-reports/catalog?format_type=banking&statement=balance_sheet", headers=h).json()
     keys = [ln["key"] for s in c for ln in s["lines"]]
     assert "deposits" in keys and "advances" in keys

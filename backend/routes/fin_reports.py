@@ -48,9 +48,13 @@ def _wb_response(wb: Workbook, filename: str) -> StreamingResponse:
     buf = io.BytesIO()
     wb.save(buf)
     buf.seek(0)
+    # HTTP headers must be latin-1: give an ASCII fallback + RFC 5987 UTF-8 name
+    # (Ind AS schedule labels contain en-dashes which previously caused a 500).
+    ascii_name = filename.encode("ascii", "ignore").decode().replace('"', "") or "export.xlsx"
+    from urllib.parse import quote
     return StreamingResponse(
         buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+        headers={"Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(filename)}"})
 
 
 def validate_format(format_type: str):

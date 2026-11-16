@@ -1,0 +1,39 @@
+{
+  "summary": "Tested the new Schedule III 'ind_as' (Ind AS Banking Branch, Detailed) format end to end, backend and UI, plus standard/banking and Planning AI schedule3 regressions. Backend: 38/38 pass in the new and updated Schedule III suites. The full Schedule III and AI regression set (test_fin_reports_schedule3, test_fin_reports_supporting_schedules, test_epbcs_ai_schedule3) passed apart from one stale assertion, which is now updated. Found and FIXED one critical backend bug: every ind_as schedule-detail Excel export returned 500 (UnicodeEncodeError: the en dash in the schedule label went into the Content-Disposition filename). Found one frontend bug, not fixed: switching Format while on the Supporting Schedules tab keeps the old schedule key and shows a 400 error. UI checks passed: the format dropdown lists all 3 formats; the ind_as BS renders all 5 sections plus Unmapped (26 accounts) with totals 4,197,563,601.40 vs 4,724,063,150.90; the P&L shows the 6 lines, Finance Costs 0.00 and Net Profit 526,499,549.50 (equal to the BS gap, as expected); 18 schedules are listed; the Sch 17 drill-down shows 20 sub-category rows with Opening, Movement and Closing, and its total ties to the P&L Other Expenses line; the BS, P&L and schedule Excel downloads work; the Mapping tab shows 164 rows; standard and banking still list exactly 5 schedules.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "GET /api/epbcs/fin-reports/schedule-detail/export (format_type=ind_as)", "issue": "500 for ALL 18 ind_as schedules. Cause: _wb_response wrote the filename (built from the label, which contains an en dash U+2013) into Content-Disposition, and HTTP headers only accept latin-1. FIXED by testing agent: _wb_response now sends an ASCII fallback filename plus a filename*=UTF-8'' version. Verified 200 and a valid xlsx.", "priority": "CRITICAL (fixed)"}
+    ],
+    "minor": [
+      {"endpoint": "GET /api/epbcs/fin-reports/unmapped", "issue": "Not a code bug, but the review request is inaccurate: the unmapped count is 26 only for 2026-09 and 25 for 2026-04 to 2026-08. Account 390610140 exists only in the September TB."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Schedule3Reports.jsx SchedulesTab", "issue": "Switching Format (standard to ind_as) while on the Supporting Schedules tab keeps scheduleKey='fixed_assets', because setScheduleKey only runs when scheduleKey is empty. Result: red error \"Unknown schedule 'fixed_assets' for format 'ind_as'\" and an empty grid, while the dropdown visually shows 'Schedule 1'. This was harmless before, since standard and banking share the same 5 keys, but ind_as keys are different. Fix: in the schedules-load effect, call setScheduleKey(r.data[0].key) whenever the current key is not in r.data (and setData(null)).", "selector": "[data-testid='s3-schedule-select'], [data-testid='s3-schedule-error']", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Balance Sheet (ind_as)", "issues": ["BalancedBadge shows only the amber 'N account(s) not yet mapped — go to Account Mapping' badge when there are unmapped accounts, and hides the 'Does not balance' badge. ind_as always has 25-26 unmapped accounts by design, so its ~526M imbalance is never flagged; only the two grand totals show it. The badge text also tells the user to go and map accounts that, by design, are meant to stay unmapped. Consider showing both badges."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_fin_reports_ind_as.py", "/app/backend/tests/test_fin_reports_schedule3.py", "/app/test_reports/pytest/pytest_ind_as.xml"],
+  "action_items": [
+    "Fix the stale scheduleKey in SchedulesTab when formatType changes (reset to the first schedule if the current key is not in the newly fetched list)",
+    "Optional: show the imbalance badge alongside the unmapped badge so ind_as's BS gap is clearly flagged",
+    "Review the _wb_response Content-Disposition fix made by the testing agent (backend/routes/fin_reports.py)"
+  ],
+  "critical_code_review_comments": [
+    "fin_reports.py _wb_response: any non-latin-1 character in an export filename caused a 500. Fixed, but other modules that build Content-Disposition from user or catalog labels may have the same bug.",
+    "The SUPPORTING_SCHEDULES ind_as block has 18 entries, not the 19 the request describes; 14 is split into 14a/14b and there is no separate Sch 18 entry (it is folded into Sch 17). This matches the '18 schedules' expectation.",
+    "Sch 17 groups include an 'Other' sub-category, which is not in the expected sub-category list. Data-level, minor.",
+    "The 26 unmapped accounts net to exactly 0.00 on both BS and P&L, so the Unmapped section always shows 0.00."
+  ],
+  "updated_files": ["/app/backend/routes/fin_reports.py", "/app/backend/tests/test_fin_reports_ind_as.py", "/app/backend/tests/test_fin_reports_schedule3.py"],
+  "success_rate": {"backend": "100% after fix (1 critical export bug found and fixed)", "frontend": "~90% (1 format-switch bug on Schedules tab)"},
+  "seed_data_creation": "None created. Tests are read-only against the seeded 'Mashreq MGN India PRL' ledger, its 6 TBs and 164 ind_as mappings.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "TB ids: 2026-09=9ca68288-6eb1-4150-aac5-d56ca7e55f93, 2026-04=0d666a2b-2626-45bc-b5c3-4eb87b77512b. Route: /planning/financials/schedule3. Wait for the TB select options to load before selecting. To reproduce the format-switch bug: open the Schedules tab with standard selected, choose the closing TB, then switch format to ind_as. test_fin_reports_schedule3.py::test_formats_and_catalog was updated to expect 3 formats.",
+  "rca of the issue": "Export 500: Starlette encodes header values as latin-1, and the filename f\"Schedule_{label}\" contained U+2013. Format-switch bug: the SchedulesTab effect only initialises scheduleKey when it is empty, so a stale key from the previous format is POSTed to schedule-detail and gets a 400."
+}

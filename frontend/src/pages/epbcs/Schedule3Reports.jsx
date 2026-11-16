@@ -149,21 +149,21 @@ function StatementGrid({ data, currency }) {
 }
 
 function BalancedBadge({ balanced, unmappedCount, showBalance = true }) {
-  if (unmappedCount > 0) {
-    return (
-      <span data-testid="s3-unmapped-badge" className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-sm">
-        <WarningCircle size={14} weight="fill" /> {unmappedCount} account(s) not yet mapped — go to Account Mapping
-      </span>
-    );
-  }
-  if (!showBalance) return null;
-  return (
+  const unmappedBadge = unmappedCount > 0 ? (
+    <span data-testid="s3-unmapped-badge" className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-sm">
+      <WarningCircle size={14} weight="fill" /> {unmappedCount} account(s) not yet mapped — go to Account Mapping
+    </span>
+  ) : null;
+  if (!showBalance) return unmappedBadge;
+  const balanceBadge = (
     <span data-testid="s3-balanced-badge" className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-sm border ${
       balanced ? "text-green-700 bg-green-50 border-green-200" : "text-amber-700 bg-amber-50 border-amber-200"}`}>
       {balanced ? <CheckCircle size={14} weight="fill" /> : <WarningCircle size={14} weight="fill" />}
       {balanced ? "Statement balances" : "Does not balance — check mapping / period"}
     </span>
   );
+  if (!unmappedBadge) return balanceBadge;
+  return <span className="inline-flex items-center gap-2">{balanceBadge}{unmappedBadge}</span>;
 }
 
 // ------------------------------------------------------------- Balance Sheet
@@ -297,7 +297,10 @@ function SchedulesTab({ formatType, tbs }) {
   useEffect(() => {
     api.get(`/epbcs/fin-reports/schedules?format_type=${formatType}`).then((r) => {
       setSchedules(r.data || []);
-      if (r.data?.length && !scheduleKey) setScheduleKey(r.data[0].key);
+      if (r.data?.length && !r.data.some((s) => s.key === scheduleKey)) {
+        setData(null);
+        setScheduleKey(r.data[0].key);
+      }
     });
   }, [formatType]); // eslint-disable-line
 

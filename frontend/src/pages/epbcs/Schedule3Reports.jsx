@@ -40,6 +40,7 @@ export default function Schedule3Reports() {
   const [formatType, setFormatType] = useState("standard");
   const [tbs, setTbs] = useState([]);
   const [ledgers, setLedgers] = useState([]);
+  const [entityId, setEntityId] = useState(""); // "" = all entities/branches
   const [mode, setMode] = useState("balance_sheet");
   const [tbId, setTbId] = useState("");
   const [tbIds, setTbIds] = useState([]);
@@ -51,11 +52,33 @@ export default function Schedule3Reports() {
   };
   useEffect(loadTbs, []);
 
-  useEffect(() => {
-    if (tbs.length && !tbId) setTbId(tbs[0].id);
-  }, [tbs]); // eslint-disable-line
-
   const ledgerName = (id) => ledgers.find((l) => l.id === id)?.name || id;
+
+  // Only offer entities/branches that actually have a Trial Balance uploaded —
+  // this is what makes the Ind AS (or any) schedule structure "multi-entity":
+  // every branch gets its own ledger + Trial Balances, but all share the exact
+  // same account->schedule mapping for a given format, so a brand-new branch
+  // needs zero extra mapping work the moment its TB uses the same chart of
+  // accounts.
+  const entityOptions = useMemo(() => {
+    const seen = new Map();
+    tbs.forEach((t) => { if (!seen.has(t.ledger_id)) seen.set(t.ledger_id, t.ledger_name); });
+    return Array.from(seen, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [tbs]);
+
+  const filteredTbs = useMemo(
+    () => (entityId ? tbs.filter((t) => t.ledger_id === entityId) : tbs),
+    [tbs, entityId]
+  );
+
+  // Keep selections valid whenever the entity filter (or the underlying TB
+  // list) changes — never leave a BS/PL/schedule tab pointing at a TB that's
+  // just been filtered out of view.
+  useEffect(() => {
+    if (filteredTbs.length && !filteredTbs.some((t) => t.id === tbId)) setTbId(filteredTbs[0].id);
+    if (!filteredTbs.length) setTbId("");
+    setTbIds((prev) => prev.filter((id) => filteredTbs.some((t) => t.id === id)));
+  }, [filteredTbs]); // eslint-disable-line
 
   return (
     <div className="space-y-4" data-testid="schedule3-reports-tab">
@@ -65,6 +88,14 @@ export default function Schedule3Reports() {
           <select value={formatType} onChange={(e) => setFormatType(e.target.value)} data-testid="s3-format-select"
             className="text-[13px] font-semibold text-[#0B1E3F] bg-transparent border-0 p-0 outline-none cursor-pointer">
             {Object.entries(FORMAT_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        </label>
+        <label className="flex flex-col border-l border-slate-200 pl-4">
+          <span className="text-[9px] uppercase font-bold tracking-[0.15em] text-slate-500 mb-0.5">Entity / Branch</span>
+          <select value={entityId} onChange={(e) => setEntityId(e.target.value)} data-testid="s3-entity-select"
+            className="text-[13px] font-semibold text-[#0B1E3F] bg-transparent border-0 p-0 outline-none cursor-pointer min-w-[160px]">
+            <option value="">All entities ({entityOptions.length})</option>
+            {entityOptions.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
         </label>
         <div className="flex items-center gap-1 border-l border-slate-200 pl-4">
@@ -83,20 +114,20 @@ export default function Schedule3Reports() {
       </div>
 
       {mode === "balance_sheet" && (
-        <BalanceSheetTab formatType={formatType} tbs={tbs} tbId={tbId} setTbId={setTbId} ledgerName={ledgerName} />
+        <BalanceSheetTab formatType={formatType} tbs={filteredTbs} tbId={tbId} setTbId={setTbId} ledgerName={ledgerName} />
       )}
       {mode === "profit_loss" && (
-        <ProfitLossTab formatType={formatType} tbs={tbs} tbIds={tbIds} setTbIds={setTbIds} />
+        <ProfitLossTab formatType={formatType} tbs={filteredTbs} tbIds={tbIds} setTbIds={setTbIds} />
       )}
       {mode === "schedules" && (
-        <SchedulesTab formatType={formatType} tbs={tbs} />
+        <SchedulesTab formatType={formatType} tbs={filteredTbs} />
       )}
       {mode === "mapping" && (
-        <MappingTab formatType={formatType} tbs={tbs} />
+        <MappingTab formatType={formatType} tbs={filteredTbs} />
       )}
 
       {uploadOpen && (
-        <UploadTbModal ledgers={ledgers} onClose={() => setUploadOpen(false)}
+        <UploadTbModal ledgers={ledgers} defaultLedgerId={entityId} onClose={() => setUploadOpen(false)}
           onDone={() => { setUploadOpen(false); loadTbs(); }} />
       )}
     </div>
@@ -593,8 +624,8 @@ function MappingTab({ formatType, tbs }) {
 }
 
 // --------------------------------------------------------- Upload TB modal
-function UploadTbModal({ ledgers, onClose, onDone }) {
-  const [ledgerId, setLedgerId] = useState(ledgers[0]?.id || "");
+function UploadTbModal({ ledgers, defaultLedgerId, onClose, onDone }) {
+  const [ledgerId, setLedgerId] = useState(defaultLedgerId || ledgers[0]?.id || "");
   const [period, setPeriod] = useState("");
   const [currency, setCurrency] = useState("");
   const [file, setFile] = useState(null);
@@ -602,9 +633,10 @@ function UploadTbModal({ ledgers, onClose, onDone }) {
   const [error, setError] = useState(null);
 
   // Ledgers load asynchronously on the parent; if the modal is opened before
-  // that fetch resolves, pick the first ledger as soon as it becomes available.
+  // that fetch resolves, pick the entity filter (if any) or the first ledger
+  // as soon as it becomes available.
   useEffect(() => {
-    if (!ledgerId && ledgers.length) setLedgerId(ledgers[0].id);
+    if (!ledgerId && ledgers.length) setLedgerId(defaultLedgerId || ledgers[0].id);
   }, [ledgers]); // eslint-disable-line
 
   const submit = async () => {

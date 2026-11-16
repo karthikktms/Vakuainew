@@ -55,7 +55,8 @@ def _wb_response(wb: Workbook, filename: str) -> StreamingResponse:
 
 def validate_format(format_type: str):
     if format_type not in SCHEDULE3_CATALOG:
-        raise HTTPException(400, f"Unknown format_type '{format_type}'. Use 'standard' or 'banking'.")
+        valid = "', '".join(SCHEDULE3_CATALOG.keys())
+        raise HTTPException(400, f"Unknown format_type '{format_type}'. Use '{valid}'.")
 
 
 async def get_role(db, user: dict) -> str:
@@ -139,17 +140,20 @@ async def build_statement(db, tid: str, format_type: str, statement: str, tb_ids
                                          "amount": unmapped_total}],
                               "total": unmapped_total})
 
+    liabilities_labels = {"standard": "Total Equity and Liabilities", "banking": "Total Capital and Liabilities",
+                           "ind_as": "Total Liabilities"}
+    expenses_labels = {"standard": "Total Expenses", "banking": "Total Expenditure", "ind_as": "Total Expenses"}
     if statement == "balance_sheet":
         left = round(group_totals.get("liabilities", 0.0) + group_totals.get("unmapped", 0.0), 2)
         right = round(group_totals.get("assets", 0.0), 2)
-        grand_totals = [["Total Equity and Liabilities" if format_type == "standard" else "Total Capital and Liabilities", left],
+        grand_totals = [[liabilities_labels.get(format_type, "Total Liabilities"), left],
                         ["Total Assets", right]]
         balanced = abs(left - right) < 0.5
     else:
         income = round(group_totals.get("income", 0.0), 2)
         expenses = round(group_totals.get("expenses", 0.0) + group_totals.get("unmapped", 0.0), 2)
         net = round(income - expenses, 2)
-        grand_totals = [["Total Income", income], ["Total Expenses" if format_type == "standard" else "Total Expenditure", expenses],
+        grand_totals = [["Total Income", income], [expenses_labels.get(format_type, "Total Expenses"), expenses],
                         ["Net Profit / (Loss)", net]]
         balanced = True
 
@@ -165,6 +169,7 @@ async def build_schedule_detail(db, tid: str, schedule_key: str, format_type: st
         raise HTTPException(400, f"Unknown schedule '{schedule_key}' for format '{format_type}'")
     sch_label = SUPPORTING_SCHEDULES[schedule_key]["label"]
     idx = line_index(format_type, "balance_sheet")
+    idx.update(line_index(format_type, "profit_loss"))
 
     mapping_rows = await db.fin_schedule3_mapping.find(
         {"tenant_id": tid, "format_type": format_type, "line_key": {"$in": line_keys}},
@@ -403,7 +408,9 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
                                     user: dict = Depends(get_current_user)):
         data = await balance_sheet(body={"tb_id": tb_id, "format_type": format_type}, user=user)
         tb = data["tb"]
-        title = "Schedule III Balance Sheet" if format_type == "standard" else "Balance Sheet (Banking Format)"
+        titles = {"standard": "Schedule III Balance Sheet", "banking": "Balance Sheet (Banking Format)",
+                  "ind_as": "Balance Sheet (Ind AS Schedule III)"}
+        title = titles.get(format_type, "Balance Sheet")
         wb = wb_schedule3(data, title, {"Ledger": tb.get("ledger_name", ""), "Period": tb.get("period", ""),
                                          "Currency": tb.get("currency", ""), "Format": format_type.title()})
         return _wb_response(wb, f"Balance_Sheet_{tb.get('period', '')}.xlsx")
@@ -415,7 +422,9 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         data = await profit_loss(body={"tb_ids": ids, "format_type": format_type}, user=user)
         tbs = data["tbs"]
         periods = ", ".join(t["period"] for t in tbs)
-        title = "Schedule III Profit & Loss" if format_type == "standard" else "Profit & Loss (Banking Format)"
+        titles = {"standard": "Schedule III Profit & Loss", "banking": "Profit & Loss (Banking Format)",
+                  "ind_as": "Statement of Profit & Loss (Ind AS Schedule III)"}
+        title = titles.get(format_type, "Profit & Loss")
         wb = wb_schedule3(data, title, {"Ledger": tbs[0].get("ledger_name", "") if tbs else "",
                                          "Periods": periods, "Format": format_type.title()})
         return _wb_response(wb, f"Profit_and_Loss_{tbs[0].get('period', '') if tbs else ''}.xlsx")
@@ -424,8 +433,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
     @api.get("/epbcs/fin-reports/schedules")
     async def list_schedules(format_type: str = "standard", user: dict = Depends(get_current_user)):
         validate_format(format_type)
-        return [{"key": k, "label": v["label"], "line_keys": v["line_keys"].get(format_type, [])}
-                for k, v in SUPPORTING_SCHEDULES.items()]
+        return [{"key": k, "label": v["label"], "line_keys": v["line_keys"][format_type]}
+                for k, v in SUPPORTING_SCHEDULES.items() if v["line_keys"].get(format_type)]
 
     @api.post("/epbcs/fin-reports/schedule-detail")
     async def schedule_detail(body: dict = Body(...), user: dict = Depends(get_current_user)):

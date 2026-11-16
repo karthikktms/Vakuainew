@@ -1,5 +1,5 @@
 """Fixed Schedule III statement structures (Balance Sheet + Profit & Loss) for
-the two supported formats:
+the three supported formats:
 
   * ``standard`` — Schedule III, Division I (Companies Act 2013, general
     non-banking corporates).
@@ -7,6 +7,11 @@ the two supported formats:
     1949 (Form A — Balance Sheet, Form B — Profit & Loss), used for banks /
     NBFCs such as the Mashreq Oracle Fusion reporting requirement this
     feature was built from.
+  * ``ind_as``   — detailed Ind AS Schedule III layout mirroring a real
+    Mashreq India branch (Oracle Fusion GL) chart of accounts, with 13
+    Balance Sheet schedules (Sch 1-13) and 5 Profit & Loss schedules
+    (Sch 14-18), imported from the client's own
+    "IndAS_ScheduleIII_with_PL_Schedules_TB_Autolink" workbook.
 
 Every line carries a ``side`` — "debit" or "credit" — which is the *normal*
 balance side for that line. The report builder uses this to turn a raw
@@ -99,6 +104,46 @@ SCHEDULE3_CATALOG = {
             ]},
         ],
     },
+    "ind_as": {
+        "label": "Ind AS Schedule III — Banking Branch (Detailed)",
+        "balance_sheet": [
+            {"key": "shareholders_funds", "label": "Shareholders' Funds", "group": "liabilities", "lines": [
+                {"key": "equity_share_capital", "label": "Equity Share Capital", "side": "credit"},
+                {"key": "other_equity", "label": "Other Equity", "side": "credit"},
+            ]},
+            {"key": "non_current_liabilities", "label": "Non-Current Liabilities", "group": "liabilities", "lines": [
+                {"key": "noncurrent_provisions", "label": "Provisions", "side": "credit"},
+            ]},
+            {"key": "current_liabilities", "label": "Current Liabilities", "group": "liabilities", "lines": [
+                {"key": "current_provisions", "label": "Provisions", "side": "credit"},
+                {"key": "statutory_liabilities", "label": "Statutory Liabilities", "side": "credit"},
+                {"key": "sundry_creditors", "label": "Other Current Liabilities \u2013 Sundry Creditors", "side": "credit"},
+                {"key": "current_tax_liabilities", "label": "Current Tax Liabilities", "side": "credit"},
+            ]},
+            {"key": "non_current_assets", "label": "Non-Current Assets", "group": "assets", "lines": [
+                {"key": "property_plant_equipment", "label": "Property, Plant & Equipment", "side": "debit"},
+                {"key": "deferred_tax_assets", "label": "Deferred Tax Assets (Net)", "side": "debit"},
+            ]},
+            {"key": "current_assets", "label": "Current Assets", "group": "assets", "lines": [
+                {"key": "cash_and_cash_equivalents", "label": "Cash and Cash Equivalents", "side": "debit"},
+                {"key": "staff_loans", "label": "Staff Loans", "side": "debit"},
+                {"key": "other_financial_assets", "label": "Other Financial Assets \u2013 Receivables & Others", "side": "debit"},
+                {"key": "other_current_assets", "label": "Other Current Assets \u2013 Statutory Receivables", "side": "debit"},
+            ]},
+        ],
+        "profit_loss": [
+            {"key": "income", "label": "Income", "group": "income", "lines": [
+                {"key": "revenue_from_operations", "label": "Revenue from Operations", "side": "credit"},
+                {"key": "other_income", "label": "Other Income", "side": "credit"},
+            ]},
+            {"key": "expenses", "label": "Expenses", "group": "expenses", "lines": [
+                {"key": "employee_benefits_expense", "label": "Employee Benefits Expense", "side": "debit"},
+                {"key": "finance_costs", "label": "Finance Costs", "side": "debit"},
+                {"key": "depreciation_amortisation", "label": "Depreciation and Amortisation Expense", "side": "debit"},
+                {"key": "other_expenses", "label": "Other Expenses", "side": "debit"},
+            ]},
+        ],
+    },
 }
 
 
@@ -152,6 +197,79 @@ SUPPORTING_SCHEDULES = {
         "label": "Share Capital and Reserves",
         "line_keys": {"standard": ["share_capital", "reserves_surplus"],
                       "banking": ["capital", "reserves_surplus"]},
+    },
+    # ---- Ind AS (detailed Mashreq India branch) — Schedules 1-18 ----------
+    "sch1_equity_share_capital": {
+        "label": "Schedule 1 \u2013 Equity Share Capital",
+        "line_keys": {"ind_as": ["equity_share_capital"]},
+    },
+    "sch2_other_equity": {
+        "label": "Schedule 2 \u2013 Other Equity",
+        "line_keys": {"ind_as": ["other_equity"]},
+    },
+    "sch3_noncurrent_provisions": {
+        "label": "Schedule 3 \u2013 Non-Current Provisions",
+        "line_keys": {"ind_as": ["noncurrent_provisions"]},
+    },
+    "sch4_current_provisions": {
+        "label": "Schedule 4 \u2013 Current Provisions",
+        "line_keys": {"ind_as": ["current_provisions"]},
+    },
+    "sch5_statutory_liabilities": {
+        "label": "Schedule 5 \u2013 Statutory Liabilities",
+        "line_keys": {"ind_as": ["statutory_liabilities"]},
+    },
+    "sch6_sundry_creditors": {
+        "label": "Schedule 6 \u2013 Other Current Liabilities (Sundry Creditors)",
+        "line_keys": {"ind_as": ["sundry_creditors"]},
+    },
+    "sch7_current_tax_liabilities": {
+        "label": "Schedule 7 \u2013 Current Tax Liabilities",
+        "line_keys": {"ind_as": ["current_tax_liabilities"]},
+    },
+    "sch8_ppe": {
+        "label": "Schedule 8 \u2013 Property, Plant & Equipment",
+        "line_keys": {"ind_as": ["property_plant_equipment"]},
+    },
+    "sch9_deferred_tax_assets": {
+        "label": "Schedule 9 \u2013 Deferred Tax Assets (Net)",
+        "line_keys": {"ind_as": ["deferred_tax_assets"]},
+    },
+    "sch10_cash_and_cash_equivalents": {
+        "label": "Schedule 10 \u2013 Cash and Cash Equivalents",
+        "line_keys": {"ind_as": ["cash_and_cash_equivalents"]},
+    },
+    "sch11_staff_loans": {
+        "label": "Schedule 11 \u2013 Staff Loans",
+        "line_keys": {"ind_as": ["staff_loans"]},
+    },
+    "sch12_other_financial_assets": {
+        "label": "Schedule 12 \u2013 Other Financial Assets",
+        "line_keys": {"ind_as": ["other_financial_assets"]},
+    },
+    "sch13_other_current_assets": {
+        "label": "Schedule 13 \u2013 Other Current Assets (Statutory Receivables)",
+        "line_keys": {"ind_as": ["other_current_assets"]},
+    },
+    "sch14a_revenue_from_operations": {
+        "label": "Schedule 14 \u2013 Revenue from Operations",
+        "line_keys": {"ind_as": ["revenue_from_operations"]},
+    },
+    "sch14b_other_income": {
+        "label": "Schedule 14 \u2013 Other Income",
+        "line_keys": {"ind_as": ["other_income"]},
+    },
+    "sch15_employee_benefits": {
+        "label": "Schedule 15 \u2013 Employee Benefits Expense",
+        "line_keys": {"ind_as": ["employee_benefits_expense"]},
+    },
+    "sch16_depreciation_amortisation": {
+        "label": "Schedule 16 \u2013 Depreciation and Amortisation Expense",
+        "line_keys": {"ind_as": ["depreciation_amortisation"]},
+    },
+    "sch17_other_expenses": {
+        "label": "Schedule 17 \u2013 Other Expenses (incl. Schedule 18 Exceptional Items)",
+        "line_keys": {"ind_as": ["other_expenses"]},
     },
 }
 

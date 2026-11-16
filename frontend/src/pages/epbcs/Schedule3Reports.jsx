@@ -24,7 +24,11 @@ function useAiMappingRefresh(onRefresh) {
   }); // no deps — always re-subscribes with the latest onRefresh closure
 }
 
-const FORMAT_LABELS = { standard: "Standard — Companies Act Schedule III", banking: "Banking / NBFC Format" };
+const FORMAT_LABELS = {
+  standard: "Standard — Companies Act Schedule III",
+  banking: "Banking / NBFC Format",
+  ind_as: "Ind AS Schedule III — Banking Branch (Detailed)",
+};
 const MODES = [
   { key: "balance_sheet", label: "Balance Sheet" },
   { key: "profit_loss", label: "Profit & Loss" },

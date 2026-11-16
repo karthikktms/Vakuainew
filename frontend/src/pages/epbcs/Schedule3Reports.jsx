@@ -94,7 +94,7 @@ export default function Schedule3Reports() {
           <span className="text-[9px] uppercase font-bold tracking-[0.15em] text-slate-500 mb-0.5">Entity / Branch</span>
           <select value={entityId} onChange={(e) => setEntityId(e.target.value)} data-testid="s3-entity-select"
             className="text-[13px] font-semibold text-[#0B1E3F] bg-transparent border-0 p-0 outline-none cursor-pointer min-w-[160px]">
-            <option value="">All entities ({entityOptions.length})</option>
+            <option value="">{`All entities (${entityOptions.length})`}</option>
             {entityOptions.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
         </label>
@@ -325,6 +325,12 @@ function SchedulesTab({ formatType, tbs }) {
   const [refreshToken, setRefreshToken] = useState(0);
   useAiMappingRefresh(() => setRefreshToken((n) => n + 1));
 
+  // Clear closing/opening picks that were filtered out by the Entity/Branch filter
+  useEffect(() => {
+    if (closingTbId && !tbs.some((t) => t.id === closingTbId)) setClosingTbId("");
+    if (openingTbId && !tbs.some((t) => t.id === openingTbId)) setOpeningTbId("");
+  }, [tbs]); // eslint-disable-line
+
   useEffect(() => {
     api.get(`/epbcs/fin-reports/schedules?format_type=${formatType}`).then((r) => {
       setSchedules(r.data || []);
@@ -463,6 +469,11 @@ function MappingTab({ formatType, tbs }) {
     if (!tbForUnmapped) return;
     api.get(`/epbcs/fin-reports/unmapped?tb_id=${tbForUnmapped}&format_type=${formatType}`).then((r) => setUnmapped(r.data));
   };
+
+  // Clear the unmapped-check TB if it was filtered out by the Entity/Branch filter
+  useEffect(() => {
+    if (tbForUnmapped && !tbs.some((t) => t.id === tbForUnmapped)) setTbForUnmapped("");
+  }, [tbs]); // eslint-disable-line
 
   useEffect(() => {
     if (!tbForUnmapped) { setUnmapped(null); return; }

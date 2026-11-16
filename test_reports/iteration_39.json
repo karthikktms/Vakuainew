@@ -1,0 +1,30 @@
+{
+  "summary": "Frontend test of the new Schedule III Entity / Branch filter (Schedule3Reports.jsx). To test multiple entities I created a temporary 2nd entity: ledger TEST_UAE Branch plus 2 TBs (2026-08 and 2026-09) copied from the Mashreq 2026-09 lines. I deleted all of it by id afterwards. Working: the dropdown sits next to Format and defaults to 'All entities (N)'; the filter scopes the TB lists in the BS select, the P&L chips, the Schedules closing/opening selects and the Mapping unmapped-check select; 'All' brings back all the TBs; BS and P&L clear or reset their selections correctly; the upload modal pre-selects the filtered ledger. ind_as + Mashreq showed only 2026-04..09, and BS and P&L rendered as before. Standard and Banking formats with 'All entities' still work. BUG FOUND AND FIXED: the Supporting Schedules tab (closingTbId/openingTbId) and the Account Mapping tab (tbForUnmapped) kept their own local TB state. When the entity filter changed, the selects showed 'Select…' but the grid kept showing the hidden entity's schedule or unmapped list. I added reset useEffects; after the fix the grid and unmapped list clear correctly. Planning AI tools were not tested.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "SchedulesTab / MappingTab", "issue": "Stale data from a hidden entity: when the entity filter switched, the selected closing/opening/unmapped TB was not cleared, so the grid and unmapped list kept showing the hidden entity's data while the selects showed 'Select…'. FIXED by the testing agent with reset useEffects keyed on tbs.", "selector": "[data-testid=s3-schedule-grid], [data-testid=s3-unmapped-tb-select]", "priority": "HIGH (fixed)"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Schedule III toolbar", "issues": ["Dev-only console warning '<span> cannot be a child of <option>' on the s3-entity-select 'All entities (N)' option. The visual-edit instrumentation wraps the dynamic expression in a span. I switched it to a template literal and the warning still appears. It looks like a dev-tooling artifact and is harmless."]}
+    ]
+  },
+  "test_report_links": ["/app/tests/s3_entity_seed.py"],
+  "action_items": [
+    "Optional: permanently seed a 2nd demo entity if you want to demo multi-entity visually. Right now only 'Mashreq MGN India PRL' has TBs, so the dropdown shows 'All entities (1)'. Ledger '1234' has no TBs.",
+    "Low priority: re-check the Planning AI Schedule III tools. They were not tested in this pass."
+  ],
+  "critical_code_review_comments": [
+    "Child tabs that keep their own TB selection (SchedulesTab, MappingTab) have to re-validate it against the filtered tbs prop. This is now done; any future tab with local TB state needs the same handling.",
+    "The parent useEffect auto-selects filteredTbs[0] for BS whenever the list changes. That is fine, but it overrides a user's earlier 'Select a Trial Balance…' (empty) choice whenever tbs reloads, e.g. after an upload.",
+    "Schedule3Reports.jsx is about 715 lines, over the 700-line guideline. Consider splitting the tabs into separate files."
+  ],
+  "updated_files": ["/app/frontend/src/pages/epbcs/Schedule3Reports.jsx", "/app/tests/s3_entity_seed.py"],
+  "success_rate": {"backend": "N/A (not requested)", "frontend": "100% after fix (2 stale-state cases failed before the fix)"},
+  "flaky_tests": ["One transient 502 on the Standard P&L request during frontend hot reload. It passed on 2 retries, and curl returns 200 consistently."],
+  "seed_data_creation": "Temporary ledger 'TEST_UAE Branch' (ec2476b4-...) with 2 TBs, created via /app/tests/s3_entity_seed.py create and deleted via the delete command. Verified afterwards: 6 TBs, all Mashreq; ind_as mappings still 164. The real data was not touched.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Use 'python /app/tests/s3_entity_seed.py create|delete' (needs the REACT_APP_BACKEND_URL env) to spin up and remove a temporary 2nd entity for multi-entity UI checks. The Mashreq ledger id is 54ced41b-cfe1-4d04-b86f-4a24ee252d35. Never delete its TBs."
+}

@@ -133,7 +133,7 @@ def test_export_closing_only(h, st):
     ws = load_workbook(io.BytesIO(r.content)).active
     vals = [[c for c in row] for row in ws.iter_rows(values_only=True)]
     hdr = next(v for v in vals if v and v[0] == "Account / Sub-category")
-    assert [x for x in hdr if x] == ["Account / Sub-category", "Closing"]
+    assert [x for x in hdr if x] == ["Account / Sub-category", "Closing", "Comparative (Prior Year)"]
     row = next(v for v in vals if v and v[0] == "TEST Plant & Machinery")
     assert row[1] == 165000
 

@@ -59,17 +59,16 @@ export default function Schedule3Reports() {
 
   const ledgerName = (id) => ledgers.find((l) => l.id === id)?.name || id;
 
-  // Only offer entities/branches that actually have a Trial Balance uploaded —
-  // this is what makes the Ind AS (or any) schedule structure "multi-entity":
-  // every branch gets its own ledger + Trial Balances, but all share the exact
-  // same account->schedule mapping for a given format, so a brand-new branch
-  // needs zero extra mapping work the moment its TB uses the same chart of
-  // accounts.
-  const entityOptions = useMemo(() => {
-    const seen = new Map();
-    tbs.forEach((t) => { if (!seen.has(t.ledger_id)) seen.set(t.ledger_id, t.ledger_name); });
-    return Array.from(seen, ([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
-  }, [tbs]);
+  // Every ledger is a selectable entity/branch, even ones with no Trial
+  // Balance yet (e.g. just created) — this is what makes the schedule
+  // structure "multi-entity": every branch gets its own ledger + Trial
+  // Balances, but all share the exact same account->schedule mapping for a
+  // given format, so a brand-new branch needs zero extra mapping work the
+  // moment its TB uses the same chart of accounts.
+  const entityOptions = useMemo(
+    () => ledgers.map((l) => ({ id: l.id, name: l.name })).sort((a, b) => a.name.localeCompare(b.name)),
+    [ledgers]
+  );
 
   const filteredTbs = useMemo(
     () => (entityId ? tbs.filter((t) => t.ledger_id === entityId) : tbs),

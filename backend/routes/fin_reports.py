@@ -74,11 +74,15 @@ def _prior_month_period(period: str):
 async def _find_sibling_tb(db, tid: str, ledger_id: str, period):
     """Looks up the Trial Balance for the same ledger at a different period
     (used to auto-resolve the Comparative/Movement columns — no manual
-    picker needed)."""
+    picker needed). If more than one TB exists for that exact ledger+period
+    (a re-upload), the most recently uploaded one wins."""
     if not period:
         return None
-    return await db.epm_trial_balances.find_one(
-        {"tenant_id": tid, "ledger_id": ledger_id, "period": period}, {"_id": 0})
+    cur = db.epm_trial_balances.find(
+        {"tenant_id": tid, "ledger_id": ledger_id, "period": period}, {"_id": 0}
+    ).sort("uploaded_at", -1).limit(1)
+    docs = await cur.to_list(1)
+    return docs[0] if docs else None
 
 
 def _wb_response(wb: Workbook, filename: str) -> StreamingResponse:
@@ -234,7 +238,7 @@ async def build_statement(db, tid: str, format_type: str, statement: str, tb_ids
 
     def _grand(fn):
         comp = round(fn(comparative_group_totals), 2) if comparative_amounts is not None else None
-        mov = round(fn(group_totals) - fn(movement_group_totals), 2) if movement_amounts is not None else None
+        mov = round(fn(movement_group_totals), 2) if movement_amounts is not None else None
         return comp, mov
 
     if statement == "balance_sheet":
@@ -713,8 +717,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             if rate <= 0:
                 raise HTTPException(400, f"Missing FX rate for {ledger['currency']} \u2192 {target_currency} (ledger '{ledger['name']}')")
             for period in periods:
-                tb = await db.epm_trial_balances.find_one(
-                    {"tenant_id": tid, "ledger_id": lid, "period": period}, {"_id": 0})
+                tb = await _find_sibling_tb(db, tid, lid, period)
                 legs.append({"ledger_id": lid, "ledger_name": ledger["name"], "currency": ledger["currency"],
                              "period": period, "rate": rate, "found": bool(tb)})
                 if not tb:
@@ -730,20 +733,20 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
     async def consolidated_balance_sheet(body: dict = Body(...), user: dict = Depends(get_current_user)):
         tid = _tid(user)
         format_type = (body.get("format_type") or "standard").strip()
-        ledger_ids = body.get("ledger_ids") or []
+        ledger_ids = list(dict.fromkeys(body.get("ledger_ids") or []))
         period = (body.get("period") or "").strip()
         target_currency = (body.get("target_currency") or "").strip().upper()
         fx_rates = body.get("fx_rates") or {}
         validate_format(format_type)
         if len(ledger_ids) < 2:
-            raise HTTPException(400, "Select at least 2 ledgers to consolidate")
+            raise HTTPException(400, "Select at least 2 distinct ledgers to consolidate")
         if not period or not target_currency:
             raise HTTPException(400, "period and target_currency required")
         sums, legs = await _consolidated_sums(tid, ledger_ids, [period], target_currency, fx_rates)
         if not any(l["found"] for l in legs):
             raise HTTPException(404, f"No ledger has a Trial Balance for period {period}")
         data = await build_statement(db, tid, format_type, "balance_sheet", sums_override=sums)
-        data["tb"] = {"ledger_name": " + ".join(l["ledger_name"] for l in legs), "period": period,
+        data["tb"] = {"ledger_name": " + ".join(dict.fromkeys(l["ledger_name"] for l in legs)), "period": period,
                       "currency": target_currency}
         data["legs"] = legs
         return data
@@ -752,20 +755,20 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
     async def consolidated_profit_loss(body: dict = Body(...), user: dict = Depends(get_current_user)):
         tid = _tid(user)
         format_type = (body.get("format_type") or "standard").strip()
-        ledger_ids = body.get("ledger_ids") or []
+        ledger_ids = list(dict.fromkeys(body.get("ledger_ids") or []))
         periods = body.get("periods") or []
         target_currency = (body.get("target_currency") or "").strip().upper()
         fx_rates = body.get("fx_rates") or {}
         validate_format(format_type)
         if len(ledger_ids) < 2:
-            raise HTTPException(400, "Select at least 2 ledgers to consolidate")
+            raise HTTPException(400, "Select at least 2 distinct ledgers to consolidate")
         if not periods or not target_currency:
             raise HTTPException(400, "periods and target_currency required")
         sums, legs = await _consolidated_sums(tid, ledger_ids, periods, target_currency, fx_rates)
         if not any(l["found"] for l in legs):
             raise HTTPException(404, "No ledger has a Trial Balance for the selected period(s)")
         data = await build_statement(db, tid, format_type, "profit_loss", sums_override=sums)
-        data["tbs"] = [{"ledger_name": " + ".join(l["ledger_name"] for l in legs),
+        data["tbs"] = [{"ledger_name": " + ".join(dict.fromkeys(l["ledger_name"] for l in legs)),
                         "period": ", ".join(periods), "currency": target_currency}]
         data["legs"] = legs
         return data

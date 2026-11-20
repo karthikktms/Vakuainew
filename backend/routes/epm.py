@@ -13,6 +13,7 @@ Collections (all tenant-tagged):
 from datetime import datetime, timezone
 from typing import Optional
 import hashlib
+import re
 
 import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException
@@ -149,10 +150,17 @@ def register(api: APIRouter, db, get_current_user, *, new_id,
     @api.post("/epm/ledgers")
     async def upsert_ledger(body: dict = Body(...), user: dict = Depends(get_current_user)):
         """body: {id?, name, coa_id, currency, company_code?, source}"""
+        tid = _tid(user)
+        name = body["name"].strip()
+        if not body.get("id"):
+            existing = await db.epm_ledgers.find_one(
+                {"tenant_id": tid, "name": {"$regex": f"^{re.escape(name)}$", "$options": "i"}})
+            if existing:
+                raise HTTPException(400, f"A ledger named '{name}' already exists")
         doc = {
             "id":           body.get("id") or new_id(),
-            "tenant_id":    _tid(user),
-            "name":         body["name"].strip(),
+            "tenant_id":    tid,
+            "name":         name,
             "coa_id":       body.get("coa_id", ""),
             "currency":     body.get("currency", "USD"),
             "company_code": body.get("company_code", ""),

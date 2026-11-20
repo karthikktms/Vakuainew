@@ -281,7 +281,11 @@ function BalanceSheetTab({ formatType, tbs, tbId, setTbId, ledgerName }) {
           </button>
         )}
       </div>
-      {!tbId && <p className="text-sm text-slate-400">Select a Trial Balance to generate the Balance Sheet, or upload one above.</p>}
+      {!tbId && (
+        <p className="text-sm text-slate-400" data-testid="s3-bs-empty-state">
+          {tbs.length === 0 ? "No Trial Balances for this entity yet — upload one above." : "Select a Trial Balance to generate the Balance Sheet."}
+        </p>
+      )}
       {error && <p className="text-sm text-red-600" data-testid="s3-bs-error">{error}</p>}
       {tbId && <StatementGrid data={data} currency={tb?.currency} currentLabel={tb ? `As on ${fmtAsOf(tb.period)}` : ""} />}
     </div>

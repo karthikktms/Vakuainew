@@ -41,8 +41,11 @@ def _header_row(ws, row: int, labels: list):
     ws.freeze_panes = ws.cell(row=row + 1, column=3)
 
 
-def _num(ws, row: int, col: int, val, bold=False, fill=None):
-    c = ws.cell(row=row, column=col, value=round(float(val or 0), 2))
+def _num(ws, row: int, col: int, val, bold=False, fill=None, blank_if_none=False):
+    if blank_if_none and val is None:
+        c = ws.cell(row=row, column=col, value=None)
+    else:
+        c = ws.cell(row=row, column=col, value=round(float(val or 0), 2))
     c.number_format = NUM_FMT
     c.border = BORDER
     if bold:
@@ -144,22 +147,22 @@ def wb_schedule3(data: dict, title: str, meta: dict) -> Workbook:
             _txt(ws, r, 1, f"   {row['label']}")
             _txt(ws, r, 2, row.get("schedule_label", ""))
             _num(ws, r, 3, row["amount"])
-            _num(ws, r, 4, row.get("comparative"))
-            _num(ws, r, 5, row.get("movement"))
+            _num(ws, r, 4, row.get("comparative"), blank_if_none=True)
+            _num(ws, r, 5, row.get("movement"), blank_if_none=True)
             r += 1
         _txt(ws, r, 1, f"Total {sec['label']}", bold=True, fill=TOT_FILL)
         _txt(ws, r, 2, "", fill=TOT_FILL)
         _num(ws, r, 3, sec["total"], bold=True, fill=TOT_FILL)
-        _num(ws, r, 4, sec.get("comparative_total"), bold=True, fill=TOT_FILL)
-        _num(ws, r, 5, sec.get("movement_total"), bold=True, fill=TOT_FILL)
+        _num(ws, r, 4, sec.get("comparative_total"), bold=True, fill=TOT_FILL, blank_if_none=True)
+        _num(ws, r, 5, sec.get("movement_total"), bold=True, fill=TOT_FILL, blank_if_none=True)
         r += 1
     gold_fill = PatternFill("solid", fgColor="FBF3DF")
     for gt in data.get("grand_totals", []):
         _txt(ws, r, 1, gt["label"], bold=True, fill=gold_fill, color=NAVY)
         _txt(ws, r, 2, "", fill=gold_fill)
         _num(ws, r, 3, gt["amount"], bold=True, fill=gold_fill)
-        _num(ws, r, 4, gt.get("comparative"), bold=True, fill=gold_fill)
-        _num(ws, r, 5, gt.get("movement"), bold=True, fill=gold_fill)
+        _num(ws, r, 4, gt.get("comparative"), bold=True, fill=gold_fill, blank_if_none=True)
+        _num(ws, r, 5, gt.get("movement"), bold=True, fill=gold_fill, blank_if_none=True)
         r += 1
     _autosize(ws, {1: 42, 2: 30, 3: 18, 4: 18, 5: 18})
     return wb
@@ -188,7 +191,7 @@ def wb_schedule_detail(data: dict, title: str, meta: dict) -> Workbook:
             _num(ws, r, col, row.get("opening", 0)); col += 1
             _num(ws, r, col, row.get("movement", 0)); col += 1
         _num(ws, r, col, row["closing"]); col += 1
-        _num(ws, r, col, row.get("comparative"))
+        _num(ws, r, col, row.get("comparative"), blank_if_none=True)
         r += 1
     _txt(ws, r, 1, "Total", bold=True, fill=TOT_FILL)
     col = 2
@@ -196,7 +199,7 @@ def wb_schedule_detail(data: dict, title: str, meta: dict) -> Workbook:
         _num(ws, r, col, data["total"].get("opening", 0), bold=True, fill=TOT_FILL); col += 1
         _num(ws, r, col, data["total"].get("movement", 0), bold=True, fill=TOT_FILL); col += 1
     _num(ws, r, col, data["total"]["closing"], bold=True, fill=TOT_FILL); col += 1
-    _num(ws, r, col, data["total"].get("comparative"), bold=True, fill=TOT_FILL)
+    _num(ws, r, col, data["total"].get("comparative"), bold=True, fill=TOT_FILL, blank_if_none=True)
     _autosize(ws, {1: 44, 2: 16, 3: 16, 4: 16, 5: 20})
     return wb
 

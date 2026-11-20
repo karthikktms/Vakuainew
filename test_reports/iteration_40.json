@@ -1,0 +1,34 @@
+{
+  "summary": "Focused re-test of the Schedule III fixes plus a live regression run (API script + Playwright). All 5 fixes are verified. (1) Movement math: on ind_as, Mashreq Sep-2026 BS, the grand-total Movement equals Sep minus Aug exactly (Liabilities 121,670,250.12, Assets 226,443,570.50). Every row's movement equals the row's Sep amount minus its Aug amount, and section totals sum to the grand total. Checked rows: Provisions NC 49,320,603.00, Provisions Current 70,618,689.50, Cash 723,129,761.79. The P&L grand-total movement also equals Sep minus Aug. The UI shows the same values. (2) POST /epm/ledgers without coa_id returns 200. Creating a ledger through the UI form works; the chip appears at once, the Entity dropdown goes from 35 to 36 options, and the inputs clear. Validation shows 'Name and currency are required'. (3) A ledger with no TBs can be selected as an entity, and all 4 tabs show empty states with no crash and no page errors. (4) Consolidation: sending the same ledger twice returns 400 'Select at least 2 distinct ledgers to consolidate' for both BS and P&L. Two different INR ledgers give exactly 2x a single ledger's totals. INR+AED without FX gives 400 'Missing FX rate'; the UI shows the error 'Enter an FX rate for AED → INR'. With FX 2.5 the totals are exactly 3.5x. The FX input appears only for currencies that differ from the target. Consolidated P&L works. A ledger with no TB for the period shows the leg as 'skipped'. (5) Excel: the BS export (UI download and API) always has the 'Comparative (Prior Year)' and 'Movement (MoM)' headers, including for a ledger with no sibling TBs. The schedule-detail export with movement has Opening/Movement/Closing/Comparative, and its values match the screen (Cash schedule movement 723,129,761.79 also matches the BS row). Regression: ind_as BS, P&L (6 chips), Supporting Schedules (18), Mapping (164 rows, 26 unmapped listed), and the Entity filter all work. Standard and banking BS/P&L/Schedules render without error but show 0.00, because those formats have 0 mappings (expected, not a regression). Cleanup done: all 4 TEST ledgers and 3 TEST TBs deleted by id. Mashreq still has 6 TBs and 164 ind_as mappings.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "DELETE /api/epm/ledgers/{id}", "issue": "Does not cascade to or block on existing Trial Balances. Deleting a ledger that still has TBs leaves orphan TBs, which would still appear in the TB lists."},
+      {"endpoint": "POST /api/epm/ledgers", "issue": "No duplicate-name check, so the same name can be created twice. The currency is not validated, e.g. an existing ledger '124-601 Ledgers' has currency 'X'."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Excel exports", "issues": ["When no prior-year TB exists, the Comparative column is written as 0, while the screen shows '—'. A blank cell (None) would be clearer than 0 and would not suggest a real zero comparative."]},
+      {"screen": "Balance Sheet tab with an entity that has zero TBs", "issues": ["The empty-state text 'Select a Trial Balance… or upload one above' is generic. Consider 'No Trial Balances for this entity yet'."]}
+    ]
+  },
+  "test_report_links": ["/app/tests/s3_retest_api.py"],
+  "action_items": [
+    "Optional: write None instead of 0 for an unavailable Comparative/Movement in the Excel exports, to match the UI '—'.",
+    "Optional: block or cascade ledger deletion when TBs exist, and add a duplicate-name check on ledger creation."
+  ],
+  "critical_code_review_comments": [
+    "Schedule3Reports.jsx is now about 943 lines. Split the tabs (BalanceSheetTab, ProfitLossTab, SchedulesTab, MappingTab, LedgersConsolidationTab, UploadTbModal) into separate files.",
+    "Consolidated statements never get Comparative/Movement (always '—'). This is acceptable for now, but there is no hint in the UI that explains why.",
+    "_consolidated_sums calls find_one per ledger and tb_account_sums per period sequentially. This is fine at the current scale."
+  ],
+  "updated_files": ["/app/tests/s3_retest_api.py"],
+  "success_rate": {"backend": "100% (31/31 targeted API checks)", "frontend": "100% (all re-test and regression flows)"},
+  "seed_data_creation": "Temporary data: ledgers TEST_S3RT_A (INR), TEST_S3RT_B (INR), TEST_S3RT_FX (AED), each with a 2026-09 TB copied from Mashreq Sep lines, plus TEST_S3UI_Empty (INR) created via the UI. All were deleted by id; no TEST ledgers remain. Real data was not touched (Mashreq has 6 TBs, ind_as has 164 mappings).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run 'python /app/tests/s3_retest_api.py run' (needs REACT_APP_BACKEND_URL exported) to rerun the movement, ledger-create, consolidation and export checks. It creates TEST ledgers and TBs; then run 'python /app/tests/s3_retest_api.py cleanup' (uses the /tmp/s3_retest_state.json state file). The UI route is /planning/financials/schedule3. Standard and banking formats have 0 mappings, so their statements show 0.00 by design. Known out-of-scope items: P&L multi-period YTD summing and the sidebar CSS issue."
+}

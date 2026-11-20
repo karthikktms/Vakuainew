@@ -279,3 +279,14 @@ def schedule_line_keys(schedule_key: str, format_type: str) -> list:
     if not sch:
         return []
     return sch["line_keys"].get(format_type, [])
+
+
+def line_schedule_label(format_type: str) -> dict:
+    """``{line_key: schedule_label}`` for every face-statement line that has
+    a drill-down Supporting Schedule behind it, used to show the "Schedule"
+    column on the Balance Sheet / Profit & Loss face statements."""
+    out = {}
+    for sch in SUPPORTING_SCHEDULES.values():
+        for lk in sch["line_keys"].get(format_type, []):
+            out.setdefault(lk, sch["label"])
+    return out

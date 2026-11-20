@@ -63,8 +63,8 @@ def test_balance_sheet_ind_as_sections(h, tbs):
                         "non_current_assets", "current_assets"]
     assert "unmapped" in keys
     assert len(d["unmapped_accounts"]) == 26
-    assert d["grand_totals"][0][0] == "Total Liabilities"
-    assert d["grand_totals"][1][0] == "Total Assets"
+    assert d["grand_totals"][0]["label"] == "Total Liabilities"
+    assert d["grand_totals"][1]["label"] == "Total Assets"
     assert isinstance(d["balanced"], bool)
     rows = {r["key"] for s in d["sections"] for r in s["rows"]}
     for k in ["equity_share_capital", "other_equity", "noncurrent_provisions", "current_provisions",
@@ -93,7 +93,7 @@ def test_profit_loss_ind_as(h, tbs):
               "depreciation_amortisation", "other_expenses"]:
         assert k in rows
     assert rows["finance_costs"] == 0.0
-    gt = {g[0]: g[1] for g in d["grand_totals"]}
+    gt = {g["label"]: g["amount"] for g in d["grand_totals"]}
     inc = sum(s["total"] for s in d["sections"] if s["group"] == "income")
     exp = sum(s["total"] for s in d["sections"] if s["group"] in ("expenses", "unmapped"))
     assert abs(gt["Total Income"] - inc) < 1
@@ -178,9 +178,9 @@ def test_statements_regression(h, tbs, fmt):
                       json={"tb_id": tbs["2026-09"], "format_type": fmt})
     assert r.status_code == 200
     labels = {"standard": "Total Equity and Liabilities", "banking": "Total Capital and Liabilities"}
-    assert r.json()["grand_totals"][0][0] == labels[fmt]
+    assert r.json()["grand_totals"][0]["label"] == labels[fmt]
     r = requests.post(f"{BASE}/epbcs/fin-reports/profit-loss", headers=h,
                       json={"tb_ids": [tbs["2026-09"]], "format_type": fmt})
     assert r.status_code == 200
     exp = {"standard": "Total Expenses", "banking": "Total Expenditure"}
-    assert r.json()["grand_totals"][1][0] == exp[fmt]
+    assert r.json()["grand_totals"][1]["label"] == exp[fmt]

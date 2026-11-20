@@ -126,65 +126,96 @@ def wb_grid(grid: dict, title: str, pov: dict) -> Workbook:
 
 
 def wb_schedule3(data: dict, title: str, meta: dict) -> Workbook:
-    """Schedule III Balance Sheet or Profit & Loss — single Amount column
-    per section/line, grouped exactly as rendered on screen."""
+    """Schedule III Balance Sheet or Profit & Loss — Line / Schedule /
+    Current Period / Comparative (PY) / Movement (MoM) columns, grouped
+    exactly as rendered on screen. The Comparative/Movement columns are
+    only present when the source data actually resolved a sibling period."""
     wb = Workbook()
     ws = wb.active
     ws.title = title[:31]
-    _title_block(ws, title, meta, 2)
-    _header_row(ws, 4, ["Line", "Amount"])
+    has_c, has_m = data.get("has_comparative"), data.get("has_movement")
+    headers = ["Line", "Schedule", "Current Period"]
+    if has_c:
+        headers.append("Comparative (Prior Year)")
+    if has_m:
+        headers.append("Movement (MoM)")
+    _title_block(ws, title, meta, len(headers))
+    _header_row(ws, 4, headers)
     r = 5
     for sec in data["sections"]:
         _txt(ws, r, 1, sec["label"].upper(), bold=True, color=NAVY)
-        _txt(ws, r, 2, "", fill=None)
         r += 1
         for row in sec["rows"]:
             _txt(ws, r, 1, f"   {row['label']}")
-            _num(ws, r, 2, row["amount"])
+            _txt(ws, r, 2, row.get("schedule_label", ""))
+            _num(ws, r, 3, row["amount"])
+            col = 4
+            if has_c:
+                _num(ws, r, col, row.get("comparative")); col += 1
+            if has_m:
+                _num(ws, r, col, row.get("movement"))
             r += 1
+        col = 3
         _txt(ws, r, 1, f"Total {sec['label']}", bold=True, fill=TOT_FILL)
-        _num(ws, r, 2, sec["total"], bold=True, fill=TOT_FILL)
+        _txt(ws, r, 2, "", fill=TOT_FILL)
+        _num(ws, r, col, sec["total"], bold=True, fill=TOT_FILL); col += 1
+        if has_c:
+            _num(ws, r, col, sec.get("comparative_total"), bold=True, fill=TOT_FILL); col += 1
+        if has_m:
+            _num(ws, r, col, sec.get("movement_total"), bold=True, fill=TOT_FILL)
         r += 1
     gold_fill = PatternFill("solid", fgColor="FBF3DF")
-    for label, val in data.get("grand_totals", []):
-        _txt(ws, r, 1, label, bold=True, fill=gold_fill, color=NAVY)
-        _num(ws, r, 2, val, bold=True, fill=gold_fill)
+    for gt in data.get("grand_totals", []):
+        _txt(ws, r, 1, gt["label"], bold=True, fill=gold_fill, color=NAVY)
+        _txt(ws, r, 2, "", fill=gold_fill)
+        col = 3
+        _num(ws, r, col, gt["amount"], bold=True, fill=gold_fill); col += 1
+        if has_c:
+            _num(ws, r, col, gt.get("comparative"), bold=True, fill=gold_fill); col += 1
+        if has_m:
+            _num(ws, r, col, gt.get("movement"), bold=True, fill=gold_fill)
         r += 1
-    _autosize(ws, {1: 42, 2: 18})
+    _autosize(ws, {1: 42, 2: 30, 3: 18, 4: 18, 5: 18})
     return wb
 
 
 def wb_schedule_detail(data: dict, title: str, meta: dict) -> Workbook:
-    """Supporting schedule (Fixed Assets, Investments, Trade Receivables,
-    Trade Payables, Share Capital & Reserves) — one row per underlying
-    account / sub-category, with an optional Opening/Movement/Closing
-    breakdown when an opening Trial Balance was selected."""
+    """Supporting schedule — one row per underlying account / sub-category,
+    with an optional Opening/Movement/Closing breakdown and an optional
+    Comparative (prior-year, same closing period) column."""
     wb = Workbook()
     ws = wb.active
     ws.title = title[:31]
     has_movement = data.get("has_movement")
-    headers = ["Account / Sub-category", "Opening", "Movement", "Closing"] if has_movement else ["Account / Sub-category", "Closing"]
+    has_comparative = data.get("has_comparative")
+    headers = ["Account / Sub-category"]
+    if has_movement:
+        headers += ["Opening", "Movement"]
+    headers.append("Closing")
+    if has_comparative:
+        headers.append("Comparative (Prior Year)")
     _title_block(ws, title, meta, len(headers))
     _header_row(ws, 4, headers)
     r = 5
     for row in data["rows"]:
         _txt(ws, r, 1, row["label"])
+        col = 2
         if has_movement:
-            _num(ws, r, 2, row.get("opening", 0))
-            _num(ws, r, 3, row.get("movement", 0))
-            _num(ws, r, 4, row["closing"])
-        else:
-            _num(ws, r, 2, row["closing"])
+            _num(ws, r, col, row.get("opening", 0)); col += 1
+            _num(ws, r, col, row.get("movement", 0)); col += 1
+        _num(ws, r, col, row["closing"]); col += 1
+        if has_comparative:
+            _num(ws, r, col, row.get("comparative", 0))
         r += 1
-    last_col = len(headers)
     _txt(ws, r, 1, "Total", bold=True, fill=TOT_FILL)
+    col = 2
     if has_movement:
-        _num(ws, r, 2, data["total"].get("opening", 0), bold=True, fill=TOT_FILL)
-        _num(ws, r, 3, data["total"].get("movement", 0), bold=True, fill=TOT_FILL)
-        _num(ws, r, 4, data["total"]["closing"], bold=True, fill=TOT_FILL)
-    else:
-        _num(ws, r, 2, data["total"]["closing"], bold=True, fill=TOT_FILL)
-    _autosize(ws, {1: 44, 2: 16, 3: 16, 4: 16})
+        _num(ws, r, col, data["total"].get("opening", 0), bold=True, fill=TOT_FILL); col += 1
+        _num(ws, r, col, data["total"].get("movement", 0), bold=True, fill=TOT_FILL); col += 1
+    _num(ws, r, col, data["total"]["closing"], bold=True, fill=TOT_FILL); col += 1
+    if has_comparative:
+        _num(ws, r, col, data["total"].get("comparative", 0), bold=True, fill=TOT_FILL)
+    _autosize(ws, {1: 44, 2: 16, 3: 16, 4: 16, 5: 20})
     return wb
 
 

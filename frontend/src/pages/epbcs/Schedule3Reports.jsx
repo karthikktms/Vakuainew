@@ -34,7 +34,12 @@ const MODES = [
   { key: "profit_loss", label: "Profit & Loss" },
   { key: "schedules", label: "Supporting Schedules" },
   { key: "mapping", label: "Account Mapping" },
+  { key: "ledgers", label: "Ledgers & Consolidation" },
 ];
+
+function tbLabel(t) {
+  return `${t.ledger_name} · ${t.tb_type === "opening_balance" ? `Opening Balance (${t.period})` : t.period}`;
+}
 
 export default function Schedule3Reports() {
   const [formatType, setFormatType] = useState("standard");
@@ -125,6 +130,9 @@ export default function Schedule3Reports() {
       {mode === "mapping" && (
         <MappingTab formatType={formatType} tbs={filteredTbs} />
       )}
+      {mode === "ledgers" && (
+        <LedgersConsolidationTab formatType={formatType} ledgers={ledgers} onLedgersChanged={loadTbs} />
+      )}
 
       {uploadOpen && (
         <UploadTbModal ledgers={ledgers} defaultLedgerId={entityId} onClose={() => setUploadOpen(false)}
@@ -135,7 +143,16 @@ export default function Schedule3Reports() {
 }
 
 // --------------------------------------------------------- Statement grid --
-function StatementGrid({ data, currency }) {
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function fmtAsOf(period) {
+  const m = /^(\d{4})-(\d{2})$/.exec(period || "");
+  if (!m) return period || "";
+  const y = +m[1], mo = +m[2];
+  const lastDay = new Date(y, mo, 0).getDate();
+  return `${lastDay}-${MONTH_NAMES[mo - 1]}-${y}`;
+}
+
+function StatementGrid({ data, currency, currentLabel }) {
   if (!data) return <p className="text-sm text-slate-400">Loading…</p>;
   return (
     <div className="rounded-sm border border-slate-200 bg-white shadow-sm overflow-auto max-h-[calc(100vh-320px)]" data-testid="s3-statement-grid">
@@ -143,34 +160,55 @@ function StatementGrid({ data, currency }) {
         <thead>
           <tr className="text-left text-[10px] tracking-[0.12em] uppercase text-slate-600 bg-[#F1F5F9]">
             <th className="py-2.5 px-3 sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200">Line</th>
-            <th className="py-2.5 px-3 text-right sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200 min-w-[140px]">
-              Amount {currency ? `(${currency})` : ""}
+            <th className="py-2.5 px-3 sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200 min-w-[180px]">Schedule</th>
+            <th className="py-2.5 px-3 text-right sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200 min-w-[150px]" data-testid="s3-col-current">
+              Current Period {currency ? `(${currency})` : ""}
+              {currentLabel && <div className="normal-case font-normal text-[9px] text-slate-500 mt-0.5">{currentLabel}</div>}
+            </th>
+            <th className="py-2.5 px-3 text-right sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200 min-w-[140px]" data-testid="s3-col-comparative">
+              Comparative<div className="normal-case font-normal text-[9px] text-slate-500 mt-0.5">Same period, prior year</div>
+            </th>
+            <th className="py-2.5 px-3 text-right sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200 min-w-[140px]" data-testid="s3-col-movement">
+              Movement<div className="normal-case font-normal text-[9px] text-slate-500 mt-0.5">vs. immediately preceding month</div>
             </th>
           </tr>
         </thead>
         <tbody>
           {data.sections.map((sec) => (
             <React.Fragment key={sec.key}>
-              <tr><td colSpan={2} className="pt-3 pb-1 px-3 text-[10px] tracking-[0.2em] uppercase font-bold text-[#0B1E3F]">{sec.label}</td></tr>
+              <tr><td colSpan={5} className="pt-3 pb-1 px-3 text-[10px] tracking-[0.2em] uppercase font-bold text-[#0B1E3F]">{sec.label}</td></tr>
               {sec.rows.map((r) => (
                 <tr key={r.key} className="border-b border-slate-100" data-testid={`s3-row-${r.key}`}>
                   <td className="py-1.5 px-3 pl-6">{r.label}</td>
+                  <td className="py-1.5 px-3 text-[11px] text-slate-500">{r.schedule_label || "—"}</td>
                   <td className={`py-1.5 px-3 text-right font-tabular-nums ${r.amount < 0 ? "text-red-600" : r.amount ? "" : "text-slate-300"}`}>
                     {fmt(r.amount)}
+                  </td>
+                  <td className="py-1.5 px-3 text-right font-tabular-nums text-slate-500" data-testid={`s3-comparative-${r.key}`}>
+                    {r.comparative == null ? "—" : fmt(r.comparative)}
+                  </td>
+                  <td className={`py-1.5 px-3 text-right font-tabular-nums ${r.movement < 0 ? "text-red-600" : "text-slate-500"}`} data-testid={`s3-movement-${r.key}`}>
+                    {r.movement == null ? "—" : fmt(r.movement)}
                   </td>
                 </tr>
               ))}
               <tr className="border-b border-slate-200 bg-slate-50 font-bold" data-testid={`s3-section-total-${sec.key}`}>
                 <td className="py-1.5 px-3">Total {sec.label}</td>
+                <td className="py-1.5 px-3" />
                 <td className="py-1.5 px-3 text-right font-tabular-nums">{fmt(sec.total)}</td>
+                <td className="py-1.5 px-3 text-right font-tabular-nums text-slate-600">{sec.comparative_total == null ? "—" : fmt(sec.comparative_total)}</td>
+                <td className="py-1.5 px-3 text-right font-tabular-nums text-slate-600">{sec.movement_total == null ? "—" : fmt(sec.movement_total)}</td>
               </tr>
             </React.Fragment>
           ))}
-          {data.grand_totals.map(([label, val], i) => (
-            <tr key={label} className={`font-bold ${i === data.grand_totals.length - 1 ? "border-t-2 border-[#0B1E3F] bg-[#C8A24B]/10" : "bg-[#0B1E3F]/5"}`}
+          {data.grand_totals.map((gt, i) => (
+            <tr key={gt.label} className={`font-bold ${i === data.grand_totals.length - 1 ? "border-t-2 border-[#0B1E3F] bg-[#C8A24B]/10" : "bg-[#0B1E3F]/5"}`}
               data-testid={`s3-grand-total-${i}`}>
-              <td className="py-2 px-3 text-[#0B1E3F]">{label}</td>
-              <td className="py-2 px-3 text-right text-[#0B1E3F] font-tabular-nums">{fmt(val)}</td>
+              <td className="py-2 px-3 text-[#0B1E3F]">{gt.label}</td>
+              <td className="py-2 px-3" />
+              <td className="py-2 px-3 text-right text-[#0B1E3F] font-tabular-nums">{fmt(gt.amount)}</td>
+              <td className="py-2 px-3 text-right text-[#0B1E3F] font-tabular-nums">{gt.comparative == null ? "—" : fmt(gt.comparative)}</td>
+              <td className="py-2 px-3 text-right text-[#0B1E3F] font-tabular-nums">{gt.movement == null ? "—" : fmt(gt.movement)}</td>
             </tr>
           ))}
         </tbody>
@@ -233,7 +271,7 @@ function BalanceSheetTab({ formatType, tbs, tbId, setTbId, ledgerName }) {
           <select value={tbId} onChange={(e) => setTbId(e.target.value)} data-testid="s3-bs-tb-select"
             className="text-[13px] font-semibold text-[#0B1E3F] bg-white border border-slate-200 rounded-sm px-2 py-1 min-w-[260px]">
             <option value="">Select a Trial Balance…</option>
-            {tbs.map((t) => <option key={t.id} value={t.id}>{t.ledger_name} · {t.period} ({t.currency})</option>)}
+            {tbs.map((t) => <option key={t.id} value={t.id}>{tbLabel(t)} ({t.currency})</option>)}
           </select>
         </label>
         {data && <BalancedBadge balanced={data.balanced} unmappedCount={data.unmapped_accounts.length} />}
@@ -246,7 +284,7 @@ function BalanceSheetTab({ formatType, tbs, tbId, setTbId, ledgerName }) {
       </div>
       {!tbId && <p className="text-sm text-slate-400">Select a Trial Balance to generate the Balance Sheet, or upload one above.</p>}
       {error && <p className="text-sm text-red-600" data-testid="s3-bs-error">{error}</p>}
-      {tbId && <StatementGrid data={data} currency={tb?.currency} />}
+      {tbId && <StatementGrid data={data} currency={tb?.currency} currentLabel={tb ? `As on ${fmtAsOf(tb.period)}` : ""} />}
     </div>
   );
 }
@@ -292,7 +330,7 @@ function ProfitLossTab({ formatType, tbs, tbIds, setTbIds }) {
               className={`cursor-pointer text-[11px] font-semibold px-2.5 py-1.5 rounded-sm border transition-colors ${
                 tbIds.includes(t.id) ? "bg-[#0B1E3F] text-white border-[#0B1E3F]" : "bg-white text-slate-600 border-slate-200 hover:border-slate-400"}`}>
               <input type="checkbox" className="hidden" checked={tbIds.includes(t.id)} onChange={() => toggle(t.id)} />
-              {t.ledger_name} · {t.period}
+              {tbLabel(t)}
             </label>
           ))}
           {!tbs.length && <p className="text-xs text-slate-400">No Trial Balances yet — upload one above.</p>}
@@ -308,7 +346,14 @@ function ProfitLossTab({ formatType, tbs, tbIds, setTbIds }) {
         )}
       </div>
       {error && <p className="text-sm text-red-600" data-testid="s3-pl-error">{error}</p>}
-      {tbIds.length > 0 && <StatementGrid data={data} currency={tbs.find((t) => t.id === tbIds[0])?.currency} />}
+      {tbIds.length > 0 && (
+        <StatementGrid data={data} currency={tbs.find((t) => t.id === tbIds[0])?.currency}
+          currentLabel={(() => {
+            const selected = tbs.filter((t) => tbIds.includes(t.id)).sort((a, b) => a.period.localeCompare(b.period));
+            if (!selected.length) return "";
+            return selected.length === 1 ? `For ${selected[0].period}` : `For ${selected[0].period} to ${selected[selected.length - 1].period}`;
+          })()} />
+      )}
     </div>
   );
 }
@@ -383,7 +428,7 @@ function SchedulesTab({ formatType, tbs }) {
           <select value={closingTbId} onChange={(e) => setClosingTbId(e.target.value)} data-testid="s3-schedule-closing-tb-select"
             className="text-[13px] font-semibold text-[#0B1E3F] bg-white border border-slate-200 rounded-sm px-2 py-1 min-w-[220px]">
             <option value="">Select…</option>
-            {tbs.map((t) => <option key={t.id} value={t.id}>{t.ledger_name} · {t.period}</option>)}
+            {tbs.map((t) => <option key={t.id} value={t.id}>{tbLabel(t)}</option>)}
           </select>
         </label>
         <label className="inline-flex items-center gap-2 text-[11px] font-semibold text-slate-600 pb-1.5 cursor-pointer">
@@ -396,7 +441,7 @@ function SchedulesTab({ formatType, tbs }) {
             <select value={openingTbId} onChange={(e) => setOpeningTbId(e.target.value)} data-testid="s3-schedule-opening-tb-select"
               className="text-[13px] font-semibold text-[#0B1E3F] bg-white border border-slate-200 rounded-sm px-2 py-1 min-w-[220px]">
               <option value="">Select…</option>
-              {tbs.map((t) => <option key={t.id} value={t.id}>{t.ledger_name} · {t.period}</option>)}
+              {tbs.map((t) => <option key={t.id} value={t.id}>{tbLabel(t)}</option>)}
             </select>
           </label>
         )}
@@ -419,6 +464,9 @@ function SchedulesTab({ formatType, tbs }) {
                 {data.has_movement && <th className="py-2.5 px-3 text-right sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200">Opening</th>}
                 {data.has_movement && <th className="py-2.5 px-3 text-right sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200">Movement</th>}
                 <th className="py-2.5 px-3 text-right sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200">Closing</th>
+                <th className="py-2.5 px-3 text-right sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200" data-testid="s3-schedule-col-comparative">
+                  Comparative<div className="normal-case font-normal text-[9px] text-slate-500 mt-0.5">Prior year</div>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -428,6 +476,7 @@ function SchedulesTab({ formatType, tbs }) {
                   {data.has_movement && <td className="py-1.5 px-3 text-right font-tabular-nums">{fmt(r.opening)}</td>}
                   {data.has_movement && <td className="py-1.5 px-3 text-right font-tabular-nums">{fmt(r.movement)}</td>}
                   <td className="py-1.5 px-3 text-right font-tabular-nums">{fmt(r.closing)}</td>
+                  <td className="py-1.5 px-3 text-right font-tabular-nums text-slate-500">{data.has_comparative ? fmt(r.comparative) : "—"}</td>
                 </tr>
               ))}
               <tr className="font-bold bg-slate-50 border-t border-slate-200" data-testid="s3-schedule-total">
@@ -435,6 +484,7 @@ function SchedulesTab({ formatType, tbs }) {
                 {data.has_movement && <td className="py-2 px-3 text-right font-tabular-nums">{fmt(data.total.opening)}</td>}
                 {data.has_movement && <td className="py-2 px-3 text-right font-tabular-nums">{fmt(data.total.movement)}</td>}
                 <td className="py-2 px-3 text-right font-tabular-nums">{fmt(data.total.closing)}</td>
+                <td className="py-2 px-3 text-right font-tabular-nums">{data.has_comparative ? fmt(data.total.comparative) : "—"}</td>
               </tr>
             </tbody>
           </table>
@@ -591,7 +641,7 @@ function MappingTab({ formatType, tbs }) {
           <select value={tbForUnmapped} onChange={(e) => setTbForUnmapped(e.target.value)} data-testid="s3-unmapped-tb-select"
             className="text-[12px] border border-slate-200 rounded-sm px-2 py-1">
             <option value="">Select a Trial Balance…</option>
-            {tbs.map((t) => <option key={t.id} value={t.id}>{t.ledger_name} · {t.period}</option>)}
+            {tbs.map((t) => <option key={t.id} value={t.id}>{tbLabel(t)}</option>)}
           </select>
         </div>
         {unmapped && (
@@ -634,12 +684,185 @@ function MappingTab({ formatType, tbs }) {
   );
 }
 
+// ------------------------------------------- Ledgers & Consolidation
+function LedgersConsolidationTab({ formatType, ledgers, onLedgersChanged }) {
+  const [name, setName] = useState("");
+  const [currency, setCurrency] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState(null);
+
+  const [selected, setSelected] = useState([]);
+  const [period, setPeriod] = useState("");
+  const [periodsRaw, setPeriodsRaw] = useState("");
+  const [targetCurrency, setTargetCurrency] = useState("");
+  const [fxRates, setFxRates] = useState({});
+  const [data, setData] = useState(null);
+  const [statement, setStatement] = useState("balance_sheet");
+  const [busy, setBusy] = useState(false);
+  const [runError, setRunError] = useState(null);
+
+  const selectedLedgers = ledgers.filter((l) => selected.includes(l.id));
+  const currenciesNeeded = Array.from(new Set(selectedLedgers.map((l) => l.currency))).filter((c) => c !== targetCurrency);
+
+  const toggle = (id) => setSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+
+  const createLedger = async () => {
+    if (!name.trim() || !currency.trim()) { setCreateError("Name and currency are required"); return; }
+    setCreating(true); setCreateError(null);
+    try {
+      await api.post("/epm/ledgers", { name: name.trim(), currency: currency.trim().toUpperCase(), source: "manual" });
+      setName(""); setCurrency("");
+      onLedgersChanged();
+    } catch (e) { setCreateError(e?.response?.data?.detail || e.message); }
+    finally { setCreating(false); }
+  };
+
+  const run = async () => {
+    setRunError(null); setData(null);
+    if (selected.length < 2) { setRunError("Select at least 2 ledgers to consolidate"); return; }
+    if (!targetCurrency) { setRunError("Pick a target currency"); return; }
+    for (const c of currenciesNeeded) {
+      if (!fxRates[c] || Number(fxRates[c]) <= 0) { setRunError(`Enter an FX rate for ${c} → ${targetCurrency}`); return; }
+    }
+    setBusy(true);
+    try {
+      if (statement === "balance_sheet") {
+        if (!period.trim()) { setRunError("Enter a period (YYYY-MM)"); setBusy(false); return; }
+        const r = await api.post("/epbcs/fin-reports/consolidated-balance-sheet", {
+          ledger_ids: selected, period: period.trim(), format_type: formatType,
+          target_currency: targetCurrency, fx_rates: fxRates,
+        });
+        setData(r.data);
+      } else {
+        const periods = periodsRaw.split(",").map((p) => p.trim()).filter(Boolean);
+        if (!periods.length) { setRunError("Enter one or more periods (comma-separated, YYYY-MM)"); setBusy(false); return; }
+        const r = await api.post("/epbcs/fin-reports/consolidated-profit-loss", {
+          ledger_ids: selected, periods, format_type: formatType,
+          target_currency: targetCurrency, fx_rates: fxRates,
+        });
+        setData(r.data);
+      }
+    } catch (e) { setRunError(e?.response?.data?.detail || e.message); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <div className="space-y-4" data-testid="s3-ledgers-tab">
+      <div className="bg-white border border-slate-200 rounded-sm shadow-sm p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-[11px] uppercase font-bold tracking-[0.15em] text-slate-500">Ledgers</h3>
+          <a href="/epm" target="_blank" rel="noreferrer" data-testid="s3-open-epm-ledgers-link"
+            className="text-[11px] font-semibold text-[#0B1E3F] underline underline-offset-2">
+            Manage full chart of accounts / advanced setup in EPM →
+          </a>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {ledgers.map((l) => (
+            <span key={l.id} data-testid={`s3-ledger-chip-${l.id}`}
+              className="text-[11px] font-semibold px-2.5 py-1 rounded-sm border border-slate-200 bg-slate-50 text-slate-600">
+              {l.name} ({l.currency})
+            </span>
+          ))}
+          {!ledgers.length && <p className="text-xs text-slate-400">No ledgers yet — create one below.</p>}
+        </div>
+        <div className="flex flex-wrap items-end gap-3 pt-2 border-t border-slate-100">
+          <label className="flex flex-col">
+            <span className="text-[9px] uppercase font-bold tracking-[0.15em] text-slate-500 mb-0.5">New Ledger Name</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Mashreq MGN Qatar Branch"
+              data-testid="s3-new-ledger-name-input" className="border border-slate-200 rounded-sm px-2 py-1.5 text-[12px] min-w-[220px]" />
+          </label>
+          <label className="flex flex-col">
+            <span className="text-[9px] uppercase font-bold tracking-[0.15em] text-slate-500 mb-0.5">Currency</span>
+            <input value={currency} onChange={(e) => setCurrency(e.target.value)} placeholder="INR"
+              data-testid="s3-new-ledger-currency-input" className="border border-slate-200 rounded-sm px-2 py-1.5 text-[12px] w-24" />
+          </label>
+          <button onClick={createLedger} disabled={creating} data-testid="s3-new-ledger-create-button"
+            className="bg-[#0B1E3F] text-white px-4 py-1.5 text-[12px] font-bold uppercase tracking-wider rounded-sm disabled:opacity-50">
+            {creating ? "Creating…" : "Create Ledger"}
+          </button>
+        </div>
+        {createError && <p className="text-[12px] text-red-600 font-semibold" data-testid="s3-new-ledger-error">{createError}</p>}
+      </div>
+
+      <div className="bg-white border border-slate-200 rounded-sm shadow-sm p-4 space-y-3">
+        <h3 className="text-[11px] uppercase font-bold tracking-[0.15em] text-slate-500">
+          Consolidated View — combine two or more ledgers into one statement
+        </h3>
+        <div>
+          <span className="text-[9px] uppercase font-bold tracking-[0.15em] text-slate-500 mb-1 block">Select ledgers to consolidate</span>
+          <div className="flex flex-wrap gap-2">
+            {ledgers.map((l) => (
+              <label key={l.id} data-testid={`s3-consolidate-ledger-${l.id}`}
+                className={`cursor-pointer text-[11px] font-semibold px-2.5 py-1.5 rounded-sm border transition-colors ${
+                  selected.includes(l.id) ? "bg-[#0B1E3F] text-white border-[#0B1E3F]" : "bg-white text-slate-600 border-slate-200 hover:border-slate-400"}`}>
+                <input type="checkbox" className="hidden" checked={selected.includes(l.id)} onChange={() => toggle(l.id)} />
+                {l.name} ({l.currency})
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
+            <input type="radio" checked={statement === "balance_sheet"} onChange={() => setStatement("balance_sheet")} data-testid="s3-consolidate-statement-bs" /> Balance Sheet
+          </label>
+          <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600">
+            <input type="radio" checked={statement === "profit_loss"} onChange={() => setStatement("profit_loss")} data-testid="s3-consolidate-statement-pl" /> Profit &amp; Loss
+          </label>
+          {statement === "balance_sheet" ? (
+            <label className="flex flex-col">
+              <span className="text-[9px] uppercase font-bold tracking-[0.15em] text-slate-500 mb-0.5">Period (YYYY-MM)</span>
+              <input value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="2026-09"
+                data-testid="s3-consolidate-period-input" className="border border-slate-200 rounded-sm px-2 py-1.5 text-[12px] w-32" />
+            </label>
+          ) : (
+            <label className="flex flex-col">
+              <span className="text-[9px] uppercase font-bold tracking-[0.15em] text-slate-500 mb-0.5">Period(s), comma-separated</span>
+              <input value={periodsRaw} onChange={(e) => setPeriodsRaw(e.target.value)} placeholder="2026-04, 2026-05"
+                data-testid="s3-consolidate-periods-input" className="border border-slate-200 rounded-sm px-2 py-1.5 text-[12px] w-56" />
+            </label>
+          )}
+          <label className="flex flex-col">
+            <span className="text-[9px] uppercase font-bold tracking-[0.15em] text-slate-500 mb-0.5">Target Currency</span>
+            <input value={targetCurrency} onChange={(e) => setTargetCurrency(e.target.value.toUpperCase())} placeholder="INR"
+              data-testid="s3-consolidate-target-currency-input" className="border border-slate-200 rounded-sm px-2 py-1.5 text-[12px] w-24" />
+          </label>
+          {currenciesNeeded.map((c) => (
+            <label key={c} className="flex flex-col">
+              <span className="text-[9px] uppercase font-bold tracking-[0.15em] text-slate-500 mb-0.5">FX: {c} → {targetCurrency}</span>
+              <input type="number" step="any" value={fxRates[c] || ""} onChange={(e) => setFxRates({ ...fxRates, [c]: e.target.value })}
+                data-testid={`s3-consolidate-fx-${c}`} placeholder="e.g. 22.5" className="border border-slate-200 rounded-sm px-2 py-1.5 text-[12px] w-28" />
+            </label>
+          ))}
+          <button onClick={run} disabled={busy} data-testid="s3-consolidate-run-button"
+            className="bg-[#C8A24B] text-[#0B1E3F] px-4 py-1.5 text-[12px] font-bold uppercase tracking-wider rounded-sm disabled:opacity-50">
+            {busy ? "Generating…" : "Generate Consolidated View"}
+          </button>
+        </div>
+        {runError && <p className="text-[12px] text-red-600 font-semibold" data-testid="s3-consolidate-error">{runError}</p>}
+        {data?.legs && (
+          <div className="text-[11px] text-slate-500 flex flex-wrap gap-x-4 gap-y-1" data-testid="s3-consolidate-legs">
+            {data.legs.map((l, i) => (
+              <span key={i}>
+                {l.ledger_name} ({l.currency}, rate {l.rate}) — {l.period}: {l.found ? "included" : "no Trial Balance for this period, skipped"}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {data && <StatementGrid data={data} currency={targetCurrency} currentLabel={statement === "balance_sheet" ? `As on ${fmtAsOf(period)} · Consolidated` : "Consolidated"} />}
+    </div>
+  );
+}
+
+
 // --------------------------------------------------------- Upload TB modal
 function UploadTbModal({ ledgers, defaultLedgerId, onClose, onDone }) {
   const [ledgerId, setLedgerId] = useState(defaultLedgerId || ledgers[0]?.id || "");
   const [period, setPeriod] = useState("");
   const [currency, setCurrency] = useState("");
   const [file, setFile] = useState(null);
+  const [isOpeningBalance, setIsOpeningBalance] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -658,6 +881,7 @@ function UploadTbModal({ ledgers, defaultLedgerId, onClose, onDone }) {
     fd.append("ledger_id", ledgerId);
     fd.append("period", period);
     fd.append("currency", currency);
+    fd.append("tb_type", isOpeningBalance ? "opening_balance" : "period");
     try {
       await api.post("/epbcs/fin-reports/tb-quick-upload", fd, { headers: { "Content-Type": "multipart/form-data" } });
       onDone();
@@ -697,6 +921,14 @@ function UploadTbModal({ ledgers, defaultLedgerId, onClose, onDone }) {
         <label className="flex flex-col">
           <span className="text-[9px] uppercase font-bold tracking-[0.15em] text-slate-500 mb-0.5">File</span>
           <input type="file" accept=".csv,.xlsx" onChange={(e) => setFile(e.target.files[0])} data-testid="s3-upload-file-input" className="text-[12px]" />
+        </label>
+        <label className="inline-flex items-start gap-2 text-[11px] text-slate-600 cursor-pointer bg-slate-50 border border-slate-200 rounded-sm p-2">
+          <input type="checkbox" checked={isOpeningBalance} onChange={(e) => setIsOpeningBalance(e.target.checked)}
+            data-testid="s3-upload-opening-balance-checkbox" className="mt-0.5" />
+          <span>
+            <span className="font-semibold text-slate-700">This is a one-time Opening Balance</span>
+            <br />Use this only for the very first period of this ledger. Every month after it, keep uploading a normal closing Trial Balance exactly as usual.
+          </span>
         </label>
         {error && <p className="text-[12px] text-red-600 font-semibold" data-testid="s3-upload-error">{error}</p>}
         <div className="flex justify-end gap-2 pt-2">

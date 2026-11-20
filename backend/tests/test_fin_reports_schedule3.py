@@ -155,7 +155,7 @@ def test_full_mapping_bs_math_and_exclusion(h, state):
     rows = {r["key"]: r["amount"] for s in d["sections"] for r in s["rows"]}
     assert rows["share_capital"] == 100000 and rows["trade_payables"] == 30000
     assert rows["cash_and_bank"] == 80000 and rows["trade_receivables"] == 40000
-    gt = dict(d["grand_totals"])
+    gt = {g["label"]: g["amount"] for g in d["grand_totals"]}
     assert gt["Total Equity and Liabilities"] == 130000 and gt["Total Assets"] == 120000
     assert d["balanced"] is False
     assert all(s["key"] != "unmapped" for s in d["sections"])
@@ -165,7 +165,7 @@ def test_pl_math_and_exclusion(h, state):
     d = requests.post(f"{BASE}/epbcs/fin-reports/profit-loss", headers=h,
                       json={"tb_ids": state["tb_ids"][:1], "format_type": "standard"}).json()
     assert d["unmapped_accounts"] == []
-    gt = dict(d["grand_totals"])
+    gt = {g["label"]: g["amount"] for g in d["grand_totals"]}
     assert gt["Total Income"] == 50000 and gt["Total Expenses"] == 60000 and gt["Net Profit / (Loss)"] == -10000
 
 
@@ -178,7 +178,7 @@ def test_pl_multi_period_sum(h, state):
     d = requests.post(f"{BASE}/epbcs/fin-reports/profit-loss", headers=h,
                       json={"tb_ids": state["tb_ids"][:2] if len(state["tb_ids"]) >= 2 else state["tb_ids"],
                             "format_type": "standard"}).json()
-    gt = dict(d["grand_totals"])
+    gt = {g["label"]: g["amount"] for g in d["grand_totals"]}
     assert gt["Total Income"] == 100000 and gt["Net Profit / (Loss)"] == -20000
 
 
@@ -199,12 +199,12 @@ def test_banking_format_separate_mapping(h, state):
     _save_map(h, state, "TST9007", "operating_expenses", "banking")
     d = requests.post(f"{BASE}/epbcs/fin-reports/balance-sheet", headers=h,
                       json={"tb_id": tb, "format_type": "banking"}).json()
-    gt = dict(d["grand_totals"])
+    gt = {g["label"]: g["amount"] for g in d["grand_totals"]}
     assert d["unmapped_accounts"] == []
     assert gt["Total Capital and Liabilities"] == 130000 and gt["Total Assets"] == 120000
     p = requests.post(f"{BASE}/epbcs/fin-reports/profit-loss", headers=h,
                       json={"tb_ids": [tb], "format_type": "banking"}).json()
-    gtp = dict(p["grand_totals"])
+    gtp = {g["label"]: g["amount"] for g in p["grand_totals"]}
     assert gtp["Total Income"] == 50000 and gtp["Total Expenditure"] == 60000
 
 

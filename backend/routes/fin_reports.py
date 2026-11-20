@@ -22,6 +22,7 @@ the exact same logic as the REST endpoints — no duplicated business rules.
 """
 import io
 import csv
+import re
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Body, Depends, File, Form as _Form, HTTPException, UploadFile
@@ -31,6 +32,7 @@ from openpyxl.styles import Font, PatternFill
 
 from fin_reports_catalog import (
     SCHEDULE3_CATALOG, SUPPORTING_SCHEDULES, get_statement_catalog, line_index, schedule_line_keys,
+    line_schedule_label,
 )
 from epbcs_excel import wb_schedule3, wb_schedule_detail
 
@@ -42,6 +44,41 @@ def _tid(user: dict) -> str:
 
 def _iso_now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+_PERIOD_RE = re.compile(r"^(\d{4})-(\d{2})$")
+
+
+def _shift_period(period: str, months: int):
+    """'2026-09' shifted by `months` (may be negative) -> 'YYYY-MM', or
+    None if `period` isn't in the standard YYYY-MM shape (e.g. a one-off
+    test/legacy period label) — callers then simply skip Comparative/Movement
+    instead of crashing."""
+    m = _PERIOD_RE.match(period or "")
+    if not m:
+        return None
+    y, mo = int(m.group(1)), int(m.group(2))
+    idx = y * 12 + (mo - 1) + months
+    ny, nm = divmod(idx, 12)
+    return f"{ny:04d}-{nm + 1:02d}"
+
+
+def _prior_year_period(period: str):
+    return _shift_period(period, -12)
+
+
+def _prior_month_period(period: str):
+    return _shift_period(period, -1)
+
+
+async def _find_sibling_tb(db, tid: str, ledger_id: str, period):
+    """Looks up the Trial Balance for the same ledger at a different period
+    (used to auto-resolve the Comparative/Movement columns — no manual
+    picker needed)."""
+    if not period:
+        return None
+    return await db.epm_trial_balances.find_one(
+        {"tenant_id": tid, "ledger_id": ledger_id, "period": period}, {"_id": 0})
 
 
 def _wb_response(wb: Workbook, filename: str) -> StreamingResponse:
@@ -94,17 +131,8 @@ async def tb_account_sums(db, tid: str, tb_ids: list) -> dict:
     return sums
 
 
-async def build_statement(db, tid: str, format_type: str, statement: str, tb_ids: list) -> dict:
-    sections_catalog = get_statement_catalog(format_type, statement)
-    if not sections_catalog:
-        raise HTTPException(400, "Unknown format_type/statement combination")
-    sums = await tb_account_sums(db, tid, tb_ids)
-    mapping_rows = await db.fin_schedule3_mapping.find(
-        {"tenant_id": tid, "format_type": format_type}, {"_id": 0}).to_list(5000)
-    acct_to_line = {m["account_code"]: m["line_key"] for m in mapping_rows}
-    idx = line_index(format_type, statement)
-
-    # line_key -> running amount
+def _compute_amounts(sums: dict, acct_to_line: dict, idx: dict):
+    """Pure aggregation: {account: {debit,credit}} -> ({line_key: amount}, unmapped_total, unmapped_accounts)."""
     line_amounts = {lk: 0.0 for lk in idx}
     unmapped_total = 0.0
     unmapped_accounts = []
@@ -125,49 +153,123 @@ async def build_statement(db, tid: str, format_type: str, statement: str, tb_ids
         info = idx[line_key]
         amount = (s["debit"] - s["credit"]) if info["side"] == "debit" else (s["credit"] - s["debit"])
         line_amounts[line_key] += amount
+    return line_amounts, round(unmapped_total, 2), unmapped_accounts
 
+
+async def build_statement(db, tid: str, format_type: str, statement: str, tb_ids: list = None, *,
+                           compare_tb_ids: list = None, movement_tb_ids: list = None,
+                           sums_override: dict = None) -> dict:
+    """Builds one face statement (Balance Sheet or P&L).
+
+    ``tb_ids`` is the normal "current period" source. ``compare_tb_ids`` /
+    ``movement_tb_ids`` are optional sibling-period TB sets (same ledger,
+    auto-resolved by the caller) used to populate the "Comparative" (same
+    period last year) and "Movement" (vs immediately preceding month)
+    columns — when omitted, those columns are simply absent (``None``) so
+    existing callers (the Planning AI tools) are unaffected.
+    ``sums_override`` lets a consolidated, multi-ledger view feed in an
+    already-aggregated {account: {debit,credit}} dict instead of tb_ids.
+    """
+    sections_catalog = get_statement_catalog(format_type, statement)
+    if not sections_catalog:
+        raise HTTPException(400, "Unknown format_type/statement combination")
+    idx = line_index(format_type, statement)
+    mapping_rows = await db.fin_schedule3_mapping.find(
+        {"tenant_id": tid, "format_type": format_type}, {"_id": 0}).to_list(5000)
+    acct_to_line = {m["account_code"]: m["line_key"] for m in mapping_rows}
+
+    sums = sums_override if sums_override is not None else await tb_account_sums(db, tid, tb_ids or [])
+    line_amounts, unmapped_total, unmapped_accounts = _compute_amounts(sums, acct_to_line, idx)
+
+    comparative_amounts = comparative_unmapped = None
+    if compare_tb_ids:
+        c_sums = await tb_account_sums(db, tid, compare_tb_ids)
+        comparative_amounts, comparative_unmapped, _ = _compute_amounts(c_sums, acct_to_line, idx)
+
+    movement_amounts = movement_unmapped = None
+    if movement_tb_ids:
+        m_sums = await tb_account_sums(db, tid, movement_tb_ids)
+        movement_amounts, movement_unmapped, _ = _compute_amounts(m_sums, acct_to_line, idx)
+
+    sched_labels = line_schedule_label(format_type)
     sections_out = []
-    group_totals: dict = {}
+    group_totals, comparative_group_totals, movement_group_totals = {}, {}, {}
     for sec in sections_catalog:
-        rows = [{"key": ln["key"], "label": ln["label"], "amount": round(line_amounts.get(ln["key"], 0.0), 2)}
-                for ln in sec["lines"]]
+        rows = []
+        for ln in sec["lines"]:
+            amt = round(line_amounts.get(ln["key"], 0.0), 2)
+            row = {"key": ln["key"], "label": ln["label"], "schedule_label": sched_labels.get(ln["key"], ""),
+                   "amount": amt,
+                   "comparative": round(comparative_amounts[ln["key"]], 2) if comparative_amounts is not None else None,
+                   "movement": round(amt - movement_amounts[ln["key"]], 2) if movement_amounts is not None else None}
+            rows.append(row)
         total = round(sum(r["amount"] for r in rows), 2)
-        sections_out.append({"key": sec["key"], "label": sec["label"], "group": sec["group"],
-                              "rows": rows, "total": total})
+        sec_out = {"key": sec["key"], "label": sec["label"], "group": sec["group"], "rows": rows, "total": total,
+                   "comparative_total": round(sum(r["comparative"] for r in rows), 2) if comparative_amounts is not None else None,
+                   "movement_total": round(sum(r["movement"] for r in rows), 2) if movement_amounts is not None else None}
+        sections_out.append(sec_out)
         group_totals[sec["group"]] = group_totals.get(sec["group"], 0.0) + total
+        if comparative_amounts is not None:
+            comparative_group_totals[sec["group"]] = comparative_group_totals.get(sec["group"], 0.0) + sec_out["comparative_total"]
+        if movement_amounts is not None:
+            movement_group_totals[sec["group"]] = movement_group_totals.get(sec["group"], 0.0) + sec_out["movement_total"]
 
     if unmapped_accounts:
-        unmapped_total = round(unmapped_total, 2)
         group_totals["unmapped"] = unmapped_total
+        urow = {"key": "unmapped", "label": f"{len(unmapped_accounts)} account(s) without a Schedule III mapping",
+                "amount": unmapped_total,
+                "comparative": comparative_unmapped if comparative_amounts is not None else None,
+                "movement": round(unmapped_total - movement_unmapped, 2) if movement_amounts is not None else None}
         sections_out.append({"key": "unmapped", "label": "Unmapped Accounts", "group": "unmapped",
-                              "rows": [{"key": "unmapped", "label": f"{len(unmapped_accounts)} account(s) without a Schedule III mapping",
-                                         "amount": unmapped_total}],
-                              "total": unmapped_total})
+                              "rows": [urow], "total": unmapped_total,
+                              "comparative_total": urow["comparative"], "movement_total": urow["movement"]})
+        if comparative_amounts is not None:
+            comparative_group_totals["unmapped"] = comparative_unmapped
+        if movement_amounts is not None:
+            movement_group_totals["unmapped"] = round(unmapped_total - movement_unmapped, 2)
 
     liabilities_labels = {"standard": "Total Equity and Liabilities", "banking": "Total Capital and Liabilities",
                            "ind_as": "Total Liabilities"}
     expenses_labels = {"standard": "Total Expenses", "banking": "Total Expenditure", "ind_as": "Total Expenses"}
+
+    def _grand(fn):
+        comp = round(fn(comparative_group_totals), 2) if comparative_amounts is not None else None
+        mov = round(fn(group_totals) - fn(movement_group_totals), 2) if movement_amounts is not None else None
+        return comp, mov
+
     if statement == "balance_sheet":
         left = round(group_totals.get("liabilities", 0.0) + group_totals.get("unmapped", 0.0), 2)
         right = round(group_totals.get("assets", 0.0), 2)
-        grand_totals = [[liabilities_labels.get(format_type, "Total Liabilities"), left],
-                        ["Total Assets", right]]
+        left_c, left_m = _grand(lambda g: g.get("liabilities", 0.0) + g.get("unmapped", 0.0))
+        right_c, right_m = _grand(lambda g: g.get("assets", 0.0))
+        grand_totals = [
+            {"label": liabilities_labels.get(format_type, "Total Liabilities"), "amount": left, "comparative": left_c, "movement": left_m},
+            {"label": "Total Assets", "amount": right, "comparative": right_c, "movement": right_m},
+        ]
         balanced = abs(left - right) < 0.5
     else:
         income = round(group_totals.get("income", 0.0), 2)
         expenses = round(group_totals.get("expenses", 0.0) + group_totals.get("unmapped", 0.0), 2)
         net = round(income - expenses, 2)
-        grand_totals = [["Total Income", income], [expenses_labels.get(format_type, "Total Expenses"), expenses],
-                        ["Net Profit / (Loss)", net]]
+        income_c, income_m = _grand(lambda g: g.get("income", 0.0))
+        expenses_c, expenses_m = _grand(lambda g: g.get("expenses", 0.0) + g.get("unmapped", 0.0))
+        net_c = round(income_c - expenses_c, 2) if comparative_amounts is not None else None
+        net_m = round(income_m - expenses_m, 2) if movement_amounts is not None else None
+        grand_totals = [
+            {"label": "Total Income", "amount": income, "comparative": income_c, "movement": income_m},
+            {"label": expenses_labels.get(format_type, "Total Expenses"), "amount": expenses, "comparative": expenses_c, "movement": expenses_m},
+            {"label": "Net Profit / (Loss)", "amount": net, "comparative": net_c, "movement": net_m},
+        ]
         balanced = True
 
     return {"format_type": format_type, "statement": statement, "sections": sections_out,
             "grand_totals": grand_totals, "balanced": balanced,
+            "has_comparative": comparative_amounts is not None, "has_movement": movement_amounts is not None,
             "unmapped_accounts": unmapped_accounts}
 
 
 async def build_schedule_detail(db, tid: str, schedule_key: str, format_type: str,
-                                 closing_tb_id: str, opening_tb_id: str = "") -> dict:
+                                 closing_tb_id: str, opening_tb_id: str = "", comparative_tb_id: str = "") -> dict:
     line_keys = schedule_line_keys(schedule_key, format_type)
     if not line_keys:
         raise HTTPException(400, f"Unknown schedule '{schedule_key}' for format '{format_type}'")
@@ -180,10 +282,11 @@ async def build_schedule_detail(db, tid: str, schedule_key: str, format_type: st
         {"_id": 0}).to_list(5000)
     if not mapping_rows:
         return {"schedule_key": schedule_key, "label": sch_label, "has_movement": bool(opening_tb_id),
-                "rows": [], "total": {"closing": 0.0}}
+                "has_comparative": bool(comparative_tb_id), "rows": [], "total": {"closing": 0.0}}
 
     closing_sums = await tb_account_sums(db, tid, [closing_tb_id])
     opening_sums = await tb_account_sums(db, tid, [opening_tb_id]) if opening_tb_id else {}
+    comparative_sums = await tb_account_sums(db, tid, [comparative_tb_id]) if comparative_tb_id else {}
 
     def amount(sums, code, side):
         s = sums.get(code)
@@ -196,13 +299,15 @@ async def build_schedule_detail(db, tid: str, schedule_key: str, format_type: st
     for m in mapping_rows:
         side = idx[m["line_key"]]["side"]
         key = m.get("sub_category") or f"{m['account_code']} — {m['account_name'] or m['account_code']}"
-        g = groups.setdefault(key, {"key": key, "label": key, "closing": 0.0, "opening": 0.0})
+        g = groups.setdefault(key, {"key": key, "label": key, "closing": 0.0, "opening": 0.0, "comparative": 0.0})
         g["closing"] += amount(closing_sums, m["account_code"], side)
         if opening_tb_id:
             g["opening"] += amount(opening_sums, m["account_code"], side)
+        if comparative_tb_id:
+            g["comparative"] += amount(comparative_sums, m["account_code"], side)
 
     rows = []
-    total_closing, total_opening = 0.0, 0.0
+    total_closing, total_opening, total_comparative = 0.0, 0.0, 0.0
     for g in sorted(groups.values(), key=lambda x: x["label"]):
         row = {"key": g["key"], "label": g["label"], "closing": round(g["closing"], 2)}
         total_closing += g["closing"]
@@ -210,15 +315,20 @@ async def build_schedule_detail(db, tid: str, schedule_key: str, format_type: st
             row["opening"] = round(g["opening"], 2)
             row["movement"] = round(g["closing"] - g["opening"], 2)
             total_opening += g["opening"]
+        if comparative_tb_id:
+            row["comparative"] = round(g["comparative"], 2)
+            total_comparative += g["comparative"]
         rows.append(row)
 
     total = {"closing": round(total_closing, 2)}
     if opening_tb_id:
         total["opening"] = round(total_opening, 2)
         total["movement"] = round(total_closing - total_opening, 2)
+    if comparative_tb_id:
+        total["comparative"] = round(total_comparative, 2)
 
     return {"schedule_key": schedule_key, "label": sch_label, "has_movement": bool(opening_tb_id),
-            "rows": rows, "total": total}
+            "has_comparative": bool(comparative_tb_id), "rows": rows, "total": total}
 
 
 async def upsert_mapping_row(db, tid: str, user_email: str, new_id, *, format_type: str, account_code: str,
@@ -387,8 +497,18 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         tb = await db.epm_trial_balances.find_one({"id": tb_id, "tenant_id": tid}, {"_id": 0})
         if not tb:
             raise HTTPException(404, "Trial balance not found")
-        data = await build_statement(db, tid, format_type, "balance_sheet", [tb_id])
+        # Auto-resolve Comparative (same period, prior year) and Movement
+        # (immediately preceding month) from the same ledger — no manual
+        # picker, just whatever Trial Balances already exist for it.
+        comparative_tb = await _find_sibling_tb(db, tid, tb["ledger_id"], _prior_year_period(tb["period"]))
+        movement_tb = await _find_sibling_tb(db, tid, tb["ledger_id"], _prior_month_period(tb["period"]))
+        data = await build_statement(
+            db, tid, format_type, "balance_sheet", [tb_id],
+            compare_tb_ids=[comparative_tb["id"]] if comparative_tb else None,
+            movement_tb_ids=[movement_tb["id"]] if movement_tb else None)
         data["tb"] = tb
+        data["comparative_tb"] = comparative_tb
+        data["movement_tb"] = movement_tb
         return data
 
     @api.post("/epbcs/fin-reports/profit-loss")
@@ -403,7 +523,18 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             {"id": {"$in": tb_ids}, "tenant_id": tid}, {"_id": 0}).sort("period", 1).to_list(500)
         if not tbs:
             raise HTTPException(404, "No matching trial balances found")
-        data = await build_statement(db, tid, format_type, "profit_loss", [t["id"] for t in tbs])
+        # Comparative/Movement only make sense when every selected period has
+        # a same-ledger sibling TB a year back / a month back — if even one
+        # period is missing its sibling, we show "—" rather than a partial,
+        # misleading comparison.
+        ledger_id = tbs[0]["ledger_id"]
+        comparative_tbs = [await _find_sibling_tb(db, tid, ledger_id, _prior_year_period(t["period"])) for t in tbs]
+        movement_tbs = [await _find_sibling_tb(db, tid, ledger_id, _prior_month_period(t["period"])) for t in tbs]
+        comparative_tb_ids = [t["id"] for t in comparative_tbs if t] if all(comparative_tbs) else None
+        movement_tb_ids = [t["id"] for t in movement_tbs if t] if all(movement_tbs) else None
+        data = await build_statement(
+            db, tid, format_type, "profit_loss", [t["id"] for t in tbs],
+            compare_tb_ids=comparative_tb_ids, movement_tb_ids=movement_tb_ids)
         data["tbs"] = tbs
         return data
 
@@ -460,9 +591,14 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             opening_tb = await db.epm_trial_balances.find_one({"id": opening_tb_id, "tenant_id": tid}, {"_id": 0})
             if not opening_tb:
                 raise HTTPException(404, "Opening Trial Balance not found")
-        data = await build_schedule_detail(db, tid, schedule_key, format_type, closing_tb_id, opening_tb_id)
+        # Auto-resolve Comparative (same closing period, prior year) from the
+        # same ledger — same auto behaviour as the face statements.
+        comparative_tb = await _find_sibling_tb(db, tid, closing_tb["ledger_id"], _prior_year_period(closing_tb["period"]))
+        comparative_tb_id = comparative_tb["id"] if comparative_tb else ""
+        data = await build_schedule_detail(db, tid, schedule_key, format_type, closing_tb_id, opening_tb_id, comparative_tb_id)
         data["closing_tb"] = closing_tb
         data["opening_tb"] = opening_tb
+        data["comparative_tb"] = comparative_tb
         return data
 
     @api.get("/epbcs/fin-reports/schedule-detail/export")
@@ -475,6 +611,8 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
                 "Format": format_type.title()}
         if data.get("opening_tb"):
             meta["Opening Period"] = data["opening_tb"].get("period", "")
+        if data.get("comparative_tb"):
+            meta["Comparative Period"] = data["comparative_tb"].get("period", "")
         wb = wb_schedule_detail(data, f"Schedule — {data['label']}", meta)
         return _wb_response(wb, f"Schedule_{data['label'].replace(' ', '_')}_{closing_tb.get('period', '')}.xlsx")
 
@@ -482,12 +620,21 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
     @api.post("/epbcs/fin-reports/tb-quick-upload")
     async def tb_quick_upload(file: UploadFile = File(...), ledger_id: str = _Form(...),
                                period: str = _Form(...), currency: str = _Form(""),
+                               tb_type: str = _Form("period"),
                                user: dict = Depends(get_current_user)):
         """Upload a Trial Balance file directly from the Financial Statements
         screen. Writes into the exact same ``epm_trial_balances`` /
         ``epm_trial_balance_lines`` collections the EPM module uses, so the
-        same TB is immediately visible there too."""
+        same TB is immediately visible there too.
+
+        ``tb_type='opening_balance'`` marks a one-time baseline period (e.g.
+        the very first month before this ledger started getting monthly
+        closing Trial Balances) — purely a label so it's shown distinctly
+        in TB pickers; every month after it is uploaded exactly as before.
+        """
         await require_admin(db, user)
+        if tb_type not in ("period", "opening_balance"):
+            raise HTTPException(400, "tb_type must be 'period' or 'opening_balance'")
         tid = _tid(user)
         ledger = await db.epm_ledgers.find_one({"id": ledger_id, "tenant_id": tid})
         if not ledger:
@@ -538,7 +685,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         total_cr = sum(l["credit"] for l in norm_lines)
         header = {
             "id": tb_id, "tenant_id": tid, "ledger_id": ledger_id, "ledger_name": ledger["name"],
-            "period": period, "currency": currency or ledger["currency"], "source": "csv",
+            "period": period, "currency": currency or ledger["currency"], "source": "csv", "tb_type": tb_type,
             "line_count": len(norm_lines), "total_debit": total_dr, "total_credit": total_cr,
             "balanced": abs(total_dr - total_cr) < 0.01,
             "uploaded_at": _iso_now(), "uploaded_by": user.get("email", ""),
@@ -547,3 +694,78 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         await db.epm_trial_balance_lines.insert_many([
             {"id": new_id(), "tenant_id": tid, "tb_id": tb_id, **l} for l in norm_lines])
         return header
+
+    # ===== Ledger Consolidation ================================================
+    # Combine two or more existing ledgers' Trial Balances for the same
+    # period into one Schedule III view, while every ledger keeps reporting
+    # on its own exactly as before. Same-currency ledgers sum directly
+    # (rate 1.0); different-currency ledgers need an FX rate supplied by
+    # the caller. No eliminations here — that's a separate EPM concept;
+    # this is a straight combined balance, as asked for.
+    async def _consolidated_sums(tid: str, ledger_ids: list, periods: list, target_currency: str, fx_rates: dict):
+        sums: dict = {}
+        legs = []
+        for lid in ledger_ids:
+            ledger = await db.epm_ledgers.find_one({"id": lid, "tenant_id": tid}, {"_id": 0})
+            if not ledger:
+                raise HTTPException(400, f"Unknown ledger_id '{lid}'")
+            rate = 1.0 if ledger["currency"] == target_currency else float(fx_rates.get(ledger["currency"], 0) or 0)
+            if rate <= 0:
+                raise HTTPException(400, f"Missing FX rate for {ledger['currency']} \u2192 {target_currency} (ledger '{ledger['name']}')")
+            for period in periods:
+                tb = await db.epm_trial_balances.find_one(
+                    {"tenant_id": tid, "ledger_id": lid, "period": period}, {"_id": 0})
+                legs.append({"ledger_id": lid, "ledger_name": ledger["name"], "currency": ledger["currency"],
+                             "period": period, "rate": rate, "found": bool(tb)})
+                if not tb:
+                    continue
+                tb_sums = await tb_account_sums(db, tid, [tb["id"]])
+                for code, s in tb_sums.items():
+                    row = sums.setdefault(code, {"debit": 0.0, "credit": 0.0, "description": s.get("description", "")})
+                    row["debit"] += s["debit"] * rate
+                    row["credit"] += s["credit"] * rate
+        return sums, legs
+
+    @api.post("/epbcs/fin-reports/consolidated-balance-sheet")
+    async def consolidated_balance_sheet(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        tid = _tid(user)
+        format_type = (body.get("format_type") or "standard").strip()
+        ledger_ids = body.get("ledger_ids") or []
+        period = (body.get("period") or "").strip()
+        target_currency = (body.get("target_currency") or "").strip().upper()
+        fx_rates = body.get("fx_rates") or {}
+        validate_format(format_type)
+        if len(ledger_ids) < 2:
+            raise HTTPException(400, "Select at least 2 ledgers to consolidate")
+        if not period or not target_currency:
+            raise HTTPException(400, "period and target_currency required")
+        sums, legs = await _consolidated_sums(tid, ledger_ids, [period], target_currency, fx_rates)
+        if not any(l["found"] for l in legs):
+            raise HTTPException(404, f"No ledger has a Trial Balance for period {period}")
+        data = await build_statement(db, tid, format_type, "balance_sheet", sums_override=sums)
+        data["tb"] = {"ledger_name": " + ".join(l["ledger_name"] for l in legs), "period": period,
+                      "currency": target_currency}
+        data["legs"] = legs
+        return data
+
+    @api.post("/epbcs/fin-reports/consolidated-profit-loss")
+    async def consolidated_profit_loss(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        tid = _tid(user)
+        format_type = (body.get("format_type") or "standard").strip()
+        ledger_ids = body.get("ledger_ids") or []
+        periods = body.get("periods") or []
+        target_currency = (body.get("target_currency") or "").strip().upper()
+        fx_rates = body.get("fx_rates") or {}
+        validate_format(format_type)
+        if len(ledger_ids) < 2:
+            raise HTTPException(400, "Select at least 2 ledgers to consolidate")
+        if not periods or not target_currency:
+            raise HTTPException(400, "periods and target_currency required")
+        sums, legs = await _consolidated_sums(tid, ledger_ids, periods, target_currency, fx_rates)
+        if not any(l["found"] for l in legs):
+            raise HTTPException(404, "No ledger has a Trial Balance for the selected period(s)")
+        data = await build_statement(db, tid, format_type, "profit_loss", sums_override=sums)
+        data["tbs"] = [{"ledger_name": " + ".join(l["ledger_name"] for l in legs),
+                        "period": ", ".join(periods), "currency": target_currency}]
+        data["legs"] = legs
+        return data

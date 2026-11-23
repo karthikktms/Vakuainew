@@ -563,7 +563,7 @@ function MappingTab({ formatType, tbs }) {
 
   const remove = async (id) => { await api.delete(`/epbcs/fin-reports/mapping/${id}`); load(); refreshUnmapped(); };
 
-  const uploadMapping = async (file) => {
+  const uploadMapping = async (file, inputEl) => {
     const fd = new FormData();
     fd.append("file", file);
     fd.append("format_type", formatType);
@@ -574,7 +574,7 @@ function MappingTab({ formatType, tbs }) {
       load();
       refreshUnmapped();
     } catch (e) { setMsg({ ok: false, text: e?.response?.data?.detail || e.message }); }
-    finally { setBusy(false); }
+    finally { setBusy(false); if (inputEl) inputEl.value = ""; }
   };
 
   const downloadTemplate = async () => {
@@ -636,7 +636,7 @@ function MappingTab({ formatType, tbs }) {
           <label className="inline-flex items-center gap-1.5 bg-white border border-slate-300 text-slate-600 px-3 py-2 text-[11px] font-semibold rounded-sm hover:border-slate-400 cursor-pointer">
             <UploadSimple size={13} /> Bulk Upload
             <input type="file" accept=".xlsx" className="hidden" data-testid="s3-map-bulk-upload-input"
-              onChange={(e) => e.target.files[0] && uploadMapping(e.target.files[0])} />
+              onChange={(e) => e.target.files[0] && uploadMapping(e.target.files[0], e.target)} />
           </label>
         </div>
         {msg && <p className={`text-[12px] font-semibold ${msg.ok ? "text-green-700" : "text-red-600"}`} data-testid="s3-map-message">{msg.text}</p>}

@@ -180,7 +180,7 @@ def wb_schedule_detail(data: dict, title: str, meta: dict) -> Workbook:
     headers = ["Account / Sub-category"]
     if has_movement:
         headers += ["Opening", "Movement"]
-    headers += ["Closing", "Comparative (Prior Year)"]
+    headers += ["Current Period", "Comparative (Prior Year)"]
     _title_block(ws, title, meta, len(headers))
     _header_row(ws, 4, headers)
     r = 5

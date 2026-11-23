@@ -71,6 +71,22 @@ def _prior_month_period(period: str):
     return _shift_period(period, -1)
 
 
+_MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def _fmt_as_on(period: str) -> str:
+    """'2026-09' -> '30-Sep-2026' (last day of that month) — same display
+    convention as the on-screen 'As on <date>' sub-label; falls back to the
+    raw period string for non-YYYY-MM values (e.g. a legacy test period)."""
+    m = _PERIOD_RE.match(period or "")
+    if not m:
+        return period or ""
+    y, mo = int(m.group(1)), int(m.group(2))
+    from calendar import monthrange
+    last_day = monthrange(y, mo)[1]
+    return f"{last_day}-{_MONTH_NAMES[mo - 1]}-{y}"
+
+
 async def _find_sibling_tb(db, tid: str, ledger_id: str, period):
     """Looks up the Trial Balance for the same ledger at a different period
     (used to auto-resolve the Comparative/Movement columns — no manual
@@ -648,7 +664,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         data = await schedule_detail(body={"schedule_key": schedule_key, "closing_tb_id": closing_tb_id,
                                             "opening_tb_id": opening_tb_id, "format_type": format_type}, user=user)
         closing_tb = data["closing_tb"]
-        meta = {"Ledger": closing_tb.get("ledger_name", ""), "Closing Period": closing_tb.get("period", ""),
+        meta = {"Ledger": closing_tb.get("ledger_name", ""), "As On": _fmt_as_on(closing_tb.get("period", "")),
                 "Format": format_type.title()}
         if data.get("opening_tb"):
             meta["Opening Period"] = data["opening_tb"].get("period", "")

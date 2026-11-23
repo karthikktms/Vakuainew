@@ -133,7 +133,7 @@ def test_export_closing_only(h, st):
     ws = load_workbook(io.BytesIO(r.content)).active
     vals = [[c for c in row] for row in ws.iter_rows(values_only=True)]
     hdr = next(v for v in vals if v and v[0] == "Account / Sub-category")
-    assert [x for x in hdr if x] == ["Account / Sub-category", "Closing", "Comparative (Prior Year)"]
+    assert [x for x in hdr if x] == ["Account / Sub-category", "Current Period", "Comparative (Prior Year)"]
     row = next(v for v in vals if v and v[0] == "TEST Plant & Machinery")
     assert row[1] == 165000
 
@@ -146,7 +146,7 @@ def test_export_movement(h, st):
     ws = load_workbook(io.BytesIO(r.content)).active
     vals = [list(row) for row in ws.iter_rows(values_only=True)]
     hdr = next(v for v in vals if v and v[0] == "Account / Sub-category")
-    assert hdr[:4] == ["Account / Sub-category", "Opening", "Movement", "Closing"]
+    assert hdr[:4] == ["Account / Sub-category", "Opening", "Movement", "Current Period"]
     row = next(v for v in vals if v and v[0] == "TEST Plant & Machinery")
     assert row[1:4] == [140000, 25000, 165000]
 

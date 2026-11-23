@@ -366,6 +366,7 @@ function SchedulesTab({ formatType, tbs }) {
   const [schedules, setSchedules] = useState([]);
   const [scheduleKey, setScheduleKey] = useState("");
   const [closingTbId, setClosingTbId] = useState("");
+  const closingTb = tbs.find((t) => t.id === closingTbId);
   const [showMovement, setShowMovement] = useState(false);
   const [openingTbId, setOpeningTbId] = useState("");
   const [data, setData] = useState(null);
@@ -466,7 +467,10 @@ function SchedulesTab({ formatType, tbs }) {
                 <th className="py-2.5 px-3 sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200">Account / Sub-category</th>
                 {data.has_movement && <th className="py-2.5 px-3 text-right sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200">Opening</th>}
                 {data.has_movement && <th className="py-2.5 px-3 text-right sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200">Movement</th>}
-                <th className="py-2.5 px-3 text-right sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200">Closing</th>
+                <th className="py-2.5 px-3 text-right sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200" data-testid="s3-schedule-col-current">
+                  Current Period
+                  {closingTb && <div className="normal-case font-normal text-[9px] text-slate-500 mt-0.5">As on {fmtAsOf(closingTb.period)}</div>}
+                </th>
                 <th className="py-2.5 px-3 text-right sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200" data-testid="s3-schedule-col-comparative">
                   Comparative<div className="normal-case font-normal text-[9px] text-slate-500 mt-0.5">Prior year</div>
                 </th>
@@ -704,6 +708,19 @@ function LedgersConsolidationTab({ formatType, ledgers, onLedgersChanged }) {
   const [busy, setBusy] = useState(false);
   const [runError, setRunError] = useState(null);
 
+  const [schedules, setSchedules] = useState([]);
+  const [scheduleKey, setScheduleKey] = useState("");
+  const [scheduleData, setScheduleData] = useState(null);
+  const [scheduleBusy, setScheduleBusy] = useState(false);
+  const [scheduleError, setScheduleError] = useState(null);
+
+  useEffect(() => {
+    api.get(`/epbcs/fin-reports/schedules?format_type=${formatType}`).then((r) => {
+      setSchedules(r.data || []);
+      if (r.data?.length && !r.data.some((s) => s.key === scheduleKey)) setScheduleKey(r.data[0].key);
+    });
+  }, [formatType]); // eslint-disable-line
+
   const selectedLedgers = ledgers.filter((l) => selected.includes(l.id));
   const currenciesNeeded = Array.from(new Set(selectedLedgers.map((l) => l.currency))).filter((c) => c !== targetCurrency);
 
@@ -747,6 +764,29 @@ function LedgersConsolidationTab({ formatType, ledgers, onLedgersChanged }) {
       }
     } catch (e) { setRunError(e?.response?.data?.detail || e.message); }
     finally { setBusy(false); }
+  };
+
+  const runSchedule = async () => {
+    setScheduleError(null); setScheduleData(null);
+    if (selected.length < 2) { setScheduleError("Select at least 2 ledgers to consolidate"); return; }
+    if (!targetCurrency) { setScheduleError("Pick a target currency"); return; }
+    if (!scheduleKey) { setScheduleError("Pick a schedule"); return; }
+    for (const c of currenciesNeeded) {
+      if (!fxRates[c] || Number(fxRates[c]) <= 0) { setScheduleError(`Enter an FX rate for ${c} → ${targetCurrency}`); return; }
+    }
+    const periods = statement === "balance_sheet"
+      ? [period.trim()].filter(Boolean)
+      : periodsRaw.split(",").map((p) => p.trim()).filter(Boolean);
+    if (!periods.length) { setScheduleError("Enter the period(s) above first"); return; }
+    setScheduleBusy(true);
+    try {
+      const r = await api.post("/epbcs/fin-reports/consolidated-schedule-detail", {
+        ledger_ids: selected, periods, schedule_key: scheduleKey, format_type: formatType,
+        target_currency: targetCurrency, fx_rates: fxRates,
+      });
+      setScheduleData(r.data);
+    } catch (e) { setScheduleError(e?.response?.data?.detail || e.message); }
+    finally { setScheduleBusy(false); }
   };
 
   return (
@@ -854,6 +894,56 @@ function LedgersConsolidationTab({ formatType, ledgers, onLedgersChanged }) {
       </div>
 
       {data && <StatementGrid data={data} currency={targetCurrency} currentLabel={statement === "balance_sheet" ? `As on ${fmtAsOf(period)} · Consolidated` : "Consolidated"} />}
+
+      <div className="bg-white border border-slate-200 rounded-sm shadow-sm p-4 space-y-3">
+        <h3 className="text-[11px] uppercase font-bold tracking-[0.15em] text-slate-500">
+          Consolidated Supporting Schedule — drill into one Schedule III line across the selected ledgers
+        </h3>
+        <p className="text-[11px] text-slate-500">Uses the same ledgers, period(s), target currency and FX rates selected above.</p>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="flex flex-col">
+            <span className="text-[9px] uppercase font-bold tracking-[0.15em] text-slate-500 mb-0.5">Schedule</span>
+            <select value={scheduleKey} onChange={(e) => setScheduleKey(e.target.value)} data-testid="s3-consolidate-schedule-select"
+              className="text-[13px] font-semibold text-[#0B1E3F] bg-white border border-slate-200 rounded-sm px-2 py-1 min-w-[260px]">
+              {schedules.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+            </select>
+          </label>
+          <button onClick={runSchedule} disabled={scheduleBusy} data-testid="s3-consolidate-schedule-run-button"
+            className="bg-[#C8A24B] text-[#0B1E3F] px-4 py-1.5 text-[12px] font-bold uppercase tracking-wider rounded-sm disabled:opacity-50">
+            {scheduleBusy ? "Generating…" : "View Consolidated Schedule"}
+          </button>
+        </div>
+        {scheduleError && <p className="text-[12px] text-red-600 font-semibold" data-testid="s3-consolidate-schedule-error">{scheduleError}</p>}
+        {scheduleData && !scheduleData.rows.length && (
+          <p className="text-sm text-slate-400" data-testid="s3-consolidate-schedule-empty">No accounts mapped to "{scheduleData.label}" yet — map some in Account Mapping.</p>
+        )}
+        {scheduleData && scheduleData.rows.length > 0 && (
+          <div className="rounded-sm border border-slate-200 bg-white shadow-sm overflow-auto max-h-[calc(100vh-460px)]" data-testid="s3-consolidate-schedule-grid">
+            <table className="text-[12px] w-full border-collapse">
+              <thead>
+                <tr className="text-left text-[10px] tracking-[0.12em] uppercase text-slate-600 bg-[#F1F5F9]">
+                  <th className="py-2.5 px-3 sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200">Account / Sub-category</th>
+                  <th className="py-2.5 px-3 text-right sticky top-0 bg-[#F1F5F9] z-10 border-b border-slate-200">
+                    Current Period<div className="normal-case font-normal text-[9px] text-slate-500 mt-0.5">Consolidated · {targetCurrency}</div>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {scheduleData.rows.map((r) => (
+                  <tr key={r.key} className="border-b border-slate-100" data-testid={`s3-consolidate-schedule-row-${r.key}`}>
+                    <td className="py-1.5 px-3">{r.label}</td>
+                    <td className="py-1.5 px-3 text-right font-tabular-nums">{fmt(r.closing)}</td>
+                  </tr>
+                ))}
+                <tr className="font-bold bg-slate-50 border-t border-slate-200" data-testid="s3-consolidate-schedule-total">
+                  <td className="py-2 px-3">Total</td>
+                  <td className="py-2 px-3 text-right font-tabular-nums">{fmt(scheduleData.total.closing)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

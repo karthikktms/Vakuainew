@@ -273,24 +273,34 @@ async def build_statement(db, tid: str, format_type: str, statement: str, tb_ids
 
 
 async def build_schedule_detail(db, tid: str, schedule_key: str, format_type: str,
-                                 closing_tb_id: str, opening_tb_id: str = "", comparative_tb_id: str = "") -> dict:
+                                 closing_tb_id: str = "", opening_tb_id: str = "", comparative_tb_id: str = "", *,
+                                 closing_sums: dict = None, opening_sums: dict = None,
+                                 comparative_sums: dict = None) -> dict:
+    """``closing_sums``/``opening_sums``/``comparative_sums`` let a
+    consolidated, multi-ledger view feed in an already-aggregated
+    {account: {debit,credit}} dict instead of a single tb id — same pattern
+    as ``build_statement``'s ``sums_override``."""
     line_keys = schedule_line_keys(schedule_key, format_type)
     if not line_keys:
         raise HTTPException(400, f"Unknown schedule '{schedule_key}' for format '{format_type}'")
     sch_label = SUPPORTING_SCHEDULES[schedule_key]["label"]
     idx = line_index(format_type, "balance_sheet")
     idx.update(line_index(format_type, "profit_loss"))
+    has_movement = bool(opening_tb_id) or opening_sums is not None
+    has_comparative = bool(comparative_tb_id) or comparative_sums is not None
 
     mapping_rows = await db.fin_schedule3_mapping.find(
         {"tenant_id": tid, "format_type": format_type, "line_key": {"$in": line_keys}},
         {"_id": 0}).to_list(5000)
     if not mapping_rows:
-        return {"schedule_key": schedule_key, "label": sch_label, "has_movement": bool(opening_tb_id),
-                "has_comparative": bool(comparative_tb_id), "rows": [], "total": {"closing": 0.0}}
+        return {"schedule_key": schedule_key, "label": sch_label, "has_movement": has_movement,
+                "has_comparative": has_comparative, "rows": [], "total": {"closing": 0.0}}
 
-    closing_sums = await tb_account_sums(db, tid, [closing_tb_id])
-    opening_sums = await tb_account_sums(db, tid, [opening_tb_id]) if opening_tb_id else {}
-    comparative_sums = await tb_account_sums(db, tid, [comparative_tb_id]) if comparative_tb_id else {}
+    closing_sums = closing_sums if closing_sums is not None else await tb_account_sums(db, tid, [closing_tb_id])
+    opening_sums = opening_sums if opening_sums is not None else (
+        await tb_account_sums(db, tid, [opening_tb_id]) if opening_tb_id else {})
+    comparative_sums = comparative_sums if comparative_sums is not None else (
+        await tb_account_sums(db, tid, [comparative_tb_id]) if comparative_tb_id else {})
 
     def amount(sums, code, side):
         s = sums.get(code)
@@ -305,9 +315,9 @@ async def build_schedule_detail(db, tid: str, schedule_key: str, format_type: st
         key = m.get("sub_category") or f"{m['account_code']} — {m['account_name'] or m['account_code']}"
         g = groups.setdefault(key, {"key": key, "label": key, "closing": 0.0, "opening": 0.0, "comparative": 0.0})
         g["closing"] += amount(closing_sums, m["account_code"], side)
-        if opening_tb_id:
+        if has_movement:
             g["opening"] += amount(opening_sums, m["account_code"], side)
-        if comparative_tb_id:
+        if has_comparative:
             g["comparative"] += amount(comparative_sums, m["account_code"], side)
 
     rows = []
@@ -315,24 +325,24 @@ async def build_schedule_detail(db, tid: str, schedule_key: str, format_type: st
     for g in sorted(groups.values(), key=lambda x: x["label"]):
         row = {"key": g["key"], "label": g["label"], "closing": round(g["closing"], 2)}
         total_closing += g["closing"]
-        if opening_tb_id:
+        if has_movement:
             row["opening"] = round(g["opening"], 2)
             row["movement"] = round(g["closing"] - g["opening"], 2)
             total_opening += g["opening"]
-        if comparative_tb_id:
+        if has_comparative:
             row["comparative"] = round(g["comparative"], 2)
             total_comparative += g["comparative"]
         rows.append(row)
 
     total = {"closing": round(total_closing, 2)}
-    if opening_tb_id:
+    if has_movement:
         total["opening"] = round(total_opening, 2)
         total["movement"] = round(total_closing - total_opening, 2)
-    if comparative_tb_id:
+    if has_comparative:
         total["comparative"] = round(total_comparative, 2)
 
-    return {"schedule_key": schedule_key, "label": sch_label, "has_movement": bool(opening_tb_id),
-            "has_comparative": bool(comparative_tb_id), "rows": rows, "total": total}
+    return {"schedule_key": schedule_key, "label": sch_label, "has_movement": has_movement,
+            "has_comparative": has_comparative, "rows": rows, "total": total}
 
 
 async def upsert_mapping_row(db, tid: str, user_email: str, new_id, *, format_type: str, account_code: str,
@@ -422,18 +432,38 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         idx.update(line_index(format_type, "profit_loss"))
         data = await file.read()
         try:
-            ws = load_workbook(io.BytesIO(data), read_only=True, data_only=True).active
+            wb = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+            # Read the "Mapping" sheet by name, not whichever sheet Excel
+            # happened to leave "active" (e.g. if the user last clicked the
+            # "Valid line_key values" reference tab before saving, that sheet
+            # becomes active and would otherwise be read instead, silently
+            # producing zero real mapping rows).
+            ws = wb["Mapping"] if "Mapping" in wb.sheetnames else wb.active
             rows = list(ws.iter_rows(min_row=2, values_only=True))
         except Exception:
             raise HTTPException(400, "Could not read the file — upload the .xlsx mapping template")
+
+        def _cell_str(v):
+            """Normalises an openpyxl cell value to text — in particular an
+            account code typed into a numeric-formatted Excel cell comes back
+            as a float (e.g. 101010101.0), which must not grow a trailing
+            '.0' that would never match the real account code."""
+            if v is None:
+                return ""
+            if isinstance(v, float) and v.is_integer():
+                return str(int(v))
+            return str(v).strip()
+
         created, updated, errors = 0, 0, []
+        rows_with_data = 0
         for i, r in enumerate(rows, start=2):
-            if not r or not r[0]:
+            if not r or not _cell_str(r[0]):
                 continue
-            account_code = str(r[0]).strip()
-            account_name = str(r[1] or "").strip()
-            line_key = str(r[2] or "").strip()
-            sub_category = str(r[3] or "").strip() if len(r) > 3 else ""
+            rows_with_data += 1
+            account_code = _cell_str(r[0])
+            account_name = _cell_str(r[1] if len(r) > 1 else None)
+            line_key = _cell_str(r[2] if len(r) > 2 else None)
+            sub_category = _cell_str(r[3]) if len(r) > 3 else ""
             info = idx.get(line_key)
             if not info:
                 errors.append({"row": i, "error": f"Unknown line_key '{line_key}' for account '{account_code}'"})
@@ -452,6 +482,13 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
                 {"$set": doc}, upsert=True)
             updated += 1 if existing else 0
             created += 0 if existing else 1
+        if rows_with_data == 0:
+            raise HTTPException(
+                400,
+                "No account rows were found in this file — make sure the data is on the "
+                "'Mapping' sheet (the first sheet in the downloaded template), starting at row 2, "
+                "with an account code in column A.",
+            )
         return {"created": created, "updated": updated, "failed": len(errors), "errors": errors[:100]}
 
     @api.get("/epbcs/fin-reports/mapping/template")
@@ -748,6 +785,34 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         data = await build_statement(db, tid, format_type, "balance_sheet", sums_override=sums)
         data["tb"] = {"ledger_name": " + ".join(dict.fromkeys(l["ledger_name"] for l in legs)), "period": period,
                       "currency": target_currency}
+        data["legs"] = legs
+        return data
+
+    @api.post("/epbcs/fin-reports/consolidated-schedule-detail")
+    async def consolidated_schedule_detail(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        """Supporting-schedule drill-down for a consolidated view — same
+        idea as /epbcs/fin-reports/schedule-detail but fed by the combined,
+        FX-converted sums of two or more ledgers instead of one Trial
+        Balance, so a consolidated Balance Sheet/P&L line can be broken
+        down into its underlying accounts exactly like a normal statement."""
+        tid = _tid(user)
+        format_type = (body.get("format_type") or "standard").strip()
+        ledger_ids = list(dict.fromkeys(body.get("ledger_ids") or []))
+        periods = body.get("periods") or []
+        schedule_key = (body.get("schedule_key") or "").strip()
+        target_currency = (body.get("target_currency") or "").strip().upper()
+        fx_rates = body.get("fx_rates") or {}
+        validate_format(format_type)
+        if len(ledger_ids) < 2:
+            raise HTTPException(400, "Select at least 2 distinct ledgers to consolidate")
+        if not periods or not target_currency or not schedule_key:
+            raise HTTPException(400, "periods, target_currency and schedule_key required")
+        sums, legs = await _consolidated_sums(tid, ledger_ids, periods, target_currency, fx_rates)
+        if not any(l["found"] for l in legs):
+            raise HTTPException(404, "No ledger has a Trial Balance for the selected period(s)")
+        data = await build_schedule_detail(db, tid, schedule_key, format_type, closing_sums=sums)
+        data["tb"] = {"ledger_name": " + ".join(dict.fromkeys(l["ledger_name"] for l in legs)),
+                      "period": ", ".join(periods), "currency": target_currency}
         data["legs"] = legs
         return data
 

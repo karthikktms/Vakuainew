@@ -106,6 +106,14 @@ SCHEDULE3_CATALOG = {
     },
     "ind_as": {
         "label": "Ind AS Schedule III — Banking Branch (Detailed)",
+        # This workbook's monthly Trial Balance never carries a closing
+        # journal that rolls the year's running P&L into equity (it's an
+        # interim management-accounts extract, not a year-end close) — so
+        # the face Balance Sheet would otherwise be short by exactly the
+        # current period's net profit. Auto-transfer that into this line
+        # (Schedule 2 "Other Equity" / Retained Earnings) so it balances,
+        # same as a real closing entry would.
+        "auto_transfer_profit_to_line": "other_equity",
         "balance_sheet": [
             {"key": "shareholders_funds", "label": "Shareholders' Funds", "group": "liabilities", "lines": [
                 {"key": "equity_share_capital", "label": "Equity Share Capital", "side": "credit"},

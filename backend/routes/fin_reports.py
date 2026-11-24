@@ -176,6 +176,19 @@ def _compute_amounts(sums: dict, acct_to_line: dict, idx: dict):
     return line_amounts, round(unmapped_total, 2), unmapped_accounts
 
 
+def _net_profit_for_sums(sums: dict, acct_to_line: dict, format_type: str) -> float:
+    """Net profit (Income - Expenses) computed from the *same* account sums
+    used to build a Balance Sheet — lets `build_statement` auto-transfer the
+    current period's running P&L into a designated equity line (see
+    `auto_transfer_profit_to_line` in the catalog) for formats whose Trial
+    Balance never carries a year-end closing journal."""
+    pl_idx = line_index(format_type, "profit_loss")
+    pl_amounts, _, _ = _compute_amounts(sums, acct_to_line, pl_idx)
+    income = sum(amt for key, amt in pl_amounts.items() if pl_idx[key]["group"] == "income")
+    expenses = sum(amt for key, amt in pl_amounts.items() if pl_idx[key]["group"] == "expenses")
+    return round(income - expenses, 2)
+
+
 async def build_statement(db, tid: str, format_type: str, statement: str, tb_ids: list = None, *,
                            compare_tb_ids: list = None, movement_tb_ids: list = None,
                            sums_override: dict = None) -> dict:
@@ -210,6 +223,14 @@ async def build_statement(db, tid: str, format_type: str, statement: str, tb_ids
     if movement_tb_ids:
         m_sums = await tb_account_sums(db, tid, movement_tb_ids)
         movement_amounts, movement_unmapped, _ = _compute_amounts(m_sums, acct_to_line, idx)
+
+    transfer_line = SCHEDULE3_CATALOG[format_type].get("auto_transfer_profit_to_line")
+    if statement == "balance_sheet" and transfer_line and transfer_line in idx:
+        line_amounts[transfer_line] = round(line_amounts.get(transfer_line, 0.0) + _net_profit_for_sums(sums, acct_to_line, format_type), 2)
+        if comparative_amounts is not None:
+            comparative_amounts[transfer_line] = round(comparative_amounts.get(transfer_line, 0.0) + _net_profit_for_sums(c_sums, acct_to_line, format_type), 2)
+        if movement_amounts is not None:
+            movement_amounts[transfer_line] = round(movement_amounts.get(transfer_line, 0.0) + _net_profit_for_sums(m_sums, acct_to_line, format_type), 2)
 
     sched_labels = line_schedule_label(format_type)
     sections_out = []

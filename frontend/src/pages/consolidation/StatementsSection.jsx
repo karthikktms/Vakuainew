@@ -38,7 +38,7 @@ const AccountMappingTab = () => {
   const [draft, setDraft] = useState(empty);
   const load = () => { if (pov.entity && pov.year && pov.period) api.get("/consolidation/account-mapping", { params: pov }).then((r) => setRows(r.data)); };
   useEffect(() => { api.get("/consolidation/fs-line-items").then((r) => setLineItems(r.data)); }, []);
-  useEffect(load, [pov]); // eslint-disable-line
+  useEffect(() => { load(); }, [pov]); // eslint-disable-line
 
   const save = async () => {
     try {
@@ -106,7 +106,7 @@ const GlBalancesTab = () => {
         setBalances(map);
       });
   };
-  useEffect(load, [pov]); // eslint-disable-line
+  useEffect(() => { load(); }, [pov]); // eslint-disable-line
   const setBal = (account_code, field, v) => setBalances((b) => ({ ...b, [account_code]: { ...(b[account_code] || { account_code }), [field]: v } }));
   const save = async (account_code) => {
     const b = balances[account_code] || {};

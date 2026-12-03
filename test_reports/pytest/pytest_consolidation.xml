@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="15" time="15.431" timestamp="2026-12-03T09:37:34.743518+00:00" hostname="agent-env-c72e0f6a-7e33-494d-bf48-c8b48379cf8a"><testcase classname="tests.test_consolidation" name="test_config_persist" time="2.267" /><testcase classname="tests.test_consolidation" name="test_dimensions" time="1.245" /><testcase classname="tests.test_consolidation" name="test_ownership" time="0.353" /><testcase classname="tests.test_consolidation" name="test_journal_lifecycle" time="0.797" /><testcase classname="tests.test_consolidation" name="test_auto_reversing" time="0.482" /><testcase classname="tests.test_consolidation" name="test_workflow_and_approvals" time="0.910" /><testcase classname="tests.test_consolidation" name="test_sla_persist" time="0.339" /><testcase classname="tests.test_consolidation" name="test_sla_remind_zero" time="0.253"><failure message="AssertionError: remind_before_days=0 coerced to 1&#10;assert 1 == 0">s = &lt;requests.sessions.Session object at 0xf8898471e7d0&gt;
+
+    def test_sla_remind_zero(s):
+        orig = s.get(f"{API}/sla-settings").json()
+        rules = dict(orig["rules"])
+        rules["working"] = {"sla_days": 3, "remind_before_days": 0, "escalation_to": ""}
+        g = s.post(f"{API}/sla-settings", json={"weekdays_only": True, "rules": rules}).json()
+        s.post(f"{API}/sla-settings", json=orig)
+&gt;       assert g["rules"]["working"]["remind_before_days"] == 0, "remind_before_days=0 coerced to 1"
+E       AssertionError: remind_before_days=0 coerced to 1
+E       assert 1 == 0
+
+tests/test_consolidation.py:169: AssertionError</failure></testcase><testcase classname="tests.test_consolidation" name="test_fx" time="0.243" /><testcase classname="tests.test_consolidation" name="test_fx_empty_rate_not_500" time="0.079"><failure message="AssertionError: empty rate string -&gt; 500&#10;assert 500 != 500&#10; +  where 500 = &lt;Response [500]&gt;.status_code">s = &lt;requests.sessions.Session object at 0xf8898471e7d0&gt;
+entities = ('TP2028', 'TS2028')
+
+    def test_fx_empty_rate_not_500(s, entities):
+        r = s.post(f"{API}/exchange-rates", json={"entity": SUB, "year": YEAR, "scenario": "ACT", "from_currency": "EUR",
+                                                 "rate_type": "Ending Rate", "rates": {"Jan": 4.0, "Feb": ""}})
+&gt;       assert r.status_code != 500, "empty rate string -&gt; 500"
+E       AssertionError: empty rate string -&gt; 500
+E       assert 500 != 500
+E        +  where 500 = &lt;Response [500]&gt;.status_code
+
+tests/test_consolidation.py:186: AssertionError</failure></testcase><testcase classname="tests.test_consolidation" name="test_statements_and_consolidation" time="2.989" /><testcase classname="tests.test_consolidation" name="test_ic_reconciliation_no_duplicate_rows" time="0.096" /><testcase classname="tests.test_consolidation" name="test_note_rollforward_ppe_and_eosb" time="0.967" /><testcase classname="tests.test_consolidation" name="test_unauth" time="0.198" /><testcase classname="tests.test_consolidation" name="test_new_user_menus_and_fin_analyzer_lockdown" time="4.066" /></testsuite></testsuites>

@@ -354,7 +354,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
 
     async def _assignment(tid: str, pov: dict):
         best, best_score = None, -1
-        async for d in db.cons_workflow_assignments.find({"tenant_id": tid}):
+        async for d in db.cons_workflow_assignments.find({"tenant_id": tid}, {"_id": 0}):
             score, ok = 0, True
             for k in ("entity", "scenario", "year", "period"):
                 v = (d.get(k) or "").strip()
@@ -381,8 +381,10 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         clean = {}
         for s in CONS_SLA_STATUSES:
             r = rules_in.get(s) or {}
-            clean[s] = {"sla_days": max(1, int(r.get("sla_days", 3) or 3)),
-                        "remind_before_days": max(0, int(r.get("remind_before_days", 1) or 1)),
+            sla_days = r.get("sla_days")
+            remind_days = r.get("remind_before_days")
+            clean[s] = {"sla_days": max(1, int(sla_days) if sla_days not in (None, "") else 3),
+                        "remind_before_days": max(0, int(remind_days) if remind_days not in (None, "") else 1),
                         "escalation_to": (r.get("escalation_to") or "").strip()}
         doc = {"tenant_id": tid, "weekdays_only": bool(body.get("weekdays_only", True)), "rules": clean,
                "updated_at": _iso_now(), "updated_by": user.get("email", "")}
@@ -504,7 +506,15 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             raise HTTPException(400, "entity, year, scenario and from_currency are required")
         key = {"tenant_id": tid, "entity": entity, "year": year, "scenario": scenario,
                "from_currency": from_currency, "rate_type": rate_type}
-        doc = {**key, "id": body.get("id") or new_id(), "rates": {m: float(v) for m, v in (body.get("rates") or {}).items()},
+        rates = {}
+        for m, v in (body.get("rates") or {}).items():
+            if v in (None, ""):
+                continue
+            try:
+                rates[m] = float(v)
+            except (TypeError, ValueError):
+                raise HTTPException(400, f"Exchange rate for {m} must be a number")
+        doc = {**key, "id": body.get("id") or new_id(), "rates": rates,
                "updated_at": _iso_now(), "updated_by": user.get("email", "")}
         await db.cons_exchange_rates.update_one(key, {"$set": doc}, upsert=True)
         return doc
@@ -735,7 +745,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
         if template.get("add_total"):
             data_cols = [c["key"] for c in template["columns"] if not c.get("readonly")]
             for row in template["rows"]:
-                if row["type"] == "HEADING":
+                if row["type"] not in ("MI", "FU", "JN", "SC"):
                     continue
                 total_col[row["key"]] = sum(computed.get(ck, {}).get(row["key"], 0.0) for ck in data_cols)
         # Persist the computed "current" snapshot so next year's comparative lookup works.

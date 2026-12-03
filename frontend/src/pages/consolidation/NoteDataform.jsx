@@ -16,7 +16,7 @@ export default function NoteDataform({ code, pov }) {
     if (!code || !pov.entity || !pov.scenario || !pov.year || !pov.period) return;
     api.get(`/consolidation/dataforms/${code}`, { params: pov }).then((r) => { setData(r.data); setEdits({}); });
   };
-  useEffect(load, [code, pov.entity, pov.scenario, pov.year, pov.period]); // eslint-disable-line
+  useEffect(() => { load(); }, [code, pov.entity, pov.scenario, pov.year, pov.period]); // eslint-disable-line
 
   if (!data) return <p className="text-sm text-slate-400 p-4">Select a Period to load this note…</p>;
 
@@ -30,10 +30,11 @@ export default function NoteDataform({ code, pov }) {
   const persist = async (submit) => {
     setSaving(true);
     try {
+      const rowType = Object.fromEntries(data.rows.map((r) => [r.key, r.type]));
       const values = {};
       Object.entries(edits).forEach(([col, rows]) => {
         values[col] = {};
-        Object.entries(rows).forEach(([k, v]) => { values[col][k] = +v || 0; });
+        Object.entries(rows).forEach(([k, v]) => { values[col][k] = rowType[k] === "ST" ? v : (+v || 0); });
       });
       // merge with existing stored values so unedited cells aren't lost
       const merged = {};

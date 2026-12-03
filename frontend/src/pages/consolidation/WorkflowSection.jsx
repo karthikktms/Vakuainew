@@ -129,7 +129,7 @@ const SlaTab = () => {
   const [sla, setSla] = useState(null);
   const [saving, setSaving] = useState(false);
   const load = () => api.get("/consolidation/sla-settings").then((r) => setSla(r.data));
-  useEffect(load, []);
+  useEffect(() => { load(); }, []);
   const save = async () => {
     setSaving(true);
     try { const { data } = await api.post("/consolidation/sla-settings", sla); setSla(data); toast.success("SLA & notification settings saved"); }
@@ -184,7 +184,7 @@ const TrackingTab = () => {
     api.get("/consolidation/dimensions/scenario").then((r) => { setScenarios(r.data); if (r.data[0]) setPov((p) => ({ ...p, scenario: r.data[0].code })); });
   }, []);
   const load = () => { if (pov.entity && pov.scenario && pov.year && pov.period) api.post("/consolidation/approvals/list", { pov }).then((r) => setApproval(r.data)); };
-  useEffect(load, [pov]); // eslint-disable-line
+  useEffect(() => { load(); }, [pov]); // eslint-disable-line
 
   const allowed = approval ? (({
     not_started: ["take_ownership", "submit"], working: ["submit", "take_ownership"],

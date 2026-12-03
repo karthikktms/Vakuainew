@@ -1,0 +1,68 @@
+{
+  "summary": "End-to-end test of the new Financial Consolidation module (backend + UI). New pytest suite /app/backend/tests/test_consolidation.py has 15 tests (13 pass). In the UI, every requested flow works end to end. That covers sidebar placement, fiscal config persistence, dimension masters (duplicate rejection, auto IC_ member, standard members, read-only Data Source/Movement/Intercompany), ownership (80% gives cons 100% / NCI 20%; 30% gives 30/70), the journal lifecycle (balanced submit, unbalanced rejection, approve, post, auto-reversal mirror journal, history dialog), workflow assignment create/edit/delete, SLA persistence, and approval tracking through 2 reviewers to APPROVED. It also covers FX rates, account mapping, GL balances with IC tagging, the Balance Sheet (difference indicator shows 0 Balanced) and Income Statement, notes rollforward (DF-05 PPE matrix: 5000-1000=4000, dep 400, carrying 3600, total column correct; DF-17 EOSB: 800-250=550; Feb opening = Jan closing), Submitted status, the .xlsx download, Validate and Run Consolidation (cash 1000+400=1400, NCI 80 = 20% of SUB equity 400, 1 IC exception), IC reconciliation (Mismatched, difference 600, resolution saved), and an adjustment draft→submit→approve that raises cash to 1650 on re-run. I found and fixed 3 blocking bugs (2 backend 500s and 1 frontend crash). No regression: Financial Analyzer, /planning and /epm load, and the fin_analyzer 403 lockdown still works for a user whose menus exclude it (verified with a temporary TEST user, since deleted). Remaining issues are listed below: mostly accounting-engine gaps and smaller validation/UX bugs.",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/consolidation/approvals/list", "issue": "FIXED BY TESTER: returned 500 (ObjectId not serializable) whenever a workflow assignment matched the POV, because _assignment() did find() with no {'_id':0} projection. That made Approval Status Tracking unusable. Projection added.", "priority": "CRITICAL"},
+      {"endpoint": "GET /api/consolidation/dataforms/DF-09 and POST /api/consolidation/download", "issue": "FIXED BY TESTER: 500 TypeError (int + str). The add_total Total column summed ST (text) rows such as legal_ownership and valuer_name. Because download loops over all templates, every Excel download failed. The total is now limited to MI/FU/JN/SC rows.", "priority": "HIGH"},
+      {"endpoint": "POST /api/consolidation/runs (engine logic)", "issue": "The consolidation engine only aggregates balances. It does not eliminate intercompany balances (exceptions are only reported), does not eliminate subsidiary equity against Investment in Subsidiaries (share capital is double-counted: 1000+400=1400), and does not present or deduct NCI in equity. Exchange rates (_rate_for) are never applied, so the Currency Translation data has no effect. Posted journals (cons_journals) never feed balances, statements or consolidation.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "POST /api/consolidation/exchange-rates", "issue": "An empty month value (e.g. {'Feb': ''}) causes a 500 at float(v) (line ~507). The UI can send this when a user clears a month cell. Skip empty values or return 400."},
+      {"endpoint": "POST /api/consolidation/sla-settings", "issue": "remind_before_days=0 is silently saved as 1, because of `int(r.get(...) or 1)`. The same `or` pattern applies to sla_days."},
+      {"endpoint": "Notes engine _prior_period / OPENING", "issue": "The opening is always the prior MONTH's closing, but the row is labelled 'At 1 January'. If users enter YTD movements, the rollforward double-counts. The fiscal_year_start config is ignored, so the year boundary is always Jan. Adj, quarter and half-year periods always get opening 0."},
+      {"endpoint": "POST /api/consolidation/journals/{id}/action (unpost/post)", "issue": "Unposting an Auto Reversing journal leaves its auto-generated reversal posted. Re-posting the original creates a second, duplicate reversal journal."},
+      {"endpoint": "approvals/action + journals/{id}/action", "issue": "No actor checks. Any logged-in user can approve as any configured reviewer (the admin approved on behalf of reviewer2@test.com), and a journal's creator can approve and post their own journal."},
+      {"endpoint": "POST /api/consolidation/runs (IC matching)", "issue": "The counterparty lookup ignores the account code. A Matched result requires identical signed amounts, so a receivable/payable pair stored with Dr+/Cr- signs will always show Mismatched. Define the sign convention."},
+      {"endpoint": "POST /api/consolidation/runs (adjustments)", "issue": "Approved adjustments are applied only if the account is mapped for the TOP entity in that year/period. Otherwise they are silently ignored, with no warning."},
+      {"endpoint": "POST /api/consolidation/download", "issue": "The Excel file has only Balance Sheet and Income Statement sheets. Notes are computed but not exported, although the download is described as complete financial statements."},
+      {"endpoint": "DELETE /api/consolidation/dimensions/entity/{id}", "issue": "Deleting an entity leaves its IC_ member and its ownership rows orphaned."},
+      {"endpoint": "GET /api/consolidation/dataforms/{code}", "issue": "A GET request writes to the DB (it persists the computed snapshot). Submitted notes can still be re-saved as Draft, and there is no approve or lock action."},
+      {"endpoint": "GET /api/consolidation/period-structure", "issue": "No frontend screen uses it. The number_of_periods (12/13) setting has no effect, and every Period/Reversal Period field is free text with no validation, so 'jan' and 'Jan' do not match."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "All consolidation sections (Workflow SLA/Tracking, Currency, Statements, NoteDataform, Processing)", "issue": "FIXED BY TESTER: `useEffect(load, [...])` with a load() that returns a Promise. React then called the Promise as a cleanup, giving 'Uncaught runtime error: destroy is not a function'. The SLA & Notifications page crashed the whole app. Changed to `useEffect(() => { load(); }, [...])` in 9 places.", "selector": "[data-testid^='cons-sla-']", "priority": "CRITICAL"},
+      {"component": "NoteDataform persist()", "issue": "All edited values are coerced with `+v || 0`. Text (ST) rows, such as DF-09 legal_ownership, valuer_name, last_valuation_date and project_name, are saved as 0, so text input is lost.", "selector": "[data-testid^='cons-note-input-DF-09-']", "priority": "MEDIUM"},
+      {"component": "Dimension Masters - Entity form", "issue": "The Currency dropdown is filled once on mount from the Currency dimension, which starts empty. After adding a currency in the Currencies tab, the Entity dropdown stays empty until a full page reload. A first-time user cannot create an Entity, and there is no hint explaining why.", "selector": "[data-testid='cons-dim-currency']", "priority": "MEDIUM"},
+      {"component": "Dimension Masters - standard members", "issue": "A delete icon is shown for standard Scenario/Version members (ACT, BUD, WKG...). The backend rejects the delete with a 400 toast. Hide the icon when member.standard is true.", "selector": "[data-testid='cons-dim-delete-ACT']", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Sidebar", "issues": ["The 'FINANCIAL CONSOLIDATION' group label wraps onto 2 centered lines, while every other group label is a single left-aligned line. Shorten it to 'CONSOLIDATION' or left-align it with truncation.", "An existing EPM page (/epm, titled 'Entity Consolidation') sits next to the new 'Financial Consolidation' group, which may confuse users."]},
+      {"screen": "Ownership & NCI", "issues": ["The Effective From field uses the native <input type='date'> instead of the shadcn Calendar/Popover picker."]},
+      {"screen": "Notes - Note 5 matrix", "issues": ["The column headers are slightly misaligned with the input columns. A wide header ('Furniture, fixtures & office equipment') shifts the alignment."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_consolidation.py", "/app/backend/tests/_cleanup_consolidation_test_data.py", "/app/test_reports/pytest/pytest_consolidation.xml"],
+  "action_items": [
+    "Implement the real consolidation eliminations: intercompany elimination, investment vs subsidiary equity elimination, NCI shown in equity, FX translation using cons_exchange_rates, and posted journals feeding balances.",
+    "exchange-rates: ignore empty or non-numeric month values instead of returning 500.",
+    "SLA save: allow remind_before_days=0 (do not use `or 1`).",
+    "NoteDataform.persist: keep string values for ST rows (only convert numeric types).",
+    "Entity form: reload currencies when switching to the Entities chip or after saving a currency, and show a hint when no currencies exist.",
+    "Rollforward: honor fiscal_year_start and decide YTD vs periodic semantics. If YTD, Opening should be the prior fiscal year-end closing.",
+    "Auto Reversing: on unpost, unpost or delete the linked reversal (reversal_of), and avoid duplicate reversals on re-post.",
+    "Add actor checks: only the current reviewer may approve, and the journal creator should not approve their own journal.",
+    "Include Notes sheets in the Excel download, wire the period-structure endpoint into the Period dropdowns, and hide delete for standard members."
+  ],
+  "critical_code_review_comments": [
+    "routes/consolidation.py is 1020 lines, above the 700-line guideline. Split it into config/dims, journals, workflow, statements/notes and processing modules.",
+    "All endpoints take a raw `dict = Body(...)` with no Pydantic models, so input validation is ad hoc (this is how the float('') 500 got through).",
+    "The _row_signed direction 'either' relies on the user entering a sign. That is acceptable, but document it in the UI.",
+    "The CLOSING loop in _compute_dataform has an unreachable `break` (the `continue` for r2 == k runs first). It is harmless today only because Closing is always the last row of its block.",
+    "Pre-existing auth items (not part of this feature): CORS allow_origins=['*'] with allow_credentials=True, and no brute-force lockout (6 bad logins all returned 401, never 429). The bcrypt $2b$ hash and the HttpOnly+Secure access_token cookie are OK."
+  ],
+  "updated_files": [
+    "/app/backend/routes/consolidation.py (added {'_id':0} projection in _assignment; Total column restricted to numeric row types)",
+    "/app/frontend/src/pages/consolidation/WorkflowSection.jsx, CurrencySection.jsx, StatementsSection.jsx, NoteDataform.jsx, ProcessingSection.jsx (useEffect(load) changed to useEffect(() => { load(); }))",
+    "/app/backend/tests/test_consolidation.py (new)",
+    "/app/backend/tests/_cleanup_consolidation_test_data.py (new)"
+  ],
+  "success_rate": {"backend": "87% (13/15 after my 2 fixes; remaining failures: FX empty-value 500, SLA remind=0)", "frontend": "95% (all requested flows pass after the useEffect crash fix; open issues are the Note text-field coercion and the currency dropdown refresh)"},
+  "seed_data_creation": "Left in place as UI demo data in tenant co:vakuai: currency AED; entities UPAR and USUB1 (names TEST_UI ...); IC_UPAR and IC_USUB1; ownership USUB1 under UPAR at 80%; journals TEST_UI_JV1, TEST_UI_JVU, TEST_UI_JVAR and its reversal (FY2092); account mappings, GL balances, DF-05/DF-17 notes, a run, an IC reconciliation row and adjustment 'TEST_UI adj' for FY2092/Jan; FX row USUB1/FY2092. The fiscal config and SLA settings were restored to their original values. Backend pytest data (TP*/TS* entities, FY2091) is cleaned up automatically by the fixture teardown, and earlier leftovers were removed by id.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run: REACT_APP_BACKEND_URL=... pytest /app/backend/tests/test_consolidation.py -p no:xdist -o addopts=''. Each run creates TP<hex>/TS<hex> entities in FY2091 and removes them in teardown. The test_sla_remind_zero and test_fx_empty_rate_not_500 tests are expected to fail until those bugs are fixed. UI demo POV: UPAR (parent) / USUB1 (sub, 80%), ACT, FY2092, Jan. Year and period are free-text inputs in the POV bars, and entity/scenario are selects (testid prefix cons-<screen>-pov-<field>). Pre-existing fin_analyzer failures (3 validation bugs from iteration_42) are not regressions.",
+  "rca of the issue": "1) Approvals 500: Motor find() without projection returned _id (ObjectId), which was embedded in the response under doc['assignment']. 2) DF-09/download 500: the Total column summed every non-heading row, including ST text rows that _compute_dataform returns as ''. 3) Frontend crash: React treats a useEffect callback's return value as its cleanup. `useEffect(load)` returned a Promise, so React called promise() on re-run/unmount (immediately in StrictMode dev), giving 'destroy is not a function'."
+}

@@ -25,7 +25,7 @@ const RunTab = () => {
   const [busy, setBusy] = useState(false);
   useEffect(() => { api.get("/consolidation/dimensions/entity").then((r) => { setEntities(r.data); if (r.data[0]) setPov((p) => ({ ...p, entity: r.data[0].code })); }); }, []);
   const loadRuns = () => { if (pov.entity) api.get("/consolidation/runs", { params: { entity: pov.entity, year: pov.year, period: pov.period } }).then((r) => setRuns(r.data)); };
-  useEffect(loadRuns, [pov]); // eslint-disable-line
+  useEffect(() => { loadRuns(); }, [pov]); // eslint-disable-line
 
   const validate = async () => {
     try { const { data } = await api.post("/consolidation/runs/validate", pov); setValidation(data); }
@@ -109,7 +109,7 @@ const ReconciliationTab = () => {
   const [rows, setRows] = useState([]);
   useEffect(() => { api.get("/consolidation/dimensions/entity").then((r) => { setEntities(r.data); if (r.data[0]) setFilters((f) => ({ ...f, run_entity: r.data[0].code })); }); }, []);
   const load = () => { if (filters.run_entity) api.get("/consolidation/ic-reconciliation", { params: filters }).then((r) => setRows(r.data)); };
-  useEffect(load, [filters]); // eslint-disable-line
+  useEffect(() => { load(); }, [filters]); // eslint-disable-line
   const update = async (id, resolution_status, comments) => {
     try { await api.post(`/consolidation/ic-reconciliation/${id}`, { resolution_status, comments }); toast.success("Updated"); load(); }
     catch (e) { toast.error(e?.response?.data?.detail || "Could not update"); }
@@ -166,7 +166,7 @@ const AdjustmentsTab = () => {
     api.get("/consolidation/dimensions/intercompany").then((r) => setIntercompanies(r.data));
   }, []);
   const load = () => { if (filters.entity) api.get("/consolidation/adjustments", { params: filters }).then((r) => setRows(r.data)); };
-  useEffect(load, [filters]); // eslint-disable-line
+  useEffect(() => { load(); }, [filters]); // eslint-disable-line
   const save = async () => {
     try {
       await api.post("/consolidation/adjustments", { ...filters, ...draft, debit: +draft.debit || 0, credit: +draft.credit || 0 });

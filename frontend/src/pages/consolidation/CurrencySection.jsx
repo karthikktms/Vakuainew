@@ -24,7 +24,7 @@ export default function CurrencySection() {
     if (!filters.entity) return;
     api.get("/consolidation/exchange-rates", { params: filters }).then((r) => setRows(r.data));
   };
-  useEffect(load, [filters]); // eslint-disable-line
+  useEffect(() => { load(); }, [filters]); // eslint-disable-line
 
   const save = async () => {
     try {

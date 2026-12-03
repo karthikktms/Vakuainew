@@ -409,6 +409,7 @@ MENU_CATALOG = [
     {"key": "epbcs",              "label": "Planning & Budgeting (EPBCS)", "product_admin_only": False},
     {"key": "reporting_agent",    "label": "Reporting Agent",      "product_admin_only": False},
     {"key": "commodity",          "label": "Commodity Asset Management", "product_admin_only": False},
+    {"key": "fin_analyzer",       "label": "Financial Analyzer",   "product_admin_only": False},
     {"key": "finance_efficiency", "label": "Finance Efficiency",   "product_admin_only": False},
     {"key": "telecom",            "label": "Telecom Solution",     "product_admin_only": False},
     {"key": "treasury",           "label": "Dashboard & Treasury", "product_admin_only": False},

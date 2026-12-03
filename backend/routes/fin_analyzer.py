@@ -15,6 +15,7 @@ import httpx
 from cryptography.fernet import Fernet
 from fastapi import APIRouter, Body, Depends, HTTPException
 
+from erp_agents_catalog import default_menus_for_role
 from fin_reports_catalog import SCHEDULE3_CATALOG
 from routes.fin_reports import (
     _find_sibling_tb, _prior_month_period, _prior_year_period, _tid,
@@ -26,6 +27,13 @@ import os as _os  # noqa: E402
 _VERIFY_ORACLE_SSL = _os.environ.get("ORACLE_VERIFY_SSL", "false").lower() in ("1", "true", "yes")
 
 _MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def _require_menu(user: dict) -> None:
+    allowed = user.get("allowed_menus") or default_menus_for_role(user.get("role", "user"))
+    if "fin_analyzer" not in allowed:
+        raise HTTPException(403, "Financial Analyzer is not enabled for your account")
+
 
 
 def _oracle_period(period: str) -> str:
@@ -128,10 +136,12 @@ def register(api: APIRouter, db, get_current_user, *, new_id, jwt_secret: str,
     # ===== Settings (Oracle ledger name / chart-of-accounts shape for this tenant) =====
     @api.get("/fin-analyzer/settings")
     async def get_settings(user: dict = Depends(get_current_user)):
+        _require_menu(user)
         return await _settings(_tid(user))
 
     @api.post("/fin-analyzer/settings")
     async def save_settings(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        _require_menu(user)
         tid = _tid(user)
         doc = {
             "tenant_id": tid,
@@ -147,6 +157,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, jwt_secret: str,
     # ===== Variance / Movement / Ratio analysis =====
     @api.post("/fin-analyzer/analysis")
     async def analysis(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        _require_menu(user)
         tid = _tid(user)
         format_type = (body.get("format_type") or "standard").strip()
         tb_id = (body.get("tb_id") or "").strip()
@@ -176,6 +187,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, jwt_secret: str,
 
     @api.post("/fin-analyzer/ai-insights")
     async def ai_insights(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        _require_menu(user)
         if not emergent_key:
             raise HTTPException(400, "AI insights are not configured for this environment")
         a = body.get("analysis") or {}
@@ -205,6 +217,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, jwt_secret: str,
     # ===== Oracle Fusion: journal drill-down =====
     @api.post("/fin-analyzer/journal-drilldown")
     async def journal_drilldown(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        _require_menu(user)
         tid = _tid(user)
         account_code = (body.get("account_code") or "").strip()
         period = (body.get("period") or "").strip()
@@ -273,6 +286,7 @@ def register(api: APIRouter, db, get_current_user, *, new_id, jwt_secret: str,
     # ===== Oracle Fusion: reconcile a Trial Balance's mapped accounts =====
     @api.post("/fin-analyzer/reconcile")
     async def reconcile(body: dict = Body(...), user: dict = Depends(get_current_user)):
+        _require_menu(user)
         tid = _tid(user)
         tb_id = (body.get("tb_id") or "").strip()
         format_type = (body.get("format_type") or "standard").strip()

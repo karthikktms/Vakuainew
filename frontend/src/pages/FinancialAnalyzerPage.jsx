@@ -79,7 +79,7 @@ function UploadPanel({ onUploaded }) {
           <select value={tbType} onChange={(e) => setTbType(e.target.value)} data-testid="fa-upload-tbtype-select"
             className="text-[13px] font-semibold text-[#0B1E3F] bg-white border border-slate-200 rounded-sm px-2 py-1.5">
             <option value="period">Monthly</option>
-            <option value="opening">Opening Balance (one-time)</option>
+            <option value="opening_balance">Opening Balance (one-time)</option>
           </select>
         </label>
         <label className="inline-flex items-center gap-2 bg-[#0B1E3F] text-white px-4 py-2 text-[12px] font-bold uppercase tracking-wider rounded-sm cursor-pointer hover:bg-[#13296b] transition-colors">
@@ -94,6 +94,13 @@ function UploadPanel({ onUploaded }) {
 }
 
 // ------------------------------------------- Ratio / Variance / Movement / AI
+function fmtRatio(r) {
+  if (r.value == null) return "—";
+  if (r.key.includes("margin") || r.key.includes("roa") || r.key.includes("roe") || r.key === "equity_ratio") return fmtPct(r.value);
+  if (r.key === "working_capital") return fmt(r.value);
+  return Number(r.value).toFixed(2);
+}
+
 function RatioCard({ r }) {
   if (r.unavailable) {
     return (
@@ -106,9 +113,7 @@ function RatioCard({ r }) {
   return (
     <div className="rounded-sm border border-slate-200 bg-white shadow-sm p-3" data-testid={`fa-ratio-${r.key}`}>
       <div className="text-[11px] font-bold text-slate-500">{r.label}</div>
-      <div className="text-xl font-black text-[#0B1E3F] mt-1 font-tabular-nums">
-        {r.key.includes("margin") || r.key.includes("roa") || r.key.includes("roe") || r.key === "equity_ratio" ? fmtPct(r.value) : fmt(r.value)}
-      </div>
+      <div className="text-xl font-black text-[#0B1E3F] mt-1 font-tabular-nums">{fmtRatio(r)}</div>
       <div className="text-[10px] text-slate-400 mt-0.5">{r.formula}</div>
     </div>
   );

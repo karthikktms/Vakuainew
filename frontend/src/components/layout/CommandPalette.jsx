@@ -68,6 +68,9 @@ const CATALOG = [
     ["/commodity/reconciliation", "Back-Office Reconciliation"],
     ["/commodity/masters", "Commodity Setup & Masters"],
   ]},
+  { menu: "fin_analyzer", group: "Financial Analyzer", items: [
+    ["/financial-analyzer", "Schedule & Financial Analyzer"],
+  ]},
   { menu: "reporting_agent", group: "Reporting Agent", items: [
     ["/reporting/ai", "Ask AI"], ["/reporting/catalog", "Report Catalog"],
     ["/reporting/queries", "Report Queries"], ["/reporting/connection", "Fusion Connection"],

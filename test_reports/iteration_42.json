@@ -1,0 +1,47 @@
+{
+  "summary": "Tested the new Financial Analyzer module end-to-end (backend pytest with 16 tests plus Playwright UI) and ran a Schedule III regression check (87 existing pytest tests, plus a UI check of the Balance Sheet, Supporting Schedules and Ledgers tabs). Everything in the review request works: the sidebar group and nav link, the CSV upload (toast shown, new TB appears in both dropdowns), the ind_as analysis (5 grand-total cards, 7 ratio cards, an empty Variance section with the 'no prior-year TB' label, 8 BS and 5 P&L movement rows vs Aug-2026, with Cash at +72,31,29,762), the AI narrative (rendered in about 10s and cites the real numbers), saving Oracle Settings (toast shown), and the clean 400 'Oracle Fusion rejected these credentials' errors from reconcile and journal-drilldown. Found 1 UI bug (ratio values rounded to whole numbers), 1 UI/backend mismatch (the Opening Balance TB type always fails), 2 unhandled 500s and 1 menu-catalog gap.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/fin-analyzer/settings", "issue": "A non-numeric coa_segments or account_segment_position (e.g. 'abc') causes a raw int() ValueError and HTTP 500. There is no Pydantic model and no bounds check. Also, an account_segment_position greater than coa_segments (or 0) saves fine, but reconcile then fails with an IndexError 500 (or silently writes the wrong segment when the value is 0, because index -1 is used)."},
+      {"endpoint": "POST /api/fin-analyzer/journal-drilldown", "issue": "A period that is not YYYY-MM (e.g. 'Sep') makes _oracle_period() raise a ValueError and return HTTP 500. It should validate the period with a regex and return 400."},
+      {"endpoint": "POST /api/fin-analyzer/ai-insights", "issue": "The LlmChat.send_message call has no try/except, so an LLM or budget error surfaces as a raw 500. It currently works."},
+      {"endpoint": "MENU_CATALOG (backend/erp_agents_catalog.py)", "issue": "'fin_analyzer' is not in MENU_CATALOG or ALL_MENU_KEYS. The product-admin 'update user menus' endpoint (routes/erp_agents.py ~line 694) filters menus against ALL_MENU_KEYS, so the menu cannot be granted to any other user, and the next menu save for admin@digitrans.partners will silently remove it. It is also missing from default_menus_for_role and from CommandPalette.jsx."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "RatioCard (FinancialAnalyzerPage.jsx)", "issue": "Non-percentage ratios are passed through fmt(), which uses maximumFractionDigits:0. As a result, Current Ratio shows '7' instead of 7.24 and Debt to Equity shows '0' instead of 0.25. Use 2 decimals for ratio values and keep the 0-decimal currency format only for working_capital.", "selector": "[data-testid=fa-ratio-current_ratio], [data-testid=fa-ratio-debt_to_equity]", "priority": "HIGH"},
+      {"component": "UploadPanel TB Type select", "issue": "The 'Opening Balance (one-time)' option has value 'opening', but tb-quick-upload only accepts 'period' or 'opening_balance'. Every opening-balance upload from this page fails with 400 'tb_type must be 'period' or 'opening_balance''.", "selector": "[data-testid=fa-upload-tbtype-select]", "priority": "HIGH"}
+    ],
+    "integration_issues": [
+      {"flow": "AnalysisPanel", "issue": "Changing Format or Trial Balance after a run leaves the stale results and AI narrative on screen until Run Analysis is clicked again. Consider clearing data when the inputs change.", "affected_selectors": ["fa-analysis-format-select", "fa-analysis-tb-select", "fa-analysis-results"]},
+      {"flow": "Sidebar", "issue": "Opening /financial-analyzer directly does not auto-expand the 'Financial Analyzer' group or highlight the active link; it only expands after clicking the toggle.", "affected_selectors": ["fin-analyzer-group-toggle"]}
+    ],
+    "design_issues": [
+      {"screen": "Financial Analyzer - Variance section", "issues": ["The empty-state text 'No variance data available for this period.' has no padding and touches the bordered container edge (MoversTable empty <p> needs p-3)."]},
+      {"screen": "Global layout (also on the Schedule III page, so not new)", "issues": ["The dark sidebar does not stretch to the full viewport height on short pages; a white strip shows below it at 1920x1080."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_fin_analyzer.py", "/app/test_reports/pytest/fin_analyzer.xml"],
+  "action_items": [
+    "Fix RatioCard formatting: show current_ratio and debt_to_equity with 2 decimals (they currently display 7 and 0).",
+    "Change the UploadPanel opening option value from 'opening' to 'opening_balance'.",
+    "Add 'fin_analyzer' to MENU_CATALOG in erp_agents_catalog.py (and to the CommandPalette) so it can be granted and is not stripped on the next menu update.",
+    "Validate /fin-analyzer/settings input with Pydantic: ints, coa_segments >= 1, 1 <= account_segment_position <= coa_segments. Return 400/422 instead of 500.",
+    "Validate the period format in journal-drilldown (and in _oracle_period) and return 400 instead of 500.",
+    "Wrap the AI insights LLM call in try/except and return a readable 502 error."
+  ],
+  "critical_code_review_comments": [
+    "The fin-analyzer endpoints check authentication but not menu permission. Any logged-in user without 'fin_analyzer' can call analysis, settings, reconcile and drilldown. In particular, POST settings lets any tenant user overwrite the tenant-wide Oracle ledger settings.",
+    "journal-drilldown only looks at the first 5 journal batches for the period, and the first 10 headers per batch, with no ledger filter. Results will be badly incomplete or come from other ledgers on a real Oracle instance. account_code is also interpolated unescaped into the Oracle q= filter.",
+    "reconcile makes up to 100 sequential Oracle calls, each with a 20s timeout (worst case well over 30 minutes), and silently skips non-auth errors, so an empty result looks like success. Consider asyncio.gather with a concurrency limit and reporting the skipped accounts. It also only checks mapped accounts (Schedule III reports 26 unmapped for Sep-2026).",
+    "The UploadPanel ledger list is loaded once and not refreshed (minor)."
+  ],
+  "updated_files": ["/app/backend/tests/test_fin_analyzer.py"],
+  "success_rate": {"backend": "81% (13/16; the 3 failures are minor input-validation/value-mismatch bugs; core flows 100%)", "frontend": "90% (all requested flows work; ratio decimals bug and opening-type mismatch)"},
+  "seed_data_creation": "Created TEST Trial Balances (UI: Mashreq MGN India PRL 2026-10, id 630acca8-e694-4561-a8b8-c1e0326f3407; API: 2099-10) and deleted both by id. Verified that no 2026-10 TB remains. The real 2026-04 to 2026-09 TBs were not touched. fin_analyzer_settings for tenant co:vakuai is now ledger_name='Vision Operations USA', currency='USD' (set during testing as the request asked).",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run with: cd /app/backend && REACT_APP_BACKEND_URL=... pytest tests/test_fin_analyzer.py -p no:xdist. The Oracle demo creds return 401, so reconcile and drilldown are expected to return 400; the reconcile table and journal modal cannot be reached in the UI. Schedule III is at /planning/financials/schedule3; the 87 tests in test_fin_reports_*.py pass (about 3 minutes). Expected numbers for Sep-2026 ind_as: current ratio 7.24, D/E 0.25, net margin 15.25%."
+}

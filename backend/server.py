@@ -411,6 +411,10 @@ async def _init_db():
             {"allowed_menus": {"$exists": True}},
             {"$addToSet": {"allowed_menus": "commodity"}},
         )
+        await db.users.update_many(
+            {"allowed_menus": {"$exists": True}},
+            {"$addToSet": {"allowed_menus": "consolidation"}},
+        )
     except Exception as e:
         log.warning("Menu key backfill skipped: %s", e)
 
@@ -568,6 +572,7 @@ from routes.epbcs import register as register_epbcs  # noqa: E402
 from routes.fin_reports import register as register_fin_reports  # noqa: E402
 from routes.fin_analyzer import register as register_fin_analyzer  # noqa: E402
 from routes.reporting_agent import register as register_reporting  # noqa: E402
+from routes.consolidation import register as register_consolidation  # noqa: E402
 
 LOADED_MODULES: set[str] = set()
 _erp_tick_fn = None  # populated by erp_agents.register, used by the scheduler background task
@@ -603,6 +608,7 @@ _safe_register("fin_analyzer", register_fin_analyzer, api, db, get_current_user,
                oracle_base=os.environ.get("ORACLE_FUSION_BASE_URL", "").rstrip("/"),
                oracle_user=os.environ.get("ORACLE_FUSION_USERNAME", ""),
                oracle_pass=os.environ.get("ORACLE_FUSION_PASSWORD", ""))
+_safe_register("consolidation", register_consolidation, api, db, get_current_user, new_id=new_id)
 from routes import commodity as register_cam_mod  # noqa: E402
 _safe_register("cam", register_cam_mod.register, api, db, get_current_user, new_id=new_id,
                emergent_key=os.environ.get("EMERGENT_LLM_KEY", ""))

@@ -406,6 +406,7 @@ MENU_CATALOG = [
     {"key": "erp_agents",         "label": "ERP AI Agents",        "product_admin_only": False},
     {"key": "p2p_compliance",     "label": "P2P Compliance",       "product_admin_only": False},
     {"key": "epm",                "label": "EPM",                  "product_admin_only": False},
+    {"key": "consolidation",      "label": "Financial Consolidation",    "product_admin_only": False},
     {"key": "epbcs",              "label": "Planning & Budgeting (EPBCS)", "product_admin_only": False},
     {"key": "reporting_agent",    "label": "Reporting Agent",      "product_admin_only": False},
     {"key": "commodity",          "label": "Commodity Asset Management", "product_admin_only": False},

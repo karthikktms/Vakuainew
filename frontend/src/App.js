@@ -29,6 +29,7 @@ import P2PCompliancePage from "@/pages/p2p/P2PCompliancePage";
 import FinancialAnalyzerPage from "@/pages/FinancialAnalyzerPage";
 import EpmPage from "@/pages/epm/EpmPage";
 import EpbcsPage from "@/pages/epbcs/EpbcsPage";
+import ConsolidationPage from "@/pages/consolidation/ConsolidationPage";
 import ReportingPage from "@/pages/reporting/ReportingPage";
 import CommodityPage from "@/pages/commodity/CommodityPage";
 import AlmDashboardPage from "@/pages/alm/AlmDashboardPage";
@@ -111,6 +112,9 @@ export default function App() {
             <Route path="/financial-analyzer" element={<Protected><FinancialAnalyzerPage /></Protected>} />
             <Route path="/epm" element={<Protected><EpmPage /></Protected>} />
             <Route path="/epm/consolidation" element={<Protected><EpmPage /></Protected>} />
+            <Route path="/consolidation" element={<Protected><ConsolidationPage /></Protected>} />
+            <Route path="/consolidation/:section" element={<Protected><ConsolidationPage /></Protected>} />
+            <Route path="/consolidation/:section/:sub" element={<Protected><ConsolidationPage /></Protected>} />
             <Route path="/planning" element={<Protected><EpbcsPage /></Protected>} />
             <Route path="/planning/:section" element={<Protected><EpbcsPage /></Protected>} />
             <Route path="/planning/:section/:sub" element={<Protected><EpbcsPage /></Protected>} />

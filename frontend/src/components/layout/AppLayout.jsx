@@ -33,6 +33,7 @@ import {
   Drop,
   Tray,
   LockKey,
+  Stack,
 } from "@phosphor-icons/react";
 import ProfileSetupModal from "@/components/erp/ProfileSetupModal";
 import ChangePasswordModal from "@/components/erp/ChangePasswordModal";
@@ -146,6 +147,7 @@ export default function AppLayout({ children }) {
   const [p2pOpen, toggleP2p] = useGroup("p2p");
   const [finAnalyzerOpen, toggleFinAnalyzer] = useGroup("fin_analyzer");
   const [epmOpen, toggleEpm] = useGroup("epm");
+  const [consolidationOpen, toggleConsolidation] = useGroup("consolidation");
   const [epbcsOpen, toggleEpbcs] = useGroup("epbcs");
   const [camOpen, toggleCam] = useGroup("cam");
   const [reportingOpen, toggleReporting] = useGroup("reporting");
@@ -162,6 +164,10 @@ export default function AppLayout({ children }) {
 
   React.useEffect(() => {
     if (pathname.startsWith("/planning") && !epbcsOpen) toggleEpbcs();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  React.useEffect(() => {
+    if (pathname.startsWith("/consolidation") && !consolidationOpen) toggleConsolidation();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const closeMobile = () => setMobileOpen(false);
@@ -392,6 +398,80 @@ export default function AppLayout({ children }) {
                     <ChartLineUp size={16} weight="bold" />
                     <span>Entity Consolidation</span>
                   </NavLink>
+                </div>
+              )}
+            </div>
+            )}
+
+            {/* Financial Consolidation group */}
+            {canSee("consolidation") && (
+            <div className="pt-4 mt-2 border-t border-white/10" data-testid="consolidation-group">
+              <button
+                onClick={toggleConsolidation}
+                data-testid="consolidation-group-toggle"
+                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 hover:text-white"
+              >
+                <span className="flex items-center gap-2">
+                  <Stack size={14} weight="fill" className="text-amber-400" /> Financial Consolidation
+                </span>
+                <CaretDown size={12} weight="bold" className={`transition-transform ${consolidationOpen ? "" : "-rotate-90"}`} />
+              </button>
+              {consolidationOpen && (
+                <div className="mt-1 space-y-0.5">
+                  {[
+                    ["setup", "Setup & Masters", Gear, [
+                      ["config", "Fiscal Configuration"], ["masters", "Dimension Masters"], ["ownership", "Ownership & NCI"]]],
+                    ["journals", "Journal Management", BookOpen, []],
+                    ["workflow", "Approval Workflow", ShieldCheck, [
+                      ["assignments", "Workflow Setup"], ["sla", "SLA & Notifications"], ["tracking", "Approval Status Tracking"]]],
+                    ["currency", "Currency Translation", CurrencyCircleDollar, []],
+                    ["statements", "Financial Statements", Files, [
+                      ["mapping", "Account Mapping"], ["balances", "GL Balances"],
+                      ["balance-sheet", "Balance Sheet"], ["income-statement", "Income Statement"],
+                      ["notes", "Notes to Accounts"], ["download", "Download"]]],
+                    ["processing", "Consolidation Processing", ArrowsClockwise, [
+                      ["run", "Run Consolidation"], ["reconciliation", "Intercompany Reconciliation"], ["adjustments", "Adjustments"]]],
+                  ].map(([key, label, Icon, subs]) => {
+                    const sectionActive = pathname === `/consolidation/${key}` || pathname.startsWith(`/consolidation/${key}/`);
+                    const currentSub = sectionActive ? (pathname.split("/")[3] || "") : "";
+                    return (
+                      <div key={key}>
+                        <button
+                          data-testid={`nav-consolidation-${key}`}
+                          onClick={() => { closeMobile(); nav(`/consolidation/${key}`); }}
+                          className={`w-full flex items-center gap-3 px-3 py-2.5 text-[13px] font-medium transition-colors mx-2 text-left border-l-2 ${
+                            sectionActive
+                              ? "border-[#C8A24B] bg-white/[0.08] text-white"
+                              : "border-transparent text-gray-300 hover:bg-white/[0.06] hover:text-white"
+                          }`}>
+                          <Icon size={16} weight="bold" />
+                          <span className="flex-1">{label}</span>
+                          {subs.length > 0 && (
+                            <CaretDown size={11} weight="bold"
+                              className={`transition-transform ${sectionActive ? "" : "-rotate-90"} text-gray-500`} />
+                          )}
+                        </button>
+                        {sectionActive && subs.length > 0 && (
+                          <div className="mt-0.5 mb-1 space-y-0.5">
+                            {subs.map(([sk, sl], i) => {
+                              const subActive = currentSub === sk || (!currentSub && i === 0);
+                              return (
+                                <NavLink key={sk} to={`/consolidation/${key}/${sk}`}
+                                  data-testid={`nav-consolidation-${key}-${sk}`} onClick={closeMobile}
+                                  className={`flex items-center gap-2 ml-9 mr-2 px-3 py-1.5 text-[12px] transition-colors border-l ${
+                                    subActive
+                                      ? "border-[#C8A24B] bg-white/[0.06] text-[#C8A24B] font-semibold"
+                                      : "border-white/10 text-gray-400 hover:bg-white/[0.06] hover:text-white"
+                                  }`}>
+                                  <span className="truncate">{sl}</span>
+                                </NavLink>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

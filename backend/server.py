@@ -566,6 +566,7 @@ from routes.p2p_compliance import register as register_p2p  # noqa: E402
 from routes.epm import register as register_epm  # noqa: E402
 from routes.epbcs import register as register_epbcs  # noqa: E402
 from routes.fin_reports import register as register_fin_reports  # noqa: E402
+from routes.fin_analyzer import register as register_fin_analyzer  # noqa: E402
 from routes.reporting_agent import register as register_reporting  # noqa: E402
 
 LOADED_MODULES: set[str] = set()
@@ -596,6 +597,12 @@ _safe_register("epm", register_epm, api, db, get_current_user, new_id=new_id,
 _epbcs_tick_fn = _safe_register("epbcs", register_epbcs, api, db, get_current_user, new_id=new_id,
                emergent_key=os.environ.get("EMERGENT_LLM_KEY", ""))
 _safe_register("fin_reports", register_fin_reports, api, db, get_current_user, new_id=new_id)
+_safe_register("fin_analyzer", register_fin_analyzer, api, db, get_current_user, new_id=new_id,
+               jwt_secret=JWT_SECRET,
+               emergent_key=os.environ.get("EMERGENT_LLM_KEY", ""),
+               oracle_base=os.environ.get("ORACLE_FUSION_BASE_URL", "").rstrip("/"),
+               oracle_user=os.environ.get("ORACLE_FUSION_USERNAME", ""),
+               oracle_pass=os.environ.get("ORACLE_FUSION_PASSWORD", ""))
 from routes import commodity as register_cam_mod  # noqa: E402
 _safe_register("cam", register_cam_mod.register, api, db, get_current_user, new_id=new_id,
                emergent_key=os.environ.get("EMERGENT_LLM_KEY", ""))

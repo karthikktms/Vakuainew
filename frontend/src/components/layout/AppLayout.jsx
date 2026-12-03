@@ -144,6 +144,7 @@ export default function AppLayout({ children }) {
   const [treasuryOpen, toggleTreasury] = useGroup("treasury");
   const [adminOpen, toggleAdmin] = useGroup("admin");
   const [p2pOpen, toggleP2p] = useGroup("p2p");
+  const [finAnalyzerOpen, toggleFinAnalyzer] = useGroup("fin_analyzer");
   const [epmOpen, toggleEpm] = useGroup("epm");
   const [epbcsOpen, toggleEpbcs] = useGroup("epbcs");
   const [camOpen, toggleCam] = useGroup("cam");
@@ -340,6 +341,31 @@ export default function AppLayout({ children }) {
                     className={navItemClass} onClick={closeMobile}>
                     <ShieldWarning size={16} weight="bold" />
                     <span>Compliance Agent</span>
+                  </NavLink>
+                </div>
+              )}
+            </div>
+            )}
+
+            {/* Financial Analyzer (standalone) */}
+            {canSee("fin_analyzer") && (
+            <div className="pt-4 mt-2 border-t border-white/10" data-testid="fin-analyzer-group">
+              <button
+                onClick={toggleFinAnalyzer}
+                data-testid="fin-analyzer-group-toggle"
+                className="w-full flex items-center justify-between px-3 py-2 text-[10px] tracking-[0.2em] uppercase font-bold text-gray-400 hover:text-white"
+              >
+                <span className="flex items-center gap-2">
+                  <Calculator size={14} weight="fill" className="text-amber-400" /> Financial Analyzer
+                </span>
+                <CaretDown size={12} weight="bold" className={`transition-transform ${finAnalyzerOpen ? "" : "-rotate-90"}`} />
+              </button>
+              {finAnalyzerOpen && (
+                <div className="mt-1 space-y-0.5">
+                  <NavLink to="/financial-analyzer" data-testid="nav-fin-analyzer"
+                    className={navItemClass} onClick={closeMobile}>
+                    <Calculator size={16} weight="bold" />
+                    <span>Schedule &amp; Fin. Analyzer</span>
                   </NavLink>
                 </div>
               )}

@@ -65,20 +65,29 @@ const MastersTab = () => {
   const [dimType, setDimType] = useState("entity");
   const [items, setItems] = useState([]);
   const [currencies, setCurrencies] = useState([]);
-  const emptyDraft = { code: "", name: "", currency: "", type: "" };
+  const emptyDraft = { code: "", name: "", currency: "", type: "", parent: "" };
   const [draft, setDraft] = useState(emptyDraft);
+  const [codeLocked, setCodeLocked] = useState(false);
   const isReadonly = dimType in READONLY_DIMS;
   const cfg = EDITABLE_DIMS[dimType];
 
   const load = (t) => api.get(`/consolidation/dimensions/${t}`).then((r) => setItems(r.data));
-  useEffect(() => { load(dimType); setDraft(emptyDraft); }, [dimType]); // eslint-disable-line
+  useEffect(() => { load(dimType); setDraft(emptyDraft); setCodeLocked(false); }, [dimType]); // eslint-disable-line
   useEffect(() => { api.get("/consolidation/dimensions/currency").then((r) => setCurrencies(r.data)); }, []);
+
+  const openEdit = async (it) => {
+    setDraft({ ...it });
+    try {
+      const { data } = await api.get(`/consolidation/dimensions/${dimType}/${it.id}/in-use`);
+      setCodeLocked(data.in_use);
+    } catch { setCodeLocked(true); }
+  };
 
   const save = async () => {
     try {
       await api.post(`/consolidation/dimensions/${dimType}`, draft);
       toast.success(draft.id ? "Member updated" : "Member created");
-      setDraft(emptyDraft);
+      setDraft(emptyDraft); setCodeLocked(false);
       load(dimType);
     } catch (e) { toast.error(e?.response?.data?.detail || "Could not save member"); }
   };
@@ -86,6 +95,19 @@ const MastersTab = () => {
     try { await api.delete(`/consolidation/dimensions/${dimType}/${id}`); load(dimType); }
     catch (e) { toast.error(e?.response?.data?.detail || "Delete failed"); }
   };
+
+  // Tree-order (parent immediately followed by its children) for the taxonomy dims.
+  const ordered = (() => {
+    if (dimType !== "data_source" && dimType !== "movement") return items;
+    const byParent = {};
+    items.forEach((it) => { (byParent[it.parent || ""] = byParent[it.parent || ""] || []).push(it); });
+    const out = [];
+    const visit = (parentCode, depth) => {
+      (byParent[parentCode] || []).forEach((it) => { out.push({ ...it, depth }); visit(it.code, depth + 1); });
+    };
+    visit("", 0);
+    return out;
+  })();
 
   return (
     <div className="space-y-5">
@@ -101,9 +123,9 @@ const MastersTab = () => {
       {!isReadonly && (
         <Card title={draft.id ? `Edit member — ${cfg.label}` : `Add member — ${cfg.label}`} testid="cons-dim-editor">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Field label={draft.id ? "Code * (locked)" : "Code *"}>
-              <Input data-testid="cons-dim-code" value={draft.code} disabled={!!draft.id}
-                className={draft.id ? "bg-slate-100 text-slate-500" : ""}
+            <Field label={draft.id && codeLocked ? "Code * (locked — in use)" : "Code *"}>
+              <Input data-testid="cons-dim-code" value={draft.code} disabled={!!draft.id && codeLocked}
+                className={draft.id && codeLocked ? "bg-slate-100 text-slate-500" : ""}
                 onChange={(e) => setDraft({ ...draft, code: e.target.value })} />
             </Field>
             <Field label="Name *">
@@ -128,7 +150,7 @@ const MastersTab = () => {
           </div>
           <div className="mt-3 flex justify-end gap-2">
             {draft.id && (
-              <button onClick={() => setDraft(emptyDraft)} className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
+              <button onClick={() => { setDraft(emptyDraft); setCodeLocked(false); }} className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
             )}
             <Btn onClick={save} data-testid="cons-dim-save"
               disabled={!draft.code || !draft.name || (cfg.needsCurrency && !draft.currency) || (cfg.needsType && !draft.type)}>
@@ -151,16 +173,21 @@ const MastersTab = () => {
               </tr>
             </thead>
             <tbody>
-              {items.map((it) => (
+              {ordered.map((it) => (
                 <tr key={it.id} className="border-b border-slate-100 hover:bg-slate-50" data-testid={`cons-dim-row-${it.code}`}>
-                  <td className="py-2 pr-3 font-mono text-[12px]">{it.code}</td>
+                  <td className="py-2 pr-3 font-mono text-[12px]" style={it.depth ? { paddingLeft: `${it.depth * 18 + 12}px` } : undefined}>
+                    {it.depth > 0 && <span className="text-slate-300 mr-1">└</span>}{it.code}
+                  </td>
                   <td className="py-2 pr-3 font-medium">{it.name}</td>
                   {dimType === "entity" && <td className="py-2 pr-3 text-slate-600">{it.currency}</td>}
                   {dimType === "account" && <td className="py-2 pr-3 text-slate-600">{it.type}</td>}
                   {(dimType === "data_source" || dimType === "movement") && <td className="py-2 pr-3 text-slate-500 font-mono text-[12px]">{it.parent || "—"}</td>}
                   {!isReadonly && (
                     <td className="py-2">
-                      <button onClick={() => del(it.id)} data-testid={`cons-dim-delete-${it.code}`} className="text-slate-400 hover:text-red-600"><Trash size={14} /></button>
+                      <div className="flex items-center gap-2">
+                        <button onClick={() => openEdit(it)} data-testid={`cons-dim-edit-${it.code}`} className="text-slate-400 hover:text-[#0B1E3F]"><Plus size={13} className="rotate-45" /></button>
+                        <button onClick={() => del(it.id)} data-testid={`cons-dim-delete-${it.code}`} className="text-slate-400 hover:text-red-600"><Trash size={14} /></button>
+                      </div>
                     </td>
                   )}
                 </tr>
@@ -232,7 +259,7 @@ const OwnershipTab = () => {
               <tr className="text-left text-[10px] tracking-[0.15em] uppercase text-slate-500 border-b border-slate-200">
                 <th className="py-2 pr-3">Entity</th><th className="py-2 pr-3">Parent Entity</th>
                 <th className="py-2 pr-3">Direct Own. %</th><th className="py-2 pr-3">Consolidation %</th>
-                <th className="py-2 pr-3">NCI %</th><th className="py-2 w-8" />
+                <th className="py-2 pr-3">NCI %</th><th className="py-2 pr-3">Effective From</th><th className="py-2 w-8" />
               </tr>
             </thead>
             <tbody>
@@ -243,6 +270,7 @@ const OwnershipTab = () => {
                   <td className="py-2 pr-3">{r.direct_ownership_pct}%</td>
                   <td className="py-2 pr-3 font-semibold text-[#0B1E3F]">{r.consolidation_pct}%</td>
                   <td className="py-2 pr-3 text-amber-700">{r.nci_pct}%</td>
+                  <td className="py-2 pr-3 text-slate-500" data-testid={`cons-own-effective-${r.entity}`}>{r.effective_from || "—"}</td>
                   <td className="py-2"><button onClick={() => del(r.id)} data-testid={`cons-own-delete-${r.entity}`} className="text-slate-400 hover:text-red-600"><Trash size={14} /></button></td>
                 </tr>
               ))}

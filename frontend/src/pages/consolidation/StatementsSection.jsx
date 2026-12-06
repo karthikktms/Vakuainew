@@ -1,10 +1,10 @@
 /** Consolidation — Account Mapping, GL Balances, Balance Sheet, Income Statement,
  * Notes to Accounts and the complete financial-statements download. */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import api from "@/lib/api";
 import { toast } from "sonner";
-import { Plus, Trash, DownloadSimple } from "@phosphor-icons/react";
-import { Field, Input, Select, Card, Btn, ConsPovBar, fmtNum } from "./common";
+import { Plus, Trash, DownloadSimple, UploadSimple, FileArrowDown } from "@phosphor-icons/react";
+import { Field, Input, Select, Card, Btn, ConsPovBar, fmtNum, usePeriodOptions, useYearOptions } from "./common";
 import NoteDataform from "./NoteDataform";
 
 export default function StatementsSection({ sub }) {
@@ -31,48 +31,78 @@ function usePovBasics() {
 }
 
 const AccountMappingTab = () => {
-  const { entities, pov, setPov } = usePovBasics();
+  const [entities, setEntities] = useState([]);
+  const [accounts, setAccounts] = useState([]);
+  const [entity, setEntity] = useState("");
   const [rows, setRows] = useState([]);
-  const [lineItems, setLineItems] = useState([]);
+  const [hierarchy, setHierarchy] = useState([]);
+  const [itemLabels, setItemLabels] = useState({});
   const empty = { account_code: "", account_name: "", fs_line_item: "", sub_category: "" };
   const [draft, setDraft] = useState(empty);
-  const load = () => { if (pov.entity && pov.year && pov.period) api.get("/consolidation/account-mapping", { params: pov }).then((r) => setRows(r.data)); };
-  useEffect(() => { api.get("/consolidation/fs-line-items").then((r) => setLineItems(r.data)); }, []);
-  useEffect(() => { load(); }, [pov]); // eslint-disable-line
+  const load = (e) => { if (e) api.get("/consolidation/account-mapping", { params: { entity: e } }).then((r) => setRows(r.data)); };
+  useEffect(() => {
+    api.get("/consolidation/dimensions/entity").then((r) => { setEntities(r.data); if (r.data[0]) setEntity(r.data[0].code); });
+    api.get("/consolidation/dimensions/account").then((r) => setAccounts(r.data));
+    api.get("/consolidation/fs-line-items").then((r) => {
+      setHierarchy(r.data.hierarchy);
+      setItemLabels(Object.fromEntries(r.data.items.map((it) => [it.code, it.label])));
+    });
+  }, []);
+  useEffect(() => { load(entity); }, [entity]); // eslint-disable-line
 
+  const pickAccount = (code) => {
+    const acct = accounts.find((a) => a.code === code);
+    setDraft({ ...draft, account_code: code, account_name: acct?.name || "" });
+  };
   const save = async () => {
     try {
-      await api.post("/consolidation/account-mapping", { ...pov, ...draft, fs_line_item: +draft.fs_line_item });
+      await api.post("/consolidation/account-mapping", { entity, ...draft, fs_line_item: +draft.fs_line_item });
       toast.success("Mapping saved");
       setDraft(empty);
-      load();
+      load(entity);
     } catch (e) { toast.error(e?.response?.data?.detail || "Could not save"); }
   };
-  const del = async (id) => { await api.delete(`/consolidation/account-mapping/${id}`); load(); };
+  const del = async (id) => { await api.delete(`/consolidation/account-mapping/${id}`); load(entity); };
 
   return (
     <div className="space-y-5" data-testid="cons-mapping-section">
-      <ConsPovBar entities={entities} pov={pov} setPov={setPov} testid="cons-mapping-pov" />
+      <div className="bg-white border border-slate-200 rounded-sm shadow-sm px-4 py-2.5 flex items-center" data-testid="cons-mapping-pov">
+        <span className="text-[10px] uppercase font-bold tracking-[0.2em] text-slate-400 mr-4">POV</span>
+        <Select data-testid="cons-mapping-entity" value={entity} onChange={(e) => setEntity(e.target.value)} className="w-56">
+          {entities.map((e) => <option key={e.code} value={e.code}>{e.code} — {e.name}</option>)}
+        </Select>
+      </div>
       <Card title="Add Account Mapping" testid="cons-mapping-editor">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Field label="Account Code *"><Input data-testid="cons-mapping-code" value={draft.account_code} onChange={(e) => setDraft({ ...draft, account_code: e.target.value })} /></Field>
-          <Field label="Account Name"><Input data-testid="cons-mapping-name" value={draft.account_name} onChange={(e) => setDraft({ ...draft, account_name: e.target.value })} /></Field>
+          <Field label="Account Code *">
+            <Select data-testid="cons-mapping-code" value={draft.account_code} onChange={(e) => pickAccount(e.target.value)}>
+              <option value="">— select —</option>
+              {accounts.map((a) => <option key={a.code} value={a.code}>{a.code} — {a.name}</option>)}
+            </Select>
+          </Field>
+          <Field label="Account Name"><Input data-testid="cons-mapping-name" value={draft.account_name} disabled className="bg-slate-50 text-slate-500" /></Field>
           <Field label="FS Line Item *">
             <Select data-testid="cons-mapping-line-item" value={draft.fs_line_item} onChange={(e) => setDraft({ ...draft, fs_line_item: e.target.value })}>
               <option value="">— select —</option>
-              {lineItems.map((l) => <option key={l.code} value={l.code}>{l.code}. {l.label}</option>)}
+              {hierarchy.map((sec) => (
+                <optgroup key={sec.section} label={sec.section}>
+                  {sec.subgroups.map((sg) => sg.items.map((code) => (
+                    <option key={code} value={code}>{sg.label} — {itemLabels[code] || code}</option>
+                  )))}
+                </optgroup>
+              ))}
             </Select>
           </Field>
           <Field label="Sub Category"><Input data-testid="cons-mapping-subcat" value={draft.sub_category} onChange={(e) => setDraft({ ...draft, sub_category: e.target.value })} /></Field>
         </div>
         <div className="mt-3 flex justify-end">
-          <Btn onClick={save} data-testid="cons-mapping-save" disabled={!pov.entity || !pov.year || !pov.period || !draft.account_code || !draft.fs_line_item}>
+          <Btn onClick={save} data-testid="cons-mapping-save" disabled={!entity || !draft.account_code || !draft.fs_line_item}>
             <Plus size={12} className="inline mr-1" />Save mapping
           </Btn>
         </div>
       </Card>
       <Card title={`Mappings (${rows.length})`} testid="cons-mapping-list">
-        {rows.length === 0 ? <p className="text-sm text-slate-400">No mappings for this POV yet.</p> : (
+        {rows.length === 0 ? <p className="text-sm text-slate-400">No mappings for this entity yet.</p> : (
           <table className="w-full text-sm">
             <thead><tr className="text-left text-[10px] tracking-[0.15em] uppercase text-slate-500 border-b border-slate-200">
               <th className="py-2 pr-3">Account</th><th className="py-2 pr-3">Name</th><th className="py-2 pr-3">FS Line Item</th><th className="py-2 w-8" /></tr></thead>
@@ -92,13 +122,18 @@ const AccountMappingTab = () => {
 
 const GlBalancesTab = () => {
   const { entities, pov, setPov } = usePovBasics();
+  const { periods } = usePeriodOptions();
+  const years = useYearOptions();
   const [mappings, setMappings] = useState([]);
   const [balances, setBalances] = useState({});
   const [intercompanies, setIntercompanies] = useState([]);
+  const [uploading, setUploading] = useState(false);
+  const [uploadResult, setUploadResult] = useState(null);
+  const fileRef = useRef(null);
   useEffect(() => { api.get("/consolidation/dimensions/intercompany").then((r) => setIntercompanies(r.data)); }, []);
   const load = () => {
     if (!(pov.entity && pov.year && pov.period)) return;
-    Promise.all([api.get("/consolidation/account-mapping", { params: pov }), api.get("/consolidation/gl-balances", { params: pov })])
+    Promise.all([api.get("/consolidation/account-mapping", { params: { entity: pov.entity } }), api.get("/consolidation/gl-balances", { params: pov })])
       .then(([m, b]) => {
         setMappings(m.data);
         const map = {};
@@ -116,12 +151,66 @@ const GlBalancesTab = () => {
       load();
     } catch (e) { toast.error(e?.response?.data?.detail || "Could not save"); }
   };
+
+  const downloadTemplate = async () => {
+    try {
+      const { data } = await api.get("/consolidation/gl-balances/template", { params: { entity: pov.entity } });
+      const bin = atob(data.excel_base64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = data.filename;
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    } catch (e) { toast.error("Could not fetch template"); }
+  };
+
+  const bulkUpload = async (file) => {
+    if (!file || !(pov.entity && pov.year && pov.period)) return;
+    setUploading(true);
+    setUploadResult(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const { data } = await api.post(
+        `/consolidation/gl-balances/bulk-upload?entity=${encodeURIComponent(pov.entity)}&year=${encodeURIComponent(pov.year)}&period=${encodeURIComponent(pov.period)}`,
+        fd, { headers: { "Content-Type": "multipart/form-data" } });
+      setUploadResult(data);
+      toast.success(`Uploaded — ${data.rows_saved} row(s) saved${data.rows_skipped ? `, ${data.rows_skipped} skipped` : ""}`);
+      load();
+    } catch (e) { toast.error(e?.response?.data?.detail || "Bulk upload failed"); }
+    finally { setUploading(false); if (fileRef.current) fileRef.current.value = ""; }
+  };
+
   return (
     <div className="space-y-5" data-testid="cons-balances-section">
-      <ConsPovBar entities={entities} pov={pov} setPov={setPov} testid="cons-balances-pov" />
+      <ConsPovBar entities={entities} pov={pov} setPov={setPov} periods={periods} years={years} testid="cons-balances-pov" />
+
+      <Card title="Bulk Load Trial Balance" testid="cons-balances-bulk-card"
+        subtitle="Upload the complete Trial Balance (Account Code, Balance, optional Intercompany tag) for this Entity/Year/Period in one go — needed to validate Notes to Accounts and Intercompany Eliminations against the full TB.">
+        <div className="flex flex-wrap items-center gap-3">
+          <Btn onClick={downloadTemplate} data-testid="cons-balances-template-btn" disabled={!pov.entity}>
+            <FileArrowDown size={12} className="inline mr-1" />Download template
+          </Btn>
+          <label className={`inline-flex items-center gap-1.5 border border-[#C8A24B] text-[#0B1E3F] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded cursor-pointer hover:bg-[#C8A24B]/10 ${!(pov.entity && pov.year && pov.period) ? "opacity-50 pointer-events-none" : ""}`}>
+            <UploadSimple size={13} />{uploading ? "Uploading…" : "Bulk upload Excel/CSV"}
+            <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" data-testid="cons-balances-bulk-upload" className="hidden"
+              onChange={(e) => bulkUpload(e.target.files?.[0])} />
+          </label>
+          {!(pov.entity && pov.year && pov.period) && <span className="text-[11px] text-slate-400">Select Entity, Year and Period above first.</span>}
+        </div>
+        {uploadResult && (
+          <div className="mt-3 text-[12px]" data-testid="cons-balances-upload-result">
+            <p>Saved <b>{uploadResult.rows_saved}</b> row(s){uploadResult.rows_skipped ? `, skipped ${uploadResult.rows_skipped}` : ""}.</p>
+            {uploadResult.warning && <p className="text-amber-700 mt-1" data-testid="cons-balances-upload-warning">{uploadResult.warning} ({uploadResult.unmapped_accounts.join(", ")})</p>}
+          </div>
+        )}
+      </Card>
+
       <Card title="Manual GL Balance Entry" testid="cons-balances-card"
         subtitle="Monthly balance per mapped account. Falls back to manual entry until this entity's Oracle Profile is connected and verified — then it switches to a live Fusion pull automatically.">
-        {mappings.length === 0 ? <p className="text-sm text-slate-400">Map accounts for this Entity/Year/Period first.</p> : (
+        {mappings.length === 0 ? <p className="text-sm text-slate-400">Map accounts for this Entity first.</p> : (
           <table className="w-full text-sm">
             <thead><tr className="text-left text-[10px] tracking-[0.15em] uppercase text-slate-500 border-b border-slate-200">
               <th className="py-2 pr-3">Account</th><th className="py-2 pr-3">FS Line Item</th><th className="py-2 pr-3">Balance</th>
@@ -148,42 +237,67 @@ const GlBalancesTab = () => {
 
 const StatementTab = ({ kind, title }) => {
   const { entities, pov, setPov } = usePovBasics();
+  const { periods } = usePeriodOptions();
+  const years = useYearOptions();
   const [comparativeYear, setComparativeYear] = useState("");
   const [data, setData] = useState(null);
   const run = () => {
     if (!(pov.entity && pov.year && pov.period)) return;
-    api.post(`/consolidation/${kind === "balance-sheet" ? "balance-sheet" : "income-statement"}`, { ...pov, comparative_year: comparativeYear }).then((r) => setData(r.data));
+    api.post(`/consolidation/${kind}`, { ...pov, comparative_year: comparativeYear }).then((r) => setData(r.data));
   };
   useEffect(run, [pov, comparativeYear]); // eslint-disable-line
   return (
     <div className="space-y-5" data-testid={`cons-${kind}-section`}>
       <div className="flex flex-wrap gap-3 items-center">
-        <ConsPovBar entities={entities} pov={pov} setPov={setPov} testid={`cons-${kind}-pov`} />
-        <Input placeholder="Comparative year (optional)" value={comparativeYear} data-testid={`cons-${kind}-comparative`}
-          onChange={(e) => setComparativeYear(e.target.value)} className="w-56" />
+        <ConsPovBar entities={entities} pov={pov} setPov={setPov} periods={periods} years={years} testid={`cons-${kind}-pov`} />
+        <Select value={comparativeYear} data-testid={`cons-${kind}-comparative`} onChange={(e) => setComparativeYear(e.target.value)} className="w-56">
+          <option value="">— no comparative year —</option>{years.filter((y) => y !== pov.year).map((y) => <option key={y}>{y}</option>)}
+        </Select>
       </div>
       {data && (
-        <Card title={title} testid={`cons-${kind}-card`}>
-          {data.sections.map((sec) => (
-            <div key={sec.key} className="mb-4">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">{sec.label}</div>
-              <table className="w-full text-sm">
-                <tbody>
-                  {sec.rows.map((r) => (
-                    <tr key={r.code} className="border-b border-slate-50" data-testid={`cons-${kind}-row-${r.code}`}>
-                      <td className="py-1 pr-3">{r.label}</td>
-                      <td className="py-1 pr-3 text-right font-mono">{fmtNum(r.amount)}</td>
-                      {r.comparative !== null && <td className="py-1 text-right font-mono text-slate-400">{fmtNum(r.comparative)}</td>}
-                    </tr>
-                  ))}
-                  <tr className="font-semibold"><td className="py-1.5">Section Total</td><td className="py-1.5 text-right font-mono">{fmtNum(sec.total)}</td><td /></tr>
-                </tbody>
-              </table>
+        <Card title={`${title} — ${data.heading}`} testid={`cons-${kind}-card`}>
+          {kind === "balance-sheet" ? data.sections.map((sec) => (
+            <div key={sec.section} className="mb-4">
+              <div className="text-[12px] font-bold uppercase tracking-wider text-[#0B1E3F] mb-1.5">{sec.section}</div>
+              {sec.subgroups.length === 0 ? <p className="text-[12px] text-slate-300 pl-2">No data</p> : sec.subgroups.map((sg) => (
+                <div key={sg.label} className="mb-2">
+                  <div className="text-[11px] font-semibold text-slate-500 mb-1 pl-1">{sg.label}</div>
+                  <table className="w-full text-sm">
+                    <tbody>
+                      {sg.rows.map((r) => (
+                        <tr key={r.code} className="border-b border-slate-50" data-testid={`cons-${kind}-row-${r.code}`}>
+                          <td className="py-1 pl-3 pr-3">{r.label}</td>
+                          <td className="py-1 pr-3 text-right font-mono w-32">{fmtNum(r.amount)}</td>
+                          {comparativeYear && <td className="py-1 text-right font-mono text-slate-400 w-32">{fmtNum(r.comparative)}</td>}
+                        </tr>
+                      ))}
+                      <tr className="font-semibold"><td className="py-1 pl-3">Sub-total</td><td className="py-1 pr-3 text-right font-mono">{fmtNum(sg.subtotal)}</td><td /></tr>
+                    </tbody>
+                  </table>
+                </div>
+              ))}
+              <div className="flex justify-between text-[13px] font-bold border-t border-slate-200 pt-1 pr-3"><span>Total {sec.section}</span><span>{fmtNum(sec.total)}</span></div>
             </div>
-          ))}
+          )) : (
+            <table className="w-full text-sm">
+              <tbody>
+                {data.rows.map((r) => (
+                  <tr key={r.key} className={`border-b border-slate-50 ${r.is_subtotal ? "font-bold" : ""}`} data-testid={`cons-${kind}-row-${r.key}`}>
+                    <td className="py-1.5 pr-3">{r.label}</td>
+                    <td className="py-1.5 pr-3 text-right font-mono">{fmtNum(r.amount)}</td>
+                    {comparativeYear && <td className="py-1.5 text-right font-mono text-slate-400">{fmtNum(r.comparative)}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
           {kind === "balance-sheet" && (
             <div className="mt-2 rounded-sm border border-slate-200 p-3 text-[13px] space-y-1" data-testid="cons-bs-footer">
               <div className="flex justify-between"><span>Total Assets</span><b>{fmtNum(data.total_assets)}</b></div>
+              <div className="flex justify-between"><span>Equity attributable to Owners</span><b>{fmtNum(data.owners_equity)}</b></div>
+              <div className="flex justify-between"><span>Non-controlling Interests</span><b>{fmtNum(data.nci_total)}</b></div>
+              <div className="flex justify-between"><span>Total Liabilities</span><b>{fmtNum(data.total_liabilities)}</b></div>
               <div className="flex justify-between"><span>Total Equity + Liabilities</span><b>{fmtNum(data.total_equity_and_liabilities)}</b></div>
               <div className={`flex justify-between font-bold ${Math.abs(data.difference) < 0.01 ? "text-green-700" : "text-red-600"}`} data-testid="cons-bs-difference">
                 <span>Difference</span><span>{fmtNum(data.difference)} {Math.abs(data.difference) < 0.01 ? "(Balanced)" : ""}</span>
@@ -192,8 +306,10 @@ const StatementTab = ({ kind, title }) => {
           )}
           {kind === "income-statement" && (
             <div className="mt-2 rounded-sm border border-slate-200 p-3 text-[13px] space-y-1" data-testid="cons-is-footer">
-              <div className="flex justify-between"><span>Gross Profit</span><b>{fmtNum(data.gross_profit)}</b></div>
-              <div className="flex justify-between"><span>Profit Before Tax</span><b>{fmtNum(data.profit_before_tax)}</b></div>
+              <div className="flex justify-between"><span>Profit for the year attributable to Owners of the Company</span><b>{fmtNum(data.owners_profit)}</b></div>
+              <div className="flex justify-between"><span>Profit for the year attributable to Non-controlling Interests</span><b>{fmtNum(data.nci_profit)}</b></div>
+              <div className="flex justify-between"><span>Total Comprehensive Income attributable to Owners of the Company</span><b>{fmtNum(data.owners_tci)}</b></div>
+              <div className="flex justify-between"><span>Total Comprehensive Income attributable to Non-controlling Interests</span><b>{fmtNum(data.nci_tci)}</b></div>
             </div>
           )}
         </Card>

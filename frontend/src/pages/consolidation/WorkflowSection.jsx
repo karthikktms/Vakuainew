@@ -2,8 +2,8 @@
 import React, { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { toast } from "sonner";
-import { Plus, Trash, PencilSimple, Bell, Lightning, X } from "@phosphor-icons/react";
-import { Field, Input, Select, Card, Btn, ConsPovBar } from "./common";
+import { Plus, Trash, PencilSimple, Bell, Lightning, X, Paperclip } from "@phosphor-icons/react";
+import { Field, Input, Select, Card, Btn, ConsPovBar, usePeriodOptions, useYearOptions, uploadAttachment } from "./common";
 
 const STATUS_LABEL = {
   not_started: "Not Started", working: "Working", submitted: "Submitted", under_review: "Under Review",
@@ -17,7 +17,7 @@ const STATUS_STYLE = {
 };
 const ACTION_LABEL = { take_ownership: "Take Ownership", submit: "Submit", approve: "Approve", reject: "Reject",
   request_clarification: "Request Clarification", reassign: "Reassign", promote: "Promote" };
-const EMPTY_ASSIGN = { entity: "", scenario: "", year: "", period: "", preparer: "", alt_preparer: "", reviewers: [""] };
+const EMPTY_ASSIGN = { entity: "", scenario: "", preparer: "", alt_preparer: "", reviewers: [""] };
 
 export default function WorkflowSection({ sub }) {
   const view = ["assignments", "sla", "tracking"].includes(sub) ? sub : "assignments";
@@ -64,12 +64,10 @@ const AssignmentsTab = () => {
   return (
     <div className="space-y-4" data-testid="cons-workflow-setup-tab">
       <Card title={draft.id ? "Edit assignment" : "Assign Preparer &amp; Reviewers"} testid="cons-wfs-editor"
-        subtitle="Each Entity/Scenario/Year/Period can have a Preparer, Alternate Preparer and an ordered sequence of Reviewers.">
+        subtitle="Each Entity/Scenario can have a Preparer, Alternate Preparer and an ordered sequence of Reviewers.">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {povSelect("entity", "Entity", entities.map((e) => ({ value: e.code, label: `${e.code} — ${e.name}` })))}
           {povSelect("scenario", "Scenario", scenarios.map((s) => ({ value: s.code, label: s.code })))}
-          <Field label="Year (blank = all)"><Input data-testid="cons-wfs-year" value={draft.year} onChange={(e) => setDraft({ ...draft, year: e.target.value })} /></Field>
-          <Field label="Period (blank = all)"><Input data-testid="cons-wfs-period" value={draft.period} onChange={(e) => setDraft({ ...draft, period: e.target.value })} /></Field>
           <Field label="Preparer (email) *"><Input data-testid="cons-wfs-preparer" value={draft.preparer} onChange={(e) => setDraft({ ...draft, preparer: e.target.value })} placeholder="preparer@company.com" /></Field>
           <Field label="Alternate Preparer (email)"><Input data-testid="cons-wfs-alt-preparer" value={draft.alt_preparer} onChange={(e) => setDraft({ ...draft, alt_preparer: e.target.value })} /></Field>
         </div>
@@ -98,15 +96,15 @@ const AssignmentsTab = () => {
         <table className="text-[12px] w-full">
           <thead>
             <tr className="text-left text-[9px] tracking-[0.12em] uppercase text-slate-500 border-b border-slate-200">
-              <th className="py-2">Entity</th><th className="py-2">Scenario</th><th className="py-2">Year</th><th className="py-2">Period</th>
+              <th className="py-2">Entity</th><th className="py-2">Scenario</th>
               <th className="py-2">Preparer</th><th className="py-2">Alt Preparer</th><th className="py-2">Reviewers</th><th className="py-2 w-14" />
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={8} className="py-5 text-center text-slate-400">No assignments yet.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={6} className="py-5 text-center text-slate-400">No assignments yet.</td></tr>}
             {rows.map((r) => (
               <tr key={r.id} className="border-b border-slate-100" data-testid={`cons-wfs-row-${r.id}`}>
-                {["entity", "scenario", "year", "period"].map((k) => <td key={k} className="py-1.5">{r[k] || <span className="text-slate-300">All</span>}</td>)}
+                {["entity", "scenario"].map((k) => <td key={k} className="py-1.5">{r[k] || <span className="text-slate-300">All</span>}</td>)}
                 <td className="py-1.5">{r.preparer}</td>
                 <td className="py-1.5">{r.alt_preparer || "—"}</td>
                 <td className="py-1.5">{r.reviewers.join(" → ")}</td>
@@ -178,6 +176,10 @@ const TrackingTab = () => {
   const [action, setAction] = useState("submit");
   const [comment, setComment] = useState("");
   const [assignee, setAssignee] = useState("");
+  const [attachment, setAttachment] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const { periods } = usePeriodOptions();
+  const years = useYearOptions();
 
   useEffect(() => {
     api.get("/consolidation/dimensions/entity").then((r) => { setEntities(r.data); if (r.data[0]) setPov((p) => ({ ...p, entity: r.data[0].code })); });
@@ -193,18 +195,28 @@ const TrackingTab = () => {
     rejected: ["submit", "reassign", "take_ownership"], request_clarification: ["submit", "reassign"], approved: ["promote"],
   })[approval.status] || []) : [];
 
+  const attachFile = async (file) => {
+    if (!file) return;
+    setUploading(true);
+    try { setAttachment(await uploadAttachment(file)); toast.success("Attachment uploaded"); }
+    catch { toast.error("Upload failed"); }
+    setUploading(false);
+  };
+
   const submit = async () => {
     try {
-      const { data } = await api.post("/consolidation/approvals/action", { pov, action, comment, assignee });
+      const { data } = await api.post("/consolidation/approvals/action", {
+        pov, action, comment, assignee, attachments: attachment ? [attachment] : [],
+      });
       toast.success(data.notified?.length ? `Done — notified ${data.notified.join(", ")}` : "Action recorded");
-      setOpen(false); setComment(""); setAssignee("");
+      setOpen(false); setComment(""); setAssignee(""); setAttachment(null);
       load();
     } catch (e) { toast.error(e?.response?.data?.detail || "Action failed"); }
   };
 
   return (
     <div className="space-y-4" data-testid="cons-tracking-tab">
-      <ConsPovBar entities={entities} scenarios={scenarios} pov={pov} setPov={setPov} testid="cons-tracking-pov" />
+      <ConsPovBar entities={entities} scenarios={scenarios} pov={pov} setPov={setPov} periods={periods} years={years} testid="cons-tracking-pov" />
       {approval && (
         <Card title="Approval Status" testid="cons-tracking-card">
           <div className="flex flex-wrap items-center gap-3">
@@ -218,6 +230,17 @@ const TrackingTab = () => {
               className="ml-auto inline-flex items-center gap-1.5 border border-[#C8A24B] text-[#0B1E3F] px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded hover:bg-[#C8A24B]/10">
               <Lightning size={12} weight="fill" className="text-[#C8A24B]" /> Action
             </button>
+          </div>
+          <div className="mt-3 grid grid-cols-2 md:grid-cols-4 gap-2 text-[12px]" data-testid="cons-tracking-fields">
+            <div><span className="text-slate-400 block text-[10px] uppercase tracking-wider">Current Owner</span><span data-testid="cons-tracking-current-owner">{approval.current_owner || "—"}</span></div>
+            <div><span className="text-slate-400 block text-[10px] uppercase tracking-wider">Submission Date</span><span data-testid="cons-tracking-submission-date">{approval.submission_date ? new Date(approval.submission_date).toLocaleString() : "—"}</span></div>
+            <div><span className="text-slate-400 block text-[10px] uppercase tracking-wider">Approval Date</span><span data-testid="cons-tracking-approval-date">{approval.approval_date ? new Date(approval.approval_date).toLocaleString() : "—"}</span></div>
+            <div>
+              <span className="text-slate-400 block text-[10px] uppercase tracking-wider">Attachments</span>
+              {(approval.attachments || []).length === 0 ? "—" : (approval.attachments || []).map((a, i) => (
+                <a key={i} href={a.url} target="_blank" rel="noreferrer" className="text-[#0B1E3F] underline block" data-testid={`cons-tracking-attachment-${i}`}>{a.name}</a>
+              ))}
+            </div>
           </div>
           <div className="mt-4 space-y-1.5">
             {(approval.history || []).slice().reverse().map((h, i) => (
@@ -245,6 +268,12 @@ const TrackingTab = () => {
                 <Field label="Assignee (email)"><Input data-testid="cons-tracking-assignee" value={assignee} onChange={(e) => setAssignee(e.target.value)} placeholder="user@company.com" /></Field>
               )}
               <Field label="Comment"><textarea data-testid="cons-tracking-comment" rows={3} className="w-full border border-slate-300 px-2 py-1.5 text-[12px] rounded-sm outline-none" value={comment} onChange={(e) => setComment(e.target.value)} /></Field>
+              <Field label="Attachment (optional)">
+                <label className="flex items-center gap-1.5 text-[12px] text-[#0B1E3F] border border-slate-300 rounded px-2 py-1.5 cursor-pointer hover:border-[#0B1E3F] w-fit">
+                  <Paperclip size={13} />{uploading ? "Uploading…" : attachment?.name || "Attach file"}
+                  <input type="file" data-testid="cons-tracking-attach" className="hidden" onChange={(e) => attachFile(e.target.files?.[0])} />
+                </label>
+              </Field>
               <div className="flex justify-end gap-2 pt-1">
                 <button onClick={() => setOpen(false)} className="border border-slate-300 text-slate-600 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded">Cancel</button>
                 <Btn onClick={submit} data-testid="cons-tracking-submit">Execute</Btn>

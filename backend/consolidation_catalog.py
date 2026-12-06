@@ -1,26 +1,39 @@
-"""Static catalog for the Consolidation module: dimension seeds, the 67 Balance
-Sheet/Income Statement line items, BS/IS structure, JV & approval-workflow
-status tables, and the generic Notes/Dataform templates (opening/movement/
-closing engine) used by every DF-xx and Note screen."""
+"""Static catalog for the Consolidation module: dimension seeds, the Balance
+Sheet/Income Statement line items & hierarchy, the Income Statement calc
+engine, JV & approval-workflow status tables, and the generic Notes/Dataform
+templates (opening/movement/closing engine) used by every DF-xx and Note
+screen."""
 
 # ---- Standard dimension members (seeded once, not user "entities") --------
 STANDARD_SCENARIOS = [("ACT", "Actual"), ("BUD", "Budget")]
 STANDARD_VERSIONS = [("WKG", "Working"), ("SUB", "Submitted"), ("APP", "Approved")]
+# 3-level parent/child tree: Total Data Source > Data Input > {Source Data, Journal Input}
 STANDARD_DATA_SOURCES = {
-    "parent": ("TOTAL_DS", "Total Data Source"),
-    "children": [("SRC_DATA", "Source Data"), ("DATA_INPUT", "Data Input"), ("JOURNAL_INPUT", "Journal Input")],
+    "root": ("TOTAL_DS", "Total Data Source"),
+    "nodes": [("DATA_INPUT", "Data Input", "TOTAL_DS"),
+              ("SOURCE_DATA", "Source Data", "DATA_INPUT"),
+              ("JOURNAL_INPUT", "Journal Input", "DATA_INPUT")],
 }
+# "Closing Balance" is the parent; "Opening Balance" and "Movement" are its children
 STANDARD_MOVEMENTS = {
-    "parent": ("MOVEMENT", "Movement"),
-    "children": [("OPENING_BAL", "Opening Balance"), ("CLOSING_BAL", "Closing Balance")],
+    "root": ("CLOSING_BAL", "Closing Balance"),
+    "nodes": [("OPENING_BAL", "Opening Balance", "CLOSING_BAL"),
+              ("MOVEMENT", "Movement", "CLOSING_BAL")],
 }
 ACCOUNT_TYPES = ["Asset", "Liability", "Equity", "Income", "Expense"]
 
-PERIODS_12 = ["Year", "H1", "Q1", "Jan", "Feb", "Mar", "Q2", "Apr", "May", "Jun",
-              "H2", "Q3", "Jul", "Aug", "Sep", "Q4", "Oct", "Nov", "Dec", "Year Total"]
-PERIODS_13 = ["Year", "H1", "Q1", "Jan", "Feb", "Mar", "Q2", "Apr", "May", "Jun",
-              "H2", "Q3", "Jul", "Aug", "Sep", "Q4", "Oct", "Nov", "Dec", "Adj"]
 MONTH_PERIODS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def period_options(number_of_periods: int) -> list:
+    """Plain Jan..Dec, plus the 'Adj' period when the fiscal calendar has 13 periods."""
+    return MONTH_PERIODS + (["Adj"] if number_of_periods == 13 else [])
+
+
+def year_options() -> list:
+    from datetime import date
+    y = date.today().year
+    return [str(n) for n in range(y - 5, y + 6)]
 
 JV_ACTIONS_BY_STATUS = {
     "new": ["save", "print"],
@@ -44,50 +57,171 @@ CONS_WORKFLOW_ACTIONS_BY_STATUS = {
     "approved": ["promote"],
 }
 
-# ---- 67 Balance Sheet / Income Statement line items (Account Mapping LOV) --
+# ---- Balance Sheet / Income Statement line items (Account Mapping LOV) ----
+# Codes 1-43: Balance Sheet leaves. Codes 44-65: Profit or Loss leaves (also
+# BS-mappable section). Codes 66-74: other P&L / OCI items used only by the
+# Income Statement calc engine below.
 FS_LINE_ITEMS = [
-    (1, "Property, plant and equipment"), (2, "Intangible assets"), (3, "Right of use of assets"),
-    (4, "Investment properties"), (5, "Goodwill"), (6, "Investment in equity at fair value"),
-    (7, "Investment in Subsidiaries"), (8, "Investment in Associate & Joint Venture"),
-    (9, "Investment securities"), (10, "Islamic financing assets"), (11, "Biological assets"),
+    (1, "Property, plant and equipment"), (2, "Right of use of assets"), (3, "Biological assets"),
+    (4, "Investment properties"), (5, "Intangible assets"), (6, "Goodwill"),
+    (7, "Investment in subsidiaries"), (8, "Investment in associate & joint venture"),
+    (9, "Investment in equity at fair value"), (10, "Investment securities"), (11, "Islamic financing assets"),
     (12, "Retention receivable"), (13, "Inventories"), (14, "Trade and other receivables"),
-    (15, "Due from related parties"), (16, "Investment securities"), (17, "Islamic financing assets – current"),
-    (18, "Wakala deposits with islamic financial institutions"), (19, "Cash and bank balances"),
-    (20, "Assets held for sale"), (21, "Share capital"), (22, "Statutory reserve"), (23, "Restricted reserve"),
-    (24, "Shareholders' account"), (25, "Contributed capital"),
-    (26, "Property, plant and equipment revaluation reserve"), (27, "Investment Revaluation Reserve"),
-    (28, "General reserve"), (29, "Owners' subordinated loan"), (30, "Currency translation reserve"),
-    (31, "Reserves of a disposal group held for sale"), (32, "Retained earnings"),
-    (33, "Provisions for employees' end of service benefit"), (34, "Bank borrowings"),
-    (35, "Derivative financial instruments"), (36, "Lease liabilities - Non Current"),
-    (37, "Bank borrowings – current"), (38, "Lease liabilities – current"), (39, "Contract liability"),
-    (40, "Due to related parties"), (41, "Margins against letter of guarantees"),
-    (42, "Derivative financial instruments"), (43, "Trade and other payables"), (44, "Liabilities held for sale"),
-    (45, "Revenue"), (46, "Direct costs"),
-    (47, "Profit income on investments, deposits, bank balances and Islamic financing assets"),
-    (48, "Net fees and commission income"), (49, "Income from investment securities"),
-    (50, "Net gain/(loss) on reversal/provision of impairment of financial assets"),
-    (51, "General and administrative expenses"), (52, "Other income"), (53, "Finance income"),
-    (54, "Finance costs on loans"), (55, "Finance costs on leases"), (56, "Government grant income"),
-    (57, "Fair value gain on biological assets"), (58, "Net measurement of derivative financial instrument"),
-    (59, "Impairment of goodwill"), (60, "Impairment of PPE"), (61, "Impairment of Intangibles"),
-    (62, "Loss on disposal of subsidiary"), (63, "Loss on fair valuation of investment properties"),
-    (64, "Depositors share of profit"), (65, "Share of profit/(loss) from associate and JV"),
-    (66, "Income Tax"), (67, "Zakat"),
+    (15, "Due from related parties"), (16, "Islamic financing assets – current"),
+    (17, "Wakala deposits with Islamic financial institutions"), (18, "Cash and bank balances"),
+    (19, "Assets held for sale"), (20, "Share capital"), (21, "Contributed capital"),
+    (22, "Shareholders' account"), (23, "Owners' subordinated loan"), (24, "Statutory reserve"),
+    (25, "Restricted reserve"), (26, "General reserve"),
+    (27, "Property, plant and equipment revaluation reserve"), (28, "Investment revaluation reserve"),
+    (29, "Currency translation reserve"), (30, "Reserves of a disposal group held for sale"),
+    (31, "Retained earnings"), (32, "Bank borrowings"), (33, "Lease liabilities – non-current"),
+    (34, "Derivative financial instruments – non-current"),
+    (35, "Provisions for employees' end of service benefit"), (36, "Bank borrowings – current"),
+    (37, "Lease liabilities – current"), (38, "Trade and other payables"), (39, "Contract liability"),
+    (40, "Due to related parties"), (41, "Margins against letters of guarantee"),
+    (42, "Derivative financial instruments – current"), (43, "Liabilities held for sale"),
+    (44, "Revenue"), (45, "Direct costs"), (46, "Government grant income"), (47, "Other income"),
+    (48, "Fair value gain on biological assets"), (49, "Net fees and commission income"),
+    (50, "Income from investment securities"),
+    (51, "Profit income on investments, deposits, bank balances and Islamic financing assets"),
+    (52, "General and administrative expenses"),
+    (53, "Net gain/(loss) on reversal/provision of impairment of financial assets"),
+    (54, "Impairment of goodwill"), (55, "Impairment of PPE"), (56, "Impairment of intangibles"),
+    (57, "Loss on fair valuation of investment properties"),
+    (58, "Net measurement of derivative financial instrument"), (59, "Loss on disposal of subsidiary"),
+    (60, "Finance income"), (61, "Finance costs on loans"), (62, "Finance costs on leases"),
+    (63, "Share of profit/(loss) from associate and JV"), (64, "Income tax"), (65, "Zakat"),
+    (66, "Depositors share of profit"), (67, "Profit from discontinued operations"),
+    (68, "Net movement in the fair value of available-for-sale financial assets"),
+    (69, "Exchange difference arising on translation of foreign operations"),
+    (70, "Movement in investment revaluation reserve for debt instrument at FVTOCI"),
+    (71, "Net impairment loss"),
+    (72, "Movement in investment revaluation reserve for equity instrument at FVTOCI"),
+    (73, "Revaluation of non-current assets"),
+    (74, "Other comprehensive income from discontinued operations"),
 ]
 FS_LINE_ITEM_LABELS = {n: lbl for n, lbl in FS_LINE_ITEMS}
 
-BS_STRUCTURE = [
-    {"key": "noncurrent_assets", "label": "Non-current Assets", "items": list(range(1, 13))},
-    {"key": "current_assets", "label": "Current Assets", "items": list(range(13, 21))},
-    {"key": "capital_reserves", "label": "Capital and Reserves", "items": list(range(21, 33))},
-    {"key": "noncurrent_liabilities", "label": "Non-current Liabilities", "items": [33, 34, 35, 36]},
-    {"key": "current_liabilities", "label": "Current Liabilities", "items": list(range(37, 45))},
+# Hierarchy used both for the Account Mapping "FS Line Item" LOV (grouped by
+# section/subgroup, leaf-only selectable) and for rendering the Balance Sheet.
+FS_HIERARCHY = [
+    {"section": "Non-current Assets", "subgroups": [
+        {"label": "Property, Plant and Equipment", "items": [1, 2, 3]},
+        {"label": "Investment Property", "items": [4]},
+        {"label": "Intangible Assets and Goodwill", "items": [5, 6]},
+        {"label": "Investments in Subsidiaries, Associates and JVs", "items": [7, 8]},
+        {"label": "Other Financial Assets", "items": [9, 10, 11, 12]},
+    ]},
+    {"section": "Current Assets", "subgroups": [
+        {"label": "Inventories", "items": [13]},
+        {"label": "Trade and Other Receivables", "items": [14, 15]},
+        {"label": "Other Financial Assets", "items": [16, 17]},
+        {"label": "Cash and Cash Equivalents", "items": [18]},
+        {"label": "Assets Held for Sale (IFRS 5)", "items": [19]},
+    ]},
+    {"section": "Equity", "subgroups": [
+        {"label": "Share Capital and Capital Contributions", "items": [20, 21, 22, 23]},
+        {"label": "Reserves", "items": [24, 25, 26, 27, 28, 29, 30]},
+        {"label": "Retained Earnings and Non-controlling Interests", "items": [31]},
+    ]},
+    {"section": "Non-current Liabilities", "subgroups": [
+        {"label": "Borrowings and Lease Liabilities", "items": [32, 33]},
+        {"label": "Derivatives, Provisions and Deferred Tax", "items": [34, 35]},
+    ]},
+    {"section": "Current Liabilities", "subgroups": [
+        {"label": "Borrowings and Lease Liabilities", "items": [36, 37]},
+        {"label": "Trade and Other Payables", "items": [38, 39, 40, 41]},
+        {"label": "Derivatives, Tax and Other", "items": [42]},
+        {"label": "Liabilities Held for Sale (IFRS 5)", "items": [43]},
+    ]},
+    {"section": "Profit or Loss", "subgroups": [
+        {"label": "Revenue and Cost of Sales", "items": [44, 45]},
+        {"label": "Other Operating Income", "items": [46, 47, 48, 49, 50, 51]},
+        {"label": "Operating Expenses", "items": [52]},
+        {"label": "Impairment Losses (IFRS 9 and IAS 36)", "items": [53, 54, 55, 56]},
+        {"label": "Fair Value and Disposal Gains/Losses", "items": [57, 58, 59]},
+        {"label": "Finance Income and Finance Costs", "items": [60, 61, 62]},
+        {"label": "Share of Results of Associates and JVs", "items": [63]},
+        {"label": "Income Tax and Zakat", "items": [64, 65]},
+    ]},
+    {"section": "Other Income Statement & OCI Items", "subgroups": [
+        {"label": "Other Profit or Loss Items", "items": [66, 67]},
+        {"label": "Other Comprehensive Income", "items": [68, 69, 70, 71, 72, 73, 74]},
+    ]},
 ]
-IS_STRUCTURE = [
-    {"key": "profit_or_loss", "label": "Profit or Loss", "items": [45, 46]},
-    {"key": "other_income_expense", "label": "Other Income and Expenses", "items": list(range(47, 66))},
+
+# Balance Sheet presentation: the first 5 FS_HIERARCHY sections, in order,
+# with an equity split into Owners/NCI applied by the endpoint.
+BS_SECTIONS = ["Non-current Assets", "Current Assets", "Equity", "Non-current Liabilities", "Current Liabilities"]
+
+# ---- Income Statement calc engine ------------------------------------------
+# Each row maps to one FS leaf code (direction-adjusted) or is a subtotal
+# ("formula" = ("SUM", [row keys])) of previously computed rows.
+
+
+def _is_row(key, label, fs_code=None, direction=None, formula=None):
+    return {"key": key, "label": label, "fs_code": fs_code, "direction": direction, "formula": formula}
+
+
+IS_ROWS = [
+    _is_row("revenue", "Revenue", 44, "increase"),
+    _is_row("direct_costs", "Direct costs", 45, "decrease"),
+    _is_row("gross_profit", "Gross profit", None, None, ("SUM", ["revenue", "direct_costs"])),
+    _is_row("profit_income_investments",
+            "Profit income on investments, deposits, bank balances and Islamic financing assets", 51, "increase"),
+    _is_row("net_fees_commission", "Net fees and commission income", 49, "increase"),
+    _is_row("income_investment_securities", "Income from investment securities", 50, "increase"),
+    _is_row("net_gain_loss_impairment_fin_assets",
+            "Net gain/(loss) on reversal/provision of impairment of financial assets", 53, "either"),
+    _is_row("ga_expenses", "General and administrative expenses", 52, "decrease"),
+    _is_row("other_income", "Other income", 47, "increase"),
+    _is_row("finance_income", "Finance income", 60, "increase"),
+    _is_row("finance_costs_loans", "Finance costs on loans", 61, "decrease"),
+    _is_row("finance_costs_leases", "Finance costs on leases", 62, "decrease"),
+    _is_row("govt_grant_income", "Government grant income", 46, "increase"),
+    _is_row("fv_gain_biological", "Fair value gain on biological assets", 48, "increase"),
+    _is_row("net_measurement_derivative", "Net measurement of derivative financial instrument", 58, "either"),
+    _is_row("impairment_goodwill", "Impairment of goodwill", 54, "decrease"),
+    _is_row("impairment_ppe", "Impairment of PPE", 55, "decrease"),
+    _is_row("impairment_intangibles", "Impairment of intangibles", 56, "decrease"),
+    _is_row("loss_disposal_subsidiary", "Loss on disposal of subsidiary", 59, "decrease"),
+    _is_row("loss_fv_investment_properties", "Loss on fair valuation of investment properties", 57, "decrease"),
+    _is_row("depositors_share_profit", "Depositors share of profit", 66, "increase"),
+    _is_row("share_profit_associate_jv", "Share of profit/(loss) from associate and JV", 63, "either"),
+    _is_row("profit_before_tax_zakat", "Profit before tax and zakat", None, None, ("SUM", [
+        "gross_profit", "profit_income_investments", "net_fees_commission", "income_investment_securities",
+        "net_gain_loss_impairment_fin_assets", "ga_expenses", "other_income", "finance_income",
+        "finance_costs_loans", "finance_costs_leases", "govt_grant_income", "fv_gain_biological",
+        "net_measurement_derivative", "impairment_goodwill", "impairment_ppe", "impairment_intangibles",
+        "loss_disposal_subsidiary", "loss_fv_investment_properties", "depositors_share_profit",
+        "share_profit_associate_jv"])),
+    _is_row("income_tax", "Income tax", 64, "decrease"),
+    _is_row("zakat", "Zakat", 65, "decrease"),
+    _is_row("profit_for_period_continued", "Profit for the period from continued operation", None, None,
+            ("SUM", ["profit_before_tax_zakat", "income_tax", "zakat"])),
+    _is_row("profit_discontinued", "Profit from discontinued operations", 67, "increase"),
+    _is_row("profit_for_period", "Profit for the Period", None, None,
+            ("SUM", ["profit_for_period_continued", "profit_discontinued"])),
+    _is_row("net_movement_fv_afs", "Net movement in the fair value of available-for-sale financial assets",
+            68, "either"),
+    _is_row("fx_translation_foreign_ops", "Exchange difference arising on translation of foreign operations",
+            69, "either"),
+    _is_row("movement_inv_reval_debt_fvtoci",
+            "Movement in investment revaluation reserve for debt instrument at FVTOCI", 70, "either"),
+    _is_row("net_impairment_loss_oci", "Net impairment loss", 71, "either"),
+    _is_row("movement_inv_reval_equity_fvtoci",
+            "Movement in investment revaluation reserve for equity instrument at FVTOCI", 72, "either"),
+    _is_row("revaluation_noncurrent_assets", "Revaluation of non current assets", 73, "either"),
+    _is_row("oci_discontinued", "Other comprehensive income from discontinued operations", 74, "either"),
+    _is_row("total_oci", "Total other comprehensive income", None, None, ("SUM", [
+        "net_movement_fv_afs", "fx_translation_foreign_ops", "movement_inv_reval_debt_fvtoci",
+        "net_impairment_loss_oci", "movement_inv_reval_equity_fvtoci", "revaluation_noncurrent_assets",
+        "oci_discontinued"])),
+    _is_row("total_comprehensive_income", "Total comprehensive income for the period", None, None,
+            ("SUM", ["profit_for_period", "total_oci"])),
 ]
+IS_SUBTOTAL_KEYS = {"gross_profit", "profit_before_tax_zakat", "profit_for_period_continued",
+                     "profit_for_period", "total_oci", "total_comprehensive_income"}
 
 # ============================================================================
 # Generic Notes / Dataform engine

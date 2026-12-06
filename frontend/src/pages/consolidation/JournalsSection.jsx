@@ -2,8 +2,8 @@
 import React, { useEffect, useState } from "react";
 import api from "@/lib/api";
 import { toast } from "sonner";
-import { Plus, Trash, ClockCounterClockwise, X } from "@phosphor-icons/react";
-import { Field, Input, Select, Card, Btn } from "./common";
+import { Plus, Trash, ClockCounterClockwise, X, Paperclip } from "@phosphor-icons/react";
+import { Field, Input, Select, Card, Btn, usePeriodOptions, useYearOptions, uploadAttachment } from "./common";
 
 const STATUS_STYLE = {
   saved: "bg-slate-100 text-slate-600", submitted: "bg-amber-100 text-amber-800",
@@ -12,9 +12,9 @@ const STATUS_STYLE = {
 };
 const ACTION_LABEL = { submit: "Submit", approve: "Approve", reject: "Reject", post: "Post",
   unpost: "Unpost", delete: "Delete", edit: "Edit", history: "History", print: "Print" };
-const EMPTY_LINE = { entity: "", account: "", debit_amount: "", credit_amount: "", description: "" };
+const EMPTY_LINE = { entity: "", account: "", currency: "", debit_amount: "", credit_amount: "", description: "" };
 const EMPTY_JV = { journal_name: "", journal_type: "Regular", reversal_period: "", description: "",
-  scenario: "", year: "", period: "", lines: [{ ...EMPTY_LINE }] };
+  supporting_document: null, scenario: "", year: "", period: "", lines: [{ ...EMPTY_LINE }] };
 
 function jvAllowed(status) {
   const map = {
@@ -30,14 +30,21 @@ export default function JournalsSection() {
   const [rows, setRows] = useState([]);
   const [entities, setEntities] = useState([]);
   const [scenarios, setScenarios] = useState([]);
+  const [accounts, setAccounts] = useState([]);
+  const [currencies, setCurrencies] = useState([]);
   const [draft, setDraft] = useState(null);
   const [historyFor, setHistoryFor] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const { periods, reversalPeriods } = usePeriodOptions();
+  const years = useYearOptions();
 
   const load = () => api.get("/consolidation/journals").then((r) => setRows(r.data));
   useEffect(() => {
     load();
     api.get("/consolidation/dimensions/entity").then((r) => setEntities(r.data));
     api.get("/consolidation/dimensions/scenario").then((r) => setScenarios(r.data));
+    api.get("/consolidation/dimensions/account").then((r) => setAccounts(r.data));
+    api.get("/consolidation/dimensions/currency").then((r) => setCurrencies(r.data));
   }, []);
 
   const openNew = () => setDraft({ ...EMPTY_JV, lines: [{ ...EMPTY_LINE }] });
@@ -51,10 +58,23 @@ export default function JournalsSection() {
   const addLine = () => setDraft((d) => ({ ...d, lines: [...d.lines, { ...EMPTY_LINE }] }));
   const removeLine = (i) => setDraft((d) => ({ ...d, lines: d.lines.filter((_, idx) => idx !== i) }));
 
+  const attachFile = async (file) => {
+    if (!file) return;
+    setUploading(true);
+    try {
+      const att = await uploadAttachment(file);
+      setDraft((d) => ({ ...d, supporting_document: att }));
+      toast.success("Supporting document attached");
+    } catch { toast.error("Upload failed"); }
+    setUploading(false);
+  };
+
   const save = async () => {
     try {
       const lines = draft.lines.map((l) => ({ ...l, debit_amount: +l.debit_amount || 0, credit_amount: +l.credit_amount || 0 }));
-      const { data } = await api.post("/consolidation/journals", { ...draft, lines });
+      const { data } = await api.post("/consolidation/journals", {
+        ...draft, lines, supporting_document: draft.supporting_document?.url || "",
+      });
       toast.success("Journal saved");
       setDraft(null);
       load();
@@ -72,6 +92,8 @@ export default function JournalsSection() {
 
   const totalDr = draft ? draft.lines.reduce((s, l) => s + (+l.debit_amount || 0), 0) : 0;
   const totalCr = draft ? draft.lines.reduce((s, l) => s + (+l.credit_amount || 0), 0) : 0;
+  const mandatoryOk = draft && draft.journal_name && draft.scenario && draft.year && draft.period &&
+    (draft.journal_type !== "Auto Reversing" || draft.reversal_period);
 
   return (
     <div className="space-y-5" data-testid="cons-journals-section">
@@ -85,7 +107,7 @@ export default function JournalsSection() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="text-left text-[10px] tracking-[0.15em] uppercase text-slate-500 border-b border-slate-200">
-                    <th className="py-2 pr-3">Journal Name</th><th className="py-2 pr-3">Type</th>
+                    <th className="py-2 pr-3">Journal ID</th><th className="py-2 pr-3">Journal Name</th><th className="py-2 pr-3">Type</th>
                     <th className="py-2 pr-3">Scenario/Year/Period</th><th className="py-2 pr-3">Status</th>
                     <th className="py-2 pr-3">Lines</th><th className="py-2">Actions</th>
                   </tr>
@@ -93,6 +115,7 @@ export default function JournalsSection() {
                 <tbody>
                   {rows.map((jv) => (
                     <tr key={jv.id} className="border-b border-slate-100" data-testid={`cons-jv-row-${jv.id}`}>
+                      <td className="py-2 pr-3 font-mono text-[11px] text-slate-500">{jv.journal_code}</td>
                       <td className="py-2 pr-3 font-medium cursor-pointer hover:text-[#0B1E3F]" onClick={() => openEdit(jv)}>{jv.journal_name}</td>
                       <td className="py-2 pr-3 text-slate-500">{jv.journal_type}</td>
                       <td className="py-2 pr-3 font-mono text-[11px] text-slate-500">{jv.scenario}/{jv.year}/{jv.period}</td>
@@ -117,7 +140,7 @@ export default function JournalsSection() {
           </Card>
         </>
       ) : (
-        <Card title={draft.id ? `Edit Journal — ${draft.journal_name}` : "New Journal"} testid="cons-jv-editor"
+        <Card title={draft.id ? `Edit Journal — ${draft.journal_code || ""} ${draft.journal_name}` : "New Journal"} testid="cons-jv-editor"
           actions={<button onClick={() => setDraft(null)} data-testid="cons-jv-close" className="text-slate-400 hover:text-slate-700"><X size={16} /></button>}>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <Field label="Journal Name *"><Input data-testid="cons-jv-name" value={draft.journal_name} onChange={(e) => setDraft({ ...draft, journal_name: e.target.value })} /></Field>
@@ -127,23 +150,47 @@ export default function JournalsSection() {
               </Select>
             </Field>
             {draft.journal_type === "Auto Reversing" && (
-              <Field label="Reversal Period *"><Input data-testid="cons-jv-reversal-period" value={draft.reversal_period} onChange={(e) => setDraft({ ...draft, reversal_period: e.target.value })} placeholder="e.g. Feb" /></Field>
+              <Field label="Reversal Period *">
+                <Select data-testid="cons-jv-reversal-period" value={draft.reversal_period} onChange={(e) => setDraft({ ...draft, reversal_period: e.target.value })}>
+                  <option value="">—</option>{reversalPeriods.map((p) => <option key={p}>{p}</option>)}
+                </Select>
+              </Field>
             )}
             <Field label="Scenario *">
               <Select data-testid="cons-jv-scenario" value={draft.scenario} onChange={(e) => setDraft({ ...draft, scenario: e.target.value })}>
                 <option value="">—</option>{scenarios.map((s) => <option key={s.code} value={s.code}>{s.code}</option>)}
               </Select>
             </Field>
-            <Field label="Year *"><Input data-testid="cons-jv-year" value={draft.year} onChange={(e) => setDraft({ ...draft, year: e.target.value })} placeholder="2026" /></Field>
-            <Field label="Period *"><Input data-testid="cons-jv-period" value={draft.period} onChange={(e) => setDraft({ ...draft, period: e.target.value })} placeholder="Jan" /></Field>
+            <Field label="Year *">
+              <Select data-testid="cons-jv-year" value={draft.year} onChange={(e) => setDraft({ ...draft, year: e.target.value })}>
+                <option value="">—</option>{years.map((y) => <option key={y}>{y}</option>)}
+              </Select>
+            </Field>
+            <Field label="Period *">
+              <Select data-testid="cons-jv-period" value={draft.period} onChange={(e) => setDraft({ ...draft, period: e.target.value })}>
+                <option value="">—</option>{periods.map((p) => <option key={p}>{p}</option>)}
+              </Select>
+            </Field>
             <Field label="Description"><Input data-testid="cons-jv-description" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></Field>
+            <Field label="Supporting Document">
+              <label className="flex items-center gap-1.5 text-[12px] text-[#0B1E3F] border border-slate-300 rounded px-2 py-1.5 cursor-pointer hover:border-[#0B1E3F] w-fit">
+                <Paperclip size={13} />
+                {uploading ? "Uploading…" : draft.supporting_document?.name || "Attach file"}
+                <input type="file" data-testid="cons-jv-attach" className="hidden" onChange={(e) => attachFile(e.target.files?.[0])} />
+              </label>
+            </Field>
           </div>
+          {!mandatoryOk && (
+            <p className="mt-2 text-[11px] text-amber-700" data-testid="cons-jv-mandatory-hint">
+              Journal Name, Scenario, Year and Period are mandatory before this journal can be saved.
+            </p>
+          )}
 
           <div className="mt-4">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-[10px] tracking-[0.15em] uppercase text-slate-500 border-b border-slate-200">
-                  <th className="py-2 pr-2">Entity</th><th className="py-2 pr-2">Account</th>
+                  <th className="py-2 pr-2">Entity</th><th className="py-2 pr-2">Account</th><th className="py-2 pr-2">Currency</th>
                   <th className="py-2 pr-2">Debit</th><th className="py-2 pr-2">Credit</th>
                   <th className="py-2 pr-2">Description</th><th className="py-2 w-8" />
                 </tr>
@@ -156,7 +203,16 @@ export default function JournalsSection() {
                         <option value="">—</option>{entities.map((e) => <option key={e.code} value={e.code}>{e.code}</option>)}
                       </Select>
                     </td>
-                    <td className="py-1 pr-2"><Input data-testid={`cons-jv-line-account-${i}`} value={l.account} onChange={(e) => setLine(i, "account", e.target.value)} /></td>
+                    <td className="py-1 pr-2">
+                      <Select data-testid={`cons-jv-line-account-${i}`} value={l.account} onChange={(e) => setLine(i, "account", e.target.value)}>
+                        <option value="">—</option>{accounts.map((a) => <option key={a.code} value={a.code}>{a.code} — {a.name}</option>)}
+                      </Select>
+                    </td>
+                    <td className="py-1 pr-2">
+                      <Select data-testid={`cons-jv-line-currency-${i}`} value={l.currency} onChange={(e) => setLine(i, "currency", e.target.value)}>
+                        <option value="">—</option>{currencies.map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
+                      </Select>
+                    </td>
                     <td className="py-1 pr-2"><Input type="number" data-testid={`cons-jv-line-debit-${i}`} value={l.debit_amount} onChange={(e) => setLine(i, "debit_amount", e.target.value)} className="w-24" /></td>
                     <td className="py-1 pr-2"><Input type="number" data-testid={`cons-jv-line-credit-${i}`} value={l.credit_amount} onChange={(e) => setLine(i, "credit_amount", e.target.value)} className="w-24" /></td>
                     <td className="py-1 pr-2"><Input data-testid={`cons-jv-line-desc-${i}`} value={l.description} onChange={(e) => setLine(i, "description", e.target.value)} /></td>
@@ -173,13 +229,14 @@ export default function JournalsSection() {
                 {Math.abs(totalDr - totalCr) < 0.01 ? "Balanced" : "Not balanced"}
               </span>
             </div>
+            <p className="mt-1 text-[10px] text-slate-400">Data Source for every line is automatically set to "Journal Input". Balance is validated entity + currency-wise on Submit.</p>
           </div>
 
           <div className="mt-4 flex justify-end gap-2">
-            <Btn onClick={save} data-testid="cons-jv-save" disabled={!draft.journal_name}>Save Journal</Btn>
+            <Btn onClick={save} data-testid="cons-jv-save" disabled={!mandatoryOk}>Save Journal</Btn>
             {draft.id && draft.status === "saved" && (
               <Btn onClick={async () => { await save(); await doAction(draft.id, "submit"); setDraft(null); }}
-                data-testid="cons-jv-save-submit">Save &amp; Submit</Btn>
+                disabled={!mandatoryOk} data-testid="cons-jv-save-submit">Save &amp; Submit</Btn>
             )}
           </div>
         </Card>

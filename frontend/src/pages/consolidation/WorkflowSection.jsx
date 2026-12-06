@@ -63,7 +63,7 @@ const AssignmentsTab = () => {
 
   return (
     <div className="space-y-4" data-testid="cons-workflow-setup-tab">
-      <Card title={draft.id ? "Edit assignment" : "Assign Preparer &amp; Reviewers"} testid="cons-wfs-editor"
+      <Card title={draft.id ? "Edit assignment" : "Assign Preparer & Reviewers"} testid="cons-wfs-editor"
         subtitle="Each Entity/Scenario can have a Preparer, Alternate Preparer and an ordered sequence of Reviewers.">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           {povSelect("entity", "Entity", entities.map((e) => ({ value: e.code, label: `${e.code} — ${e.name}` })))}
@@ -137,7 +137,7 @@ const SlaTab = () => {
   const setRule = (status, key, value) => setSla((s) => ({ ...s, rules: { ...s.rules, [status]: { ...s.rules[status], [key]: key === "escalation_to" ? value : Math.max(0, +value || 0) } } }));
   if (!sla) return <p className="text-sm text-slate-400">Loading…</p>;
   return (
-    <Card title="SLA &amp; Notification Setup" testid="cons-sla-card"
+    <Card title="SLA & Notification Setup" testid="cons-sla-card"
       subtitle="Days allotted per status, when to send a reminder before the due date, and who to escalate to once overdue."
       actions={<label className="flex items-center gap-2 text-[11px] font-semibold text-slate-600">
         <input type="checkbox" checked={sla.weekdays_only} data-testid="cons-sla-weekdays-only" onChange={(e) => setSla({ ...sla, weekdays_only: e.target.checked })} />

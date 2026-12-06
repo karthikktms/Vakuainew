@@ -29,6 +29,17 @@ export async function uploadAttachment(file) {
 }
 
 export function ConsPovBar({ entities, scenarios, pov, setPov, periods, years, testid = "cons-pov-bar" }) {
+  useEffect(() => {
+    if (years && years.length && !pov.year) {
+      const current = String(new Date().getFullYear());
+      setPov((p) => ({ ...p, year: years.includes(current) ? current : years[0] }));
+    }
+  }, [years]); // eslint-disable-line
+  useEffect(() => {
+    if (periods && periods.length && !pov.period) {
+      setPov((p) => ({ ...p, period: periods[0] }));
+    }
+  }, [periods]); // eslint-disable-line
   const field = (k, label, options) => (
     <label key={k} className="flex flex-col px-4 min-w-[130px] shrink-0">
       <span className="text-[9px] uppercase font-bold tracking-[0.15em] text-slate-500 mb-0.5">{label}</span>

@@ -195,7 +195,7 @@ const GlBalancesTab = () => {
           </Btn>
           <label className={`inline-flex items-center gap-1.5 border border-[#C8A24B] text-[#0B1E3F] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider rounded cursor-pointer hover:bg-[#C8A24B]/10 ${!(pov.entity && pov.year && pov.period) ? "opacity-50 pointer-events-none" : ""}`}>
             <UploadSimple size={13} />{uploading ? "Uploading…" : "Bulk upload Excel/CSV"}
-            <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" data-testid="cons-balances-bulk-upload" className="hidden"
+            <input ref={fileRef} type="file" accept=".xlsx,.csv" data-testid="cons-balances-bulk-upload" className="hidden"
               onChange={(e) => bulkUpload(e.target.files?.[0])} />
           </label>
           {!(pov.entity && pov.year && pov.period) && <span className="text-[11px] text-slate-400">Select Entity, Year and Period above first.</span>}

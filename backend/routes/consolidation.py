@@ -725,17 +725,20 @@ def register(api: APIRouter, db, get_current_user, *, new_id) -> None:
             raise HTTPException(400, "entity, year and period are required")
         content = await file.read()
         rows = []
-        if file.filename and file.filename.lower().endswith(".csv"):
-            import csv
-            from io import StringIO
-            reader = csv.reader(StringIO(content.decode("utf-8-sig")))
-            rows = list(reader)
-        else:
-            import openpyxl
-            from io import BytesIO
-            wb = openpyxl.load_workbook(BytesIO(content), data_only=True)
-            ws = wb.active
-            rows = [[c.value for c in r] for r in ws.iter_rows()]
+        try:
+            if file.filename and file.filename.lower().endswith(".csv"):
+                import csv
+                from io import StringIO
+                reader = csv.reader(StringIO(content.decode("utf-8-sig")))
+                rows = list(reader)
+            else:
+                import openpyxl
+                from io import BytesIO
+                wb = openpyxl.load_workbook(BytesIO(content), data_only=True)
+                ws = wb.active
+                rows = [[c.value for c in r] for r in ws.iter_rows()]
+        except Exception:
+            raise HTTPException(400, "Unsupported or corrupt file — please upload a valid .xlsx or .csv file")
         if not rows:
             raise HTTPException(400, "The uploaded file has no rows")
         header = [str(h or "").strip().lower() for h in rows[0]]

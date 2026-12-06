@@ -69,11 +69,14 @@ export default function JournalsSection() {
     setUploading(false);
   };
 
+  const docUrl = (d) => (typeof d === "string" ? d : d?.url || "");
+  const docName = (d) => (typeof d === "string" ? (d.split("/").pop() || d) : d?.name);
+
   const save = async () => {
     try {
       const lines = draft.lines.map((l) => ({ ...l, debit_amount: +l.debit_amount || 0, credit_amount: +l.credit_amount || 0 }));
       const { data } = await api.post("/consolidation/journals", {
-        ...draft, lines, supporting_document: draft.supporting_document?.url || "",
+        ...draft, lines, supporting_document: docUrl(draft.supporting_document),
       });
       toast.success("Journal saved");
       setDraft(null);
@@ -175,9 +178,13 @@ export default function JournalsSection() {
             <Field label="Supporting Document">
               <label className="flex items-center gap-1.5 text-[12px] text-[#0B1E3F] border border-slate-300 rounded px-2 py-1.5 cursor-pointer hover:border-[#0B1E3F] w-fit">
                 <Paperclip size={13} />
-                {uploading ? "Uploading…" : draft.supporting_document?.name || "Attach file"}
+                {uploading ? "Uploading…" : docName(draft.supporting_document) || "Attach file"}
                 <input type="file" data-testid="cons-jv-attach" className="hidden" onChange={(e) => attachFile(e.target.files?.[0])} />
               </label>
+              {docUrl(draft.supporting_document) && (
+                <a href={docUrl(draft.supporting_document)} target="_blank" rel="noreferrer" data-testid="cons-jv-attach-view"
+                  className="block mt-1 text-[11px] text-[#0B1E3F] underline">View attachment</a>
+              )}
             </Field>
           </div>
           {!mandatoryOk && (
